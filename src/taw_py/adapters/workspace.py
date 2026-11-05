@@ -1,0 +1,64 @@
+"""Read-only workspace access with root isolation (agent.md 7)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from taw_py.domain.tools import ToolFailure
+
+TEXT_EXTENSIONS = frozenset(
+    {".md", ".txt", ".log", ".csv", ".json", ".yaml", ".yml", ".toml", ".py", ".ts", ".js",
+     ".tsx", ".vue", ".html", ".css", ".sql", ".sh", ".ini", ".cfg", ".xml", ".rst"}
+)  # fmt: skip
+MAX_FILES = 2_000
+SKIPPED_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", "dist"})
+
+
+class Workspace:
+    """A directory the task may read; paths outside it are refused."""
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).resolve(strict=True)
+        if not self.root.is_dir():
+            raise ValueError(f"Workspace is not a directory: {self.root}")
+
+    def resolve(self, relative_path: str) -> Path:
+        """Resolve inside the root; symlinks that escape it are refused."""
+        candidate = (self.root / relative_path).resolve()
+        if candidate != self.root and self.root not in candidate.parents:
+            raise ToolFailure(f"Path is outside the workspace: {relative_path}")
+        if not candidate.is_file():
+            raise ToolFailure(f"Not a file in the workspace: {relative_path}")
+        return candidate
+
+    def list_files(self) -> list[dict[str, object]]:
+        files: list[dict[str, object]] = []
+        for path in sorted(self.root.rglob("*")):
+            if any(part in SKIPPED_DIRS for part in path.relative_to(self.root).parts):
+                continue
+            if not path.is_file() or path.suffix.lower() not in TEXT_EXTENSIONS:
+                continue
+            resolved = path.resolve()
+            if self.root not in resolved.parents:
+                continue
+            files.append({"path": str(path.relative_to(self.root)), "bytes": path.stat().st_size})
+            if len(files) >= MAX_FILES:
+                break
+        return files
+
+    def read_lines(self, relative_path: str, start: int, end: int | None) -> dict[str, object]:
+        """Lines `start`..`end` (1-based, inclusive) plus the file's total line count."""
+        path = self.resolve(relative_path)
+        if path.suffix.lower() not in TEXT_EXTENSIONS:
+            raise ToolFailure(f"Not a supported text file: {relative_path}")
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        last = len(lines) if end is None else min(end, len(lines))
+        if start < 1 or last < start - 1:
+            raise ToolFailure(f"Invalid line range {start}-{end} for {len(lines)} lines")
+        return {
+            "path": relative_path,
+            "start_line": start,
+            "end_line": last,
+            "total_lines": len(lines),
+            "content": "\n".join(lines[start - 1 : last]),
+        }

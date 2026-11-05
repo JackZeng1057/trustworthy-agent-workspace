@@ -1,0 +1,102 @@
+"""OpenAI-compatible Model Adapter (DeepSeek and similar), agent.md 4.3 and 13.3.
+
+The official `openai` SDK sends the request; everything it returns is turned
+into domain types here, so SDK types never reach the harness.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from openai import OpenAI
+
+from taw_py.domain.messages import Message, ModelRequest, ModelResponse, ToolCall, Usage
+
+
+class OpenAICompatibleModel:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        model: str,
+        context_limit_tokens: int = 128_000,
+        timeout_s: float = 120.0,
+    ) -> None:
+        if not base_url.startswith("https://") and "127.0.0.1" not in base_url:
+            raise ValueError("Remote providers must use HTTPS")
+        self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout_s)
+        self._model = model
+        self._context_limit = context_limit_tokens
+
+    @property
+    def model_id(self) -> str:
+        return self._model
+
+    @property
+    def context_limit_tokens(self) -> int:
+        return self._context_limit
+
+    def generate(self, request: ModelRequest) -> ModelResponse:
+        kwargs: dict[str, Any] = {
+            "model": self._model,
+            "messages": [to_wire(message) for message in request.messages],
+            "max_tokens": request.max_output_tokens,
+        }
+        if request.tools:
+            kwargs["tools"] = [
+                {"type": "function", "function": spec.model_dump()} for spec in request.tools
+            ]
+        completion = self._client.chat.completions.create(**kwargs)
+        choice = completion.choices[0]
+        return ModelResponse(
+            content=choice.message.content or "",
+            tool_calls=tuple(from_wire_calls(choice.message.tool_calls)),
+            usage=usage_of(completion.usage),
+            finish_reason=choice.finish_reason or "stop",
+        )
+
+
+def to_wire(message: Message) -> dict[str, Any]:
+    wire: dict[str, Any] = {"role": message["role"], "content": message.get("content", "")}
+    if message.get("tool_calls"):
+        wire["tool_calls"] = [
+            {
+                "id": call["id"],
+                "type": "function",
+                "function": {"name": call["name"], "arguments": json.dumps(call["arguments"])},
+            }
+            for call in message["tool_calls"]
+        ]
+    if message["role"] == "tool":
+        wire["tool_call_id"] = message["tool_call_id"]
+    return wire
+
+
+def from_wire_calls(calls: Any) -> list[ToolCall]:
+    result: list[ToolCall] = []
+    for call in calls or []:
+        try:
+            arguments = json.loads(call.function.arguments or "{}")
+        except json.JSONDecodeError:
+            arguments = {"_unparsed": call.function.arguments}
+        if not isinstance(arguments, dict):
+            arguments = {"_value": arguments}
+        result.append({"id": call.id, "name": call.function.name, "arguments": arguments})
+    return result
+
+
+def usage_of(usage: Any) -> Usage:
+    """Read cached tokens from either the OpenAI field or DeepSeek's own field."""
+    if usage is None:
+        return Usage(source="estimate")
+    details = getattr(usage, "prompt_tokens_details", None)
+    cached = getattr(details, "cached_tokens", None)
+    if cached is None:
+        cached = (getattr(usage, "model_extra", None) or {}).get("prompt_cache_hit_tokens", 0)
+    return Usage(
+        input_tokens=int(usage.prompt_tokens or 0),
+        cached_input_tokens=int(cached or 0),
+        output_tokens=int(usage.completion_tokens or 0),
+    )

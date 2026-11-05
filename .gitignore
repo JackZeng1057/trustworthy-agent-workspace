@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Local secrets and machine-specific configuration (provider keys live in plaintext there).
+.env
+.env.*
+!.env.example
+config.env
+*.key
+*.pem
+.taw/
+.taw-py/
+
+# Private tests, fixtures, benchmarks and reports stay outside version control (agent.md 11).
+/tests/
+/test/
+/benchmarks/
+/output/
+/artifacts/
+
+# Local runtime state.
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.DS_Store

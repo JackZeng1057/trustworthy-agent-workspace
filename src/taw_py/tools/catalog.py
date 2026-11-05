@@ -1,0 +1,92 @@
+"""Tool Catalog: schema validation, size governance and spill to Artifact (agent.md 4.4)."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+
+from taw_py.adapters.workspace import Workspace
+from taw_py.domain.events import ArtifactStore
+from taw_py.domain.messages import ToolSpec
+from taw_py.domain.tools import ToolFailure, ToolManifest, ToolResult
+
+PREVIEW_CHARS = 512
+
+
+@dataclass(frozen=True)
+class ToolContext:
+    task_id: str
+    artifacts: ArtifactStore
+    workspace: Workspace | None = None
+
+
+@dataclass(frozen=True)
+class RegisteredTool:
+    manifest: ToolManifest
+    input_model: type[BaseModel]
+    handler: Callable[[Any, ToolContext], Any]
+
+
+class ToolCatalog:
+    def __init__(self) -> None:
+        self._tools: dict[str, RegisteredTool] = {}
+
+    def register(self, tool: RegisteredTool) -> None:
+        if tool.manifest.name in self._tools:
+            raise ValueError(f"Tool already registered: {tool.manifest.name}")
+        self._tools[tool.manifest.name] = tool
+
+    def manifest(self, name: str) -> ToolManifest | None:
+        tool = self._tools.get(name)
+        return tool.manifest if tool else None
+
+    def names(self) -> list[str]:
+        return sorted(self._tools)
+
+    def specs(self, names: list[str]) -> list[ToolSpec]:
+        return [
+            ToolSpec(
+                name=name,
+                description=self._tools[name].manifest.description,
+                parameters=self._tools[name].input_model.model_json_schema(),
+            )
+            for name in sorted(set(names))
+            if name in self._tools
+        ]
+
+    def validate(self, name: str, arguments: dict[str, Any]) -> BaseModel:
+        """Parse model-supplied arguments; failures are for the model to fix."""
+        tool = self._tools.get(name)
+        if tool is None:
+            raise ToolFailure(f"Tool not found: {name}")
+        try:
+            return tool.input_model.model_validate(arguments)
+        except ValidationError as error:
+            raise ToolFailure(f"Invalid arguments for {name}: {error.errors()}") from error
+
+    def execute(self, name: str, parsed: BaseModel, context: ToolContext) -> ToolResult:
+        tool = self._tools[name]
+        value = tool.handler(parsed, context)
+        serialized = json.dumps(value, ensure_ascii=False)
+        size = len(serialized.encode())
+        if size <= tool.manifest.max_result_bytes:
+            return ToolResult(content=value, byte_size=size)
+        artifact = context.artifacts.save_artifact(
+            context.task_id, serialized, media_type="application/json", role="tool_result"
+        )
+        return ToolResult(
+            content={
+                "artifact_id": artifact.id,
+                "preview": serialized[:PREVIEW_CHARS],
+                "total_chars": len(serialized),
+                "read_more": {"tool": "read_artifact", "arguments": {"artifact_id": artifact.id}},
+                "note": "Result too large to inline; page through it with read_artifact.",
+            },
+            byte_size=size,
+            truncated=True,
+            artifact_id=artifact.id,
+        )
