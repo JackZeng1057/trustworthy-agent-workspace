@@ -11,6 +11,7 @@ from typing import Literal, TypedDict
 
 from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.budget import Counters
+from taw_py.domain.context import DEFAULT_COMPACTION, CompactionSettings
 from taw_py.domain.contract import TaskContract
 from taw_py.domain.events import ModelAdapter
 from taw_py.domain.messages import Message
@@ -27,6 +28,8 @@ class AgentState(TypedDict):
     seen_calls: list[str]
     counters: Counters
     status: RunStatus
+    # Provider-counted input per estimated token on the last call (agent.md 5.1).
+    context_scale: float
     answer: str
     error: str
 
@@ -36,6 +39,8 @@ class RunDeps:
     model: ModelAdapter
     catalog: ToolCatalog
     store: SqliteStore
+    # None turns the context safety net off.
+    compaction: CompactionSettings | None = DEFAULT_COMPACTION
 
 
 def contract_of(state: AgentState) -> TaskContract:

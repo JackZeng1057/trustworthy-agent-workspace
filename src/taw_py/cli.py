@@ -14,6 +14,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from taw_py.adapters.config import load_provider_config
 from taw_py.adapters.openai_compatible import OpenAICompatibleModel
 from taw_py.adapters.sqlite_store import SqliteStore
+from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw_py.harness.graph import RunResult, resume_task, run_task
 from taw_py.harness.state import RunDeps
 from taw_py.tools.builtin import register_builtin_tools
@@ -24,6 +25,12 @@ def _home() -> Path:
     home = Path(os.environ.get("TAW_PY_HOME", Path.home() / ".taw-py"))
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     return home
+
+
+def _compaction() -> CompactionSettings | None:
+    """`TAW_CONTEXT_COMPACTION=off|eager`; anything else keeps the safety net (agent.md 5.1)."""
+    mode = os.environ.get("TAW_CONTEXT_COMPACTION", "").strip().lower()
+    return {"off": None, "eager": EAGER_COMPACTION}.get(mode, DEFAULT_COMPACTION)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -51,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     home = _home()
     store = SqliteStore(home / "taw.sqlite")
     checkpoints = sqlite3.connect(str(home / "checkpoints.sqlite"), check_same_thread=False)
-    deps = RunDeps(model=model, catalog=catalog, store=store)
+    deps = RunDeps(model=model, catalog=catalog, store=store, compaction=_compaction())
     try:
         saver = SqliteSaver(checkpoints)
         if args.resume:

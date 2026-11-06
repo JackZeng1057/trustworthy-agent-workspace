@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from taw_py.domain.budget import BudgetExceeded, after_model_call, before_model_call
-from taw_py.domain.messages import ModelRequest, assistant
+from taw_py.domain.context import calibrate, request_tokens
+from taw_py.domain.messages import ModelRequest, ModelResponse, assistant
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 
 
@@ -35,25 +36,32 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     except Exception as error:  # provider failures end the run; they are not the model's to fix
         return {"counters": counters, "status": "failed", "error": f"Provider error: {error}"}
 
-    usage = response.usage
-    deps.store.append(
-        state["task_id"],
-        "model.completed",
-        {
-            "call": counters["model_calls"],
-            "finish_reason": response.finish_reason,
-            "tool_calls": [call["name"] for call in response.tool_calls],
-            "usage": usage.model_dump(),
-        },
-    )
-    message = assistant(response.content, list(response.tool_calls))
-    update: dict[str, Any] = {"messages": [*state["messages"], message]}
+    _completed(state, deps, counters["model_calls"], response)
+    update: dict[str, Any] = {
+        "messages": [*state["messages"], assistant(response.content, list(response.tool_calls))],
+        "context_scale": calibrate(
+            state.get("context_scale", 1.0), request_tokens(request), response.usage
+        ),
+    }
     try:
-        update["counters"] = after_model_call(budget, counters, usage)
+        update["counters"] = after_model_call(budget, counters, response.usage)
     except BudgetExceeded as error:
         update.update(counters=counters, status="budget_exceeded", error=str(error))
         update["answer"] = response.content
     return update
+
+
+def _completed(state: AgentState, deps: RunDeps, call: int, response: ModelResponse) -> None:
+    deps.store.append(
+        state["task_id"],
+        "model.completed",
+        {
+            "call": call,
+            "finish_reason": response.finish_reason,
+            "tool_calls": [c["name"] for c in response.tool_calls],
+            "usage": response.usage.model_dump(),
+        },
+    )
 
 
 def route_after_model(state: AgentState) -> str:

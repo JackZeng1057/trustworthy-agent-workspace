@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -40,3 +42,9 @@ class ToolResult(BaseModel):
 
 class ToolFailure(Exception):
     """A failure the model can recover from: it is told and may choose again."""
+
+
+def call_fingerprint(name: str, arguments: dict[str, Any]) -> str:
+    """Identity of a call by what it ran with, for duplicate blocking and release."""
+    canonical = json.dumps(arguments, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(f"{name}:{canonical}".encode()).hexdigest()

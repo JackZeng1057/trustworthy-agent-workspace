@@ -15,6 +15,7 @@ from langgraph.graph.state import CompiledStateGraph
 from taw_py.adapters.workspace import Workspace
 from taw_py.domain.budget import empty_counters
 from taw_py.domain.contract import TaskContract, make_contract
+from taw_py.harness.context_step import context_node
 from taw_py.harness.model_step import model_node, route_after_model
 from taw_py.harness.policy import first_messages
 from taw_py.harness.state import AgentState, RunDeps, contract_of
@@ -36,7 +37,7 @@ def build_graph(deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> Compil
     graph = StateGraph(AgentState)
     graph.add_node("model", partial(model_node, deps=deps))
     graph.add_node("tools", partial(tools_node, deps=deps))
-    graph.add_node("context", _context_node)
+    graph.add_node("context", partial(context_node, deps=deps))
     graph.add_node("finish", partial(_finish_node, deps=deps))
     graph.add_edge(START, "model")
     graph.add_conditional_edges("model", route_after_model, {"tools": "tools", "finish": "finish"})
@@ -44,11 +45,6 @@ def build_graph(deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> Compil
     graph.add_edge("context", "model")
     graph.add_edge("finish", END)
     return graph.compile(checkpointer=checkpointer)
-
-
-def _context_node(state: AgentState) -> dict[str, Any]:
-    """M1: pass-through. M2 adds the context safety net here (TAW 5.7)."""
-    return {}
 
 
 def _finish_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -98,6 +94,7 @@ def run_task(
         "seen_calls": [],
         "counters": empty_counters(),
         "status": "running",
+        "context_scale": 1.0,
         "answer": "",
         "error": "",
     }

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from typing import Any
 
 from taw_py.adapters.workspace import Workspace
 from taw_py.domain.budget import BudgetExceeded, Counters, before_tool_call
 from taw_py.domain.messages import Message, ToolCall, tool
-from taw_py.domain.tools import ToolFailure
+from taw_py.domain.tools import ToolFailure, call_fingerprint
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.tools.builtin import READ_ARTIFACT
 from taw_py.tools.catalog import ToolContext
@@ -57,7 +56,7 @@ class _Turn:
         catalog = self.deps.catalog
         parsed = catalog.validate(call["name"], call["arguments"])
         manifest = catalog.manifest(call["name"])
-        fingerprint = _fingerprint(call["name"], parsed.model_dump())
+        fingerprint = call_fingerprint(call["name"], parsed.model_dump())
         if manifest and manifest.rereadable and fingerprint in self.seen:
             raise ToolFailure(
                 f"Identical call to {call['name']} was already made and returned above. "
@@ -87,8 +86,3 @@ class _Turn:
             "counters": self.counters,
             **extra,
         }
-
-
-def _fingerprint(name: str, arguments: dict[str, Any]) -> str:
-    canonical = json.dumps(arguments, sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(f"{name}:{canonical}".encode()).hexdigest()
