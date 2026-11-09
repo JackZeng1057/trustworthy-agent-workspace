@@ -1,0 +1,199 @@
+"""Task API (agent.md 5.4): FastAPI over the same runtime as the CLI. Optional `api` extra.
+
+Safe by default: binds to loopback; any other address needs `TAW_PY_API_TOKEN`.
+Workspaces must sit under a root listed in `TAW_PY_WORKSPACES` (os.pathsep
+separated); with none listed, tasks run without a workspace. Runs execute in a
+small thread pool; status and answers are read back from the event store, so
+they survive an API restart.
+"""
+
+from __future__ import annotations
+
+import hmac
+import os
+import threading
+import uuid
+from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Path as PathParam
+from pydantic import BaseModel, ConfigDict, Field
+
+from taw_py.domain.contract import TaskContract, make_contract
+from taw_py.harness.graph import resume_task, run_contract
+from taw_py.runtime import Runtime, open_runtime
+
+TERMINAL = {"run.completed", "run.failed", "budget.exceeded"}
+TASK_ID = PathParam(pattern=r"^[0-9a-f-]{36}$")
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+class TaskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objective: str = Field(min_length=1, max_length=20_000)
+    workspace: str | None = None
+
+
+class TaskView(BaseModel):
+    task_id: str
+    status: str
+    answer: str | None = None
+    error: str = ""
+    counters: dict[str, int] = Field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ApiSettings:
+    token: str | None = None
+    workspaces: tuple[Path, ...] = ()
+    workers: int = 2
+
+    @classmethod
+    def from_env(cls) -> ApiSettings:
+        roots = [r for r in os.environ.get("TAW_PY_WORKSPACES", "").split(os.pathsep) if r]
+        return cls(token=os.environ.get("TAW_PY_API_TOKEN") or None,
+                   workspaces=tuple(Path(r).resolve(strict=True) for r in roots),
+                   workers=int(os.environ.get("TAW_PY_API_WORKERS", "2")))  # fmt: skip
+
+    def workspace(self, requested: str) -> str:
+        """The resolved workspace path, only when it lies under an allowed root."""
+        if not self.workspaces:
+            raise HTTPException(400, "Workspaces are disabled (set TAW_PY_WORKSPACES)")
+        try:
+            path = Path(requested).resolve(strict=True)
+        except OSError as error:
+            raise HTTPException(400, "Workspace does not exist") from error
+        if not path.is_dir() or not any(path == r or r in path.parents for r in self.workspaces):
+            raise HTTPException(403, "Workspace is outside the allowed roots")
+        return str(path)
+
+
+@dataclass
+class TaskRunner:
+    runtime: Runtime
+    workers: int
+    _running: set[str] = field(default_factory=set)
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def __post_init__(self) -> None:
+        self._pool = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="task")
+
+    def submit(self, task_id: str, work: Any) -> None:
+        with self._lock:
+            if task_id in self._running:
+                raise HTTPException(409, "Task is already running")
+            self._running.add(task_id)
+        self._pool.submit(self._guarded, task_id, work)
+
+    def _guarded(self, task_id: str, work: Any) -> None:
+        try:
+            work()
+        except Exception as error:  # recorded, so the status endpoint can report it
+            failure = {"status": "failed", "error": str(error)[:500]}
+            self.runtime.deps.store.append(task_id, "run.failed", failure)
+        finally:
+            with self._lock:
+                self._running.discard(task_id)
+
+    def start(self, contract: TaskContract) -> str:
+        task_id = str(uuid.uuid4())
+        deps, saver = self.runtime.deps, self.runtime.saver
+        self.submit(task_id, lambda: run_contract(contract, deps, saver, task_id))
+        return task_id
+
+    def resume(self, task_id: str) -> None:
+        deps, saver = self.runtime.deps, self.runtime.saver
+        self.submit(task_id, lambda: resume_task(task_id, deps, saver))
+
+    def view(self, task_id: str) -> TaskView | None:
+        events = self.runtime.deps.store.events(task_id)
+        with self._lock:
+            running = task_id in self._running
+        if not events and not running:
+            return None
+        last = next((e for e in reversed(events) if e.type in TERMINAL), None)
+        if running or last is None:
+            return TaskView(task_id=task_id, status="running" if running else "interrupted")
+        return TaskView(task_id=task_id, status=str(last.payload.get("status", "failed")),
+                        answer=self.runtime.deps.store.answer(task_id),
+                        error=str(last.payload.get("error", "")),
+                        counters=dict(last.payload.get("counters", {})))  # fmt: skip
+
+    def close(self) -> None:
+        self._pool.shutdown(wait=True)
+
+
+def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
+    runner = TaskRunner(runtime, settings.workers)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        runner.close()
+        runtime.close()
+
+    def auth(authorization: str | None = Header(default=None)) -> None:
+        if settings.token is None:
+            return
+        given = (authorization or "").removeprefix("Bearer ").encode()
+        if not hmac.compare_digest(given, settings.token.encode()):
+            raise HTTPException(401, "Missing or wrong bearer token")
+
+    app = FastAPI(title="TAW-Py", lifespan=lifespan)
+    guarded = [Depends(auth)]
+    _routes(app, runner, settings, guarded)
+    return app
+
+
+def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: list[Any]) -> None:
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/tasks", status_code=202, dependencies=guarded)
+    def create(request: TaskRequest) -> TaskView:
+        root = settings.workspace(request.workspace) if request.workspace else None
+        task_id = runner.start(make_contract(request.objective, workspace_root=root))
+        return TaskView(task_id=task_id, status="running")
+
+    @app.get("/tasks/{task_id}", dependencies=guarded)
+    def read(task_id: str = TASK_ID) -> TaskView:
+        view = runner.view(task_id)
+        if view is None:
+            raise HTTPException(404, "Unknown task")
+        return view
+
+    @app.get("/tasks/{task_id}/events", dependencies=guarded)
+    def events(task_id: str = TASK_ID) -> list[dict[str, Any]]:
+        found = runner.runtime.deps.store.events(task_id)
+        if not found:
+            raise HTTPException(404, "Unknown task")
+        return [e.model_dump() for e in found]
+
+    @app.post("/tasks/{task_id}/resume", status_code=202, dependencies=guarded)
+    def resume(task_id: str = TASK_ID) -> TaskView:
+        if runner.view(task_id) is None:
+            raise HTTPException(404, "Unknown task")
+        runner.resume(task_id)
+        return TaskView(task_id=task_id, status="running")
+
+
+def main() -> None:
+    import uvicorn  # noqa: PLC0415  (api extra; imported only when serving)
+
+    settings = ApiSettings.from_env()
+    host = os.environ.get("TAW_PY_API_HOST", "127.0.0.1")
+    if host not in LOOPBACK and not settings.token:
+        raise SystemExit("Refusing to listen beyond loopback without TAW_PY_API_TOKEN")
+    port = int(os.environ.get("TAW_PY_API_PORT", "8000"))
+    uvicorn.run(create_app(open_runtime(), settings), host=host, port=port)
+
+
+if __name__ == "__main__":
+    main()

@@ -85,13 +85,23 @@ def run_task(
     contract: TaskContract | None = None,
 ) -> RunResult:
     contract = contract or make_contract(objective, workspace_root=workspace_root)
+    return run_contract(contract, deps, checkpointer)
+
+
+def run_contract(
+    contract: TaskContract,
+    deps: RunDeps,
+    checkpointer: BaseCheckpointSaver[Any],
+    task_id: str | None = None,
+) -> RunResult:
+    """Run to the end. `task_id` lets a caller (the API) hand the id out before the run."""
     workspace = Workspace(contract.workspace_root) if contract.workspace_root else None
-    task_id = str(uuid.uuid4())
+    task_id = task_id or str(uuid.uuid4())
     state: AgentState = {
         "task_id": task_id,
         "contract": contract.model_dump(),
         "messages": first_messages(contract, workspace is not None),
-        "active_tools": _workspace_tools(deps) if workspace else [],
+        "active_tools": [*(_workspace_tools(deps) if workspace else []), *deps.extra_tools],
         "seen_calls": [],
         "counters": empty_counters(),
         "status": "running",

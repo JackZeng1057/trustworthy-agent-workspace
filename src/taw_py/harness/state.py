@@ -44,6 +44,8 @@ class RunDeps:
     compaction: CompactionSettings | None = DEFAULT_COMPACTION
     # None: no search_workspace tool (agent.md 5.2).
     retrieval: Retrieval | None = None
+    # Offered from the first call whatever the workspace (MCP tools, agent.md 5.3).
+    extra_tools: tuple[str, ...] = ()
 
 
 def contract_of(state: AgentState) -> TaskContract:

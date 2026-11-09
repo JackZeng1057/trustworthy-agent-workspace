@@ -1,0 +1,13 @@
+# Only pyproject.toml, uv.lock, README.md, LICENSE and src/ are needed in the image.
+.git
+.github
+.venv
+tests
+scripts
+**/__pycache__
+*.sqlite*
+.taw
+.taw-py
+.env
+*.env
+agent.md

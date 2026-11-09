@@ -18,10 +18,18 @@ dependencies = [
 
 [project.scripts]
 taw = "taw_py.cli:main"
+taw-api = "taw_py.api:main"
 
 [project.optional-dependencies]
 models = [
     "fastembed==0.9.1",
+]
+api = [
+    "fastapi==0.162.0",
+    "uvicorn==0.54.0",
+]
+mcp = [
+    "mcp==2.3.0",
 ]
 
 [build-system]
@@ -47,7 +55,13 @@ max-complexity = 10
 
 [tool.uv]
 # Transitive releases younger than two weeks at lock time (2026-11-09) are held back.
-constraint-dependencies = ["click==8.5.0", "hf-xet==1.7.0"]
+constraint-dependencies = [
+    "click==8.5.0",
+    "hf-xet==1.7.0",
+    "opentelemetry-api==1.45.1",
+    "python-multipart==0.0.32",
+    "sse-starlette==3.6.0",
+]
 
 [tool.mypy]
 strict = true
@@ -55,9 +69,9 @@ files = ["src", "scripts"]
 python_version = "3.12"
 
 [[tool.mypy.overrides]]
-# faiss-cpu ships no type information (adapters/vector_index.py); fastembed is an optional
-# extra that CI does not install (adapters/fastembed_models.py).
-module = ["faiss", "fastembed", "fastembed.*"]
+# Ship no type information: faiss-cpu (adapters/vector_index.py) and jsonschema (MCP
+# argument checks in tools/mcp_tools.py). CI type-checks with every extra installed.
+module = ["faiss", "jsonschema"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -67,6 +81,7 @@ addopts = "-q"
 
 [dependency-groups]
 dev = [
+    "httpx==0.28.1",
     "mypy>=2.4",
     "pip-audit>=2.10",
     "pytest>=9.2",

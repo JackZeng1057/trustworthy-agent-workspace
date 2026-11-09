@@ -32,6 +32,8 @@ class RegisteredTool:
     manifest: ToolManifest
     input_model: type[BaseModel]
     handler: Callable[[Any, ToolContext], Any]
+    # The JSON Schema to show the model when it is not the input model's (MCP tools).
+    parameters: dict[str, Any] | None = None
 
 
 class ToolCatalog:
@@ -55,7 +57,10 @@ class ToolCatalog:
             ToolSpec(
                 name=name,
                 description=self._tools[name].manifest.description,
-                parameters=compact_schema(self._tools[name].input_model.model_json_schema()),
+                parameters=compact_schema(
+                    self._tools[name].parameters
+                    or self._tools[name].input_model.model_json_schema()
+                ),
             )
             for name in sorted(set(names))
             if name in self._tools

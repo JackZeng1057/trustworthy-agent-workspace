@@ -93,5 +93,15 @@ class SqliteStore:
         keys = ("id", "task_id", "media_type", "role", "content", "content_hash")
         return Artifact.model_validate(dict(zip(keys, row, strict=True)))
 
+    def answer(self, task_id: str) -> str | None:
+        """The task's final answer, if it finished with one."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT content FROM artifacts WHERE task_id = ? AND role = 'answer' "
+                "ORDER BY rowid DESC LIMIT 1",
+                (task_id,),
+            ).fetchone()
+        return None if row is None else str(row[0])
+
     def close(self) -> None:
         self._conn.close()

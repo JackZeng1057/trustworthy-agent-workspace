@@ -1,0 +1,94 @@
+"""Wiring shared by the CLI and the API: model, tools, stores, retrieval (agent.md 8.1).
+
+Everything is read from the environment and `~/.taw-py` (or `TAW_PY_HOME`), so both
+entry points behave the same and neither duplicates the assembly.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from langgraph.checkpoint.sqlite import SqliteSaver
+
+from taw_py.adapters.config import load_provider_config
+from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
+from taw_py.adapters.openai_compatible import OpenAICompatibleModel
+from taw_py.adapters.sqlite_store import SqliteStore
+from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
+from taw_py.domain.events import ModelAdapter
+from taw_py.harness.state import RunDeps
+from taw_py.retrieval.service import Retrieval
+from taw_py.tools.builtin import register_builtin_tools
+from taw_py.tools.catalog import ToolCatalog
+from taw_py.tools.mcp_tools import McpTools, load_mcp_tools
+
+
+def home_dir() -> Path:
+    home = Path(os.environ.get("TAW_PY_HOME", Path.home() / ".taw-py"))
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return home
+
+
+def compaction_setting() -> CompactionSettings | None:
+    """`TAW_CONTEXT_COMPACTION=off|eager`; anything else keeps the safety net (agent.md 5.1)."""
+    mode = os.environ.get("TAW_CONTEXT_COMPACTION", "").strip().lower()
+    return {"off": None, "eager": EAGER_COMPACTION}.get(mode, DEFAULT_COMPACTION)
+
+
+def retrieval_setting(home: Path) -> Retrieval | None:
+    """`TAW_RETRIEVAL=off|keyword`; by default local models are used when present (agent.md 5.2).
+
+    Models are read from `TAW_MODELS_DIR` (default ~/.taw-py/models) and never downloaded here.
+    """
+    mode = os.environ.get("TAW_RETRIEVAL", "").strip().lower()
+    if mode == "off":
+        return None
+    if mode == "keyword":
+        return Retrieval(home / "index")
+    models_dir = Path(os.environ.get("TAW_MODELS_DIR", MODELS_DIR))
+    embedder, reranker, note = load_local_models(models_dir)
+    if embedder is None or reranker is None:
+        print(f"[retrieval: keyword only; {note}]", file=sys.stderr)
+    return Retrieval(home / "index", embedder, reranker)
+
+
+@dataclass
+class Runtime:
+    deps: RunDeps
+    saver: SqliteSaver
+    _closers: list[Any] = field(default_factory=list)
+
+    def close(self) -> None:
+        for close in reversed(self._closers):
+            close()
+        self._closers.clear()
+
+
+def open_runtime(home: Path | None = None, model: ModelAdapter | None = None) -> Runtime:
+    """Build everything a run needs; `model` overrides the configured provider (tests)."""
+    home = home or home_dir()
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if model is None:
+        config = load_provider_config()
+        model = OpenAICompatibleModel(base_url=config.base_url, api_key=config.api_key,
+                                      model=config.model,
+                                      context_limit_tokens=config.context_limit_tokens)  # fmt: skip
+    catalog = ToolCatalog()
+    register_builtin_tools(catalog)
+    mcp: McpTools | None = load_mcp_tools(catalog)
+    store = SqliteStore(home / "taw.sqlite")
+    checkpoints = sqlite3.connect(str(home / "checkpoints.sqlite"), check_same_thread=False)
+    retrieval = retrieval_setting(home)
+    deps = RunDeps(model=model, catalog=catalog, store=store, compaction=compaction_setting(),
+                   retrieval=retrieval, extra_tools=mcp.names if mcp else ())  # fmt: skip
+    closers: list[Any] = [store.close, checkpoints.close]
+    if retrieval:
+        closers.append(retrieval.close)
+    if mcp:
+        closers.append(mcp.close)
+    return Runtime(deps=deps, saver=SqliteSaver(checkpoints), _closers=closers)

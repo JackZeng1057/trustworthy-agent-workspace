@@ -1,0 +1,154 @@
+"""MCP client: tools from user-configured MCP servers join the Tool Catalog (agent.md 5.3).
+
+Servers come only from the user's config file (`~/.taw-py/mcp.json` or
+`TAW_PY_MCP_CONFIG`), never from task input. Each runs as a stdio subprocess
+that inherits only the SDK's minimal environment (PATH, HOME...), so provider
+keys are not passed on. Tools are treated as having side effects (no duplicate
+blocking, never collapsed by the context safety net) unless the server is marked
+`read_only` in the config. Their results are untrusted data like any other.
+
+The MCP SDK is async; the catalog is sync. One background event loop owns every
+connection, and each server is served by a single long-lived coroutine, because
+the SDK's task groups must be entered and exited in the same task.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+import re
+import sys
+import threading
+from concurrent.futures import Future
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+from taw_py.domain.tools import ToolFailure, ToolManifest
+from taw_py.tools.catalog import RegisteredTool, ToolCatalog, ToolContext
+
+START_TIMEOUT_S = 30.0
+CALL_TIMEOUT_S = 60.0
+
+
+class McpArgs(BaseModel):
+    """Arguments pass through; the server's JSON Schema is checked in the handler."""
+
+    model_config = ConfigDict(extra="allow")
+
+
+def tool_name(server: str, tool: str) -> str:
+    raw = re.sub(r"[^a-z0-9_]", "_", f"mcp_{server}_{tool}".lower())
+    return raw[:64]
+
+
+class McpTools:
+    def __init__(self) -> None:
+        self.names: tuple[str, ...] = ()
+        self._loop = asyncio.new_event_loop()
+        self._queues: dict[str, asyncio.Queue[Any]] = {}
+        self._tasks: list[Future[Any]] = []
+        threading.Thread(target=self._loop.run_forever, daemon=True, name="mcp").start()
+
+    def connect(self, server: str, params: Any) -> list[Any]:
+        """Start `server` and return its tools; its connection lives until `close()`."""
+        ready: Future[list[Any]] = Future()
+        self._tasks.append(asyncio.run_coroutine_threadsafe(self._serve(server, params, ready),
+                                                            self._loop))  # fmt: skip
+        return ready.result(timeout=START_TIMEOUT_S)
+
+    async def _serve(self, server: str, params: Any, ready: Future[list[Any]]) -> None:
+        from mcp import Client  # noqa: PLC0415  (optional extra)
+
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+        try:
+            async with Client(params) as client:
+                ready.set_result(list((await client.list_tools()).tools))
+                self._queues[server] = queue
+                while (job := await queue.get()) is not None:
+                    name, arguments, done = job
+                    try:
+                        done.set_result(await client.call_tool(name, arguments))
+                    except Exception as error:  # reported to the caller, the loop keeps serving
+                        done.set_exception(error)
+        except Exception as error:
+            if not ready.done():
+                ready.set_exception(error)
+
+    def call(self, server: str, tool: str, arguments: dict[str, Any]) -> Any:
+        queue = self._queues.get(server)
+        if queue is None:
+            raise ToolFailure(f"MCP server {server} is not connected")
+        done: Future[Any] = Future()
+        self._loop.call_soon_threadsafe(queue.put_nowait, (tool, arguments, done))
+        try:
+            return done.result(timeout=CALL_TIMEOUT_S)
+        except TimeoutError as error:
+            raise ToolFailure(f"MCP tool {tool} timed out after {CALL_TIMEOUT_S:.0f}s") from error
+
+    def close(self) -> None:
+        for queue in self._queues.values():
+            self._loop.call_soon_threadsafe(queue.put_nowait, None)
+        for task in self._tasks:
+            with contextlib.suppress(Exception):  # shutting down: nothing left to report to
+                task.result(timeout=10)
+        self._loop.call_soon_threadsafe(self._loop.stop)
+
+
+def _handler(mcp: McpTools, server: str, tool: Any) -> Any:
+    schema = tool.input_schema
+
+    def run(args: McpArgs, _context: ToolContext) -> Any:
+        import jsonschema  # noqa: PLC0415  (comes with the mcp extra)
+
+        arguments = args.model_dump()
+        try:
+            jsonschema.validate(arguments, schema)
+        except jsonschema.ValidationError as error:
+            raise ToolFailure(f"Invalid arguments for {tool.name}: {error.message}") from error
+        result = mcp.call(server, tool.name, arguments)
+        text = "\n".join(
+            getattr(block, "text", f"[{getattr(block, 'type', 'non-text')} content omitted]")
+            for block in result.content
+        )
+        if result.is_error:
+            raise ToolFailure(f"MCP tool {tool.name} failed: {text[:2_000]}")
+        return {"server": server, "tool": tool.name, "content": text,
+                "structured": result.structured_content}  # fmt: skip
+
+    return run
+
+
+def load_mcp_tools(catalog: ToolCatalog, config_path: Path | None = None) -> McpTools | None:
+    """Connect every configured server and register its tools; None when nothing is configured."""
+    default = Path(os.environ.get("TAW_PY_HOME", Path.home() / ".taw-py")) / "mcp.json"
+    path = config_path or Path(os.environ.get("TAW_PY_MCP_CONFIG", default))
+    if not path.is_file():
+        return None
+    try:
+        from mcp import StdioServerParameters  # noqa: PLC0415  (optional extra)
+    except ImportError:
+        print("[mcp: config found but the `mcp` extra is not installed]", file=sys.stderr)
+        return None
+    servers: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")).get("servers", {})
+    mcp = McpTools()
+    names: list[str] = []
+    for server, spec in servers.items():
+        params = StdioServerParameters(command=spec["command"], args=spec.get("args", []),
+                                       env=spec.get("env"), cwd=spec.get("cwd"))  # fmt: skip
+        read_only = bool(spec.get("read_only", False))
+        for tool in mcp.connect(server, params):
+            manifest = ToolManifest(
+                name=tool_name(server, tool.name),
+                description=f"[MCP {server}] {tool.description or tool.name}"[:2_000],
+                side_effect="network_read" if read_only else "local_write",
+                idempotent=read_only,
+            )
+            catalog.register(RegisteredTool(manifest, McpArgs, _handler(mcp, server, tool),
+                                            parameters=tool.input_schema))  # fmt: skip
+            names.append(manifest.name)
+    mcp.names = tuple(names)
+    return mcp

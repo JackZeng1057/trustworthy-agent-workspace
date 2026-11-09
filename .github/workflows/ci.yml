@@ -21,8 +21,25 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install uv==0.13.7
-      - run: uv sync --frozen --python ${{ matrix.python }}
+      # Every optional extra, so the API, MCP and model adapters are type-checked too.
+      - run: uv sync --frozen --all-extras --python ${{ matrix.python }}
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy
       - run: uv run python scripts/check_size.py
+
+  docker:
+    # The task API image (agent.md 5.4): it must build, refuse to start without a token,
+    # and answer /health once given one.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t taw-py .
+      - run: |
+          if docker run --rm -e TAW_PROVIDER_BASE_URL=https://example.invalid -e TAW_API_KEY=x \
+              -e TAW_MODEL=m taw-py; then echo "started without a token" && exit 1; fi
+      - run: |
+          docker run -d --name api -p 127.0.0.1:8000:8000 -e TAW_PY_API_TOKEN=ci \
+            -e TAW_PROVIDER_BASE_URL=https://example.invalid -e TAW_API_KEY=x -e TAW_MODEL=m taw-py
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/health && exit 0; sleep 1; done
+          docker logs api; exit 1
