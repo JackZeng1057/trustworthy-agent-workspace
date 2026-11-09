@@ -12,6 +12,7 @@ from pathlib import Path
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from taw_py.adapters.config import load_provider_config
+from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
 from taw_py.adapters.openai_compatible import OpenAICompatibleModel
 from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
@@ -35,13 +36,20 @@ def _compaction() -> CompactionSettings | None:
 
 
 def _retrieval(home: Path) -> Retrieval | None:
-    """Keyword search over the workspace; `TAW_RETRIEVAL=off` removes the tool (agent.md 5.2).
+    """`TAW_RETRIEVAL=off|keyword`; by default local models are used when present (agent.md 5.2).
 
-    No embedding model is configured yet, so search runs in keyword mode.
+    Models are read from `TAW_MODELS_DIR` (default ~/.taw-py/models) and never downloaded here.
     """
-    if os.environ.get("TAW_RETRIEVAL", "").strip().lower() == "off":
+    mode = os.environ.get("TAW_RETRIEVAL", "").strip().lower()
+    if mode == "off":
         return None
-    return Retrieval(home / "index")
+    if mode == "keyword":
+        return Retrieval(home / "index")
+    models_dir = Path(os.environ.get("TAW_MODELS_DIR", MODELS_DIR))
+    embedder, reranker, note = load_local_models(models_dir)
+    if embedder is None or reranker is None:
+        print(f"[retrieval: keyword only; {note}]", file=sys.stderr)
+    return Retrieval(home / "index", embedder, reranker)
 
 
 def _parser() -> argparse.ArgumentParser:
