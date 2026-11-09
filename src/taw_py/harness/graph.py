@@ -22,7 +22,7 @@ from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.harness.tool_step import tools_node
 from taw_py.tools.builtin import SEARCH_WORKSPACE
 
-WORKSPACE_TOOLS = ["list_workspace_files", "read_workspace_file"]
+WORKSPACE_TOOLS = ["list_workspace_files", "read_workspace_file", "count_lines"]
 
 
 @dataclass(frozen=True)

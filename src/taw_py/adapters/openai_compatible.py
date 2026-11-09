@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from urllib.parse import urlsplit
 
 from openai import OpenAI
 
@@ -24,8 +25,8 @@ class OpenAICompatibleModel:
         context_limit_tokens: int = 128_000,
         timeout_s: float = 120.0,
     ) -> None:
-        if not base_url.startswith("https://") and "127.0.0.1" not in base_url:
-            raise ValueError("Remote providers must use HTTPS")
+        if not _transport_allowed(base_url):
+            raise ValueError("Remote providers must use HTTPS (plain HTTP only for loopback)")
         self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout_s)
         self._model = model
         self._context_limit = context_limit_tokens
@@ -100,3 +101,14 @@ def usage_of(usage: Any) -> Usage:
         cached_input_tokens=int(cached or 0),
         output_tokens=int(usage.completion_tokens or 0),
     )
+
+
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _transport_allowed(base_url: str) -> bool:
+    """HTTPS anywhere; plain HTTP only to this machine, so the key never crosses a network."""
+    parts = urlsplit(base_url)
+    if parts.scheme == "https":
+        return bool(parts.hostname)
+    return parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS

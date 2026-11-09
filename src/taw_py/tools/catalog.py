@@ -14,6 +14,7 @@ from taw_py.domain.events import ArtifactStore
 from taw_py.domain.messages import ToolSpec
 from taw_py.domain.retrieval import Searcher
 from taw_py.domain.tools import ToolFailure, ToolManifest, ToolResult
+from taw_py.tools.schema import compact_schema
 
 PREVIEW_CHARS = 512
 
@@ -54,7 +55,7 @@ class ToolCatalog:
             ToolSpec(
                 name=name,
                 description=self._tools[name].manifest.description,
-                parameters=self._tools[name].input_model.model_json_schema(),
+                parameters=compact_schema(self._tools[name].input_model.model_json_schema()),
             )
             for name in sorted(set(names))
             if name in self._tools

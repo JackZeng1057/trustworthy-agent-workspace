@@ -1,4 +1,4 @@
-"""Built-in read-only tools: list and read workspace files, page through Artifacts."""
+"""Built-in read-only tools: list, read, search and count in workspace files; page Artifacts."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from taw_py.tools.paging import page
 
 READ_ARTIFACT = "read_artifact"
 SEARCH_WORKSPACE = "search_workspace"
+COUNT_LINES = "count_lines"
 SNIPPET_CHARS = 300
 
 
@@ -24,9 +25,15 @@ class ListInput(_Strict):
 
 
 class ReadFileInput(_Strict):
-    path: str = Field(min_length=1, description="Path relative to the workspace root")
+    path: str = Field(min_length=1, description="Relative to the workspace root")
     start_line: int = Field(default=1, ge=1)
     end_line: int | None = Field(default=None, ge=1, description="Inclusive; omit for the end")
+
+
+class CountInput(_Strict):
+    path: str = Field(min_length=1, description="Relative to the workspace root")
+    contains: str = Field(min_length=1, max_length=200, description="Literal, not a regex")
+    ignore_case: bool = False
 
 
 class SearchInput(_Strict):
@@ -51,6 +58,10 @@ def _list(_: ListInput, context: ToolContext) -> Any:
 
 def _read(args: ReadFileInput, context: ToolContext) -> Any:
     return _workspace(context).read_lines(args.path, args.start_line, args.end_line)
+
+
+def _count(args: CountInput, context: ToolContext) -> Any:
+    return _workspace(context).count_lines(args.path, args.contains, args.ignore_case)
 
 
 def _search(args: SearchInput, context: ToolContext) -> Any:
@@ -84,18 +95,15 @@ ARTIFACT_PAGE_BYTES = 32_000
 
 
 _LIST = "List readable text files in the workspace with their sizes."
-_READ = (
-    "Read a range of lines from a workspace text file. "
-    "The result reports total_lines for the whole file."
-)
+_READ = "Read lines of a workspace text file; the result includes total_lines."
 _SEARCH = (
-    "Find where a topic is mentioned in the workspace, in any language. Returns "
-    "file paths and line ranges, best first; then read those lines."
+    "Find where a topic appears in the workspace, any language; returns paths and line ranges."
 )
-_PAGE = (
-    "Read a stored large result one page at a time. When next_offset is not "
-    "null, call again with offset set to next_offset."
+_COUNT = (
+    "Exactly count the lines of a file that contain a literal text, with their line numbers. "
+    "Prefer it to counting by reading."
 )
+_PAGE = "Page through a stored large result: call again with offset=next_offset until it is null."
 
 
 def register_builtin_tools(catalog: ToolCatalog) -> None:
@@ -103,6 +111,7 @@ def register_builtin_tools(catalog: ToolCatalog) -> None:
         (ToolManifest(name="list_workspace_files", description=_LIST), ListInput, _list),
         (ToolManifest(name="read_workspace_file", description=_READ), ReadFileInput, _read),
         (ToolManifest(name=SEARCH_WORKSPACE, description=_SEARCH), SearchInput, _search),
+        (ToolManifest(name=COUNT_LINES, description=_COUNT), CountInput, _count),
         (
             ToolManifest(
                 name=READ_ARTIFACT, description=_PAGE, max_result_bytes=ARTIFACT_PAGE_BYTES + 512

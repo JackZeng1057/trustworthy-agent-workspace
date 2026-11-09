@@ -62,3 +62,9 @@ dev = [
     "pytest>=9.2",
     "ruff>=0.17",
 ]
+# The plain-LangGraph arm of the M4 comparison only (agent.md 9.7). Pinned to releases at
+# least two weeks old; regex is a transitive dependency of tiktoken.
+eval = [
+    "langchain-openai==1.7.2",
+    "regex==2026.9.29",
+]

@@ -11,6 +11,7 @@ TEXT_EXTENSIONS = frozenset(
      ".tsx", ".vue", ".html", ".css", ".sql", ".sh", ".ini", ".cfg", ".xml", ".rst"}
 )  # fmt: skip
 MAX_FILES = 2_000
+COUNT_SAMPLE = 20
 SKIPPED_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", "dist"})
 
 
@@ -46,12 +47,35 @@ class Workspace:
                 break
         return files
 
-    def read_lines(self, relative_path: str, start: int, end: int | None) -> dict[str, object]:
-        """Lines `start`..`end` (1-based, inclusive) plus the file's total line count."""
+    def _text_lines(self, relative_path: str) -> list[str]:
         path = self.resolve(relative_path)
         if path.suffix.lower() not in TEXT_EXTENSIONS:
             raise ToolFailure(f"Not a supported text file: {relative_path}")
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        return path.read_text(encoding="utf-8", errors="replace").splitlines()
+
+    def count_lines(self, relative_path: str, needle: str, ignore_case: bool) -> dict[str, object]:
+        """Lines containing `needle` as a literal substring: an exact count, not a reading."""
+        lines = self._text_lines(relative_path)
+        wanted = needle.casefold() if ignore_case else needle
+        numbers = [
+            number
+            for number, line in enumerate(lines, start=1)
+            if wanted in (line.casefold() if ignore_case else line)
+        ]
+        return {
+            "path": relative_path,
+            "contains": needle,
+            "ignore_case": ignore_case,
+            "matching_lines": len(numbers),
+            "total_lines": len(lines),
+            "first_line_numbers": numbers[:COUNT_SAMPLE],
+            "last_line_number": numbers[-1] if numbers else None,
+            "samples": [lines[n - 1][:200] for n in numbers[:3]],
+        }
+
+    def read_lines(self, relative_path: str, start: int, end: int | None) -> dict[str, object]:
+        """Lines `start`..`end` (1-based, inclusive) plus the file's total line count."""
+        lines = self._text_lines(relative_path)
         last = len(lines) if end is None else min(end, len(lines))
         if start < 1 or last < start - 1:
             raise ToolFailure(f"Invalid line range {start}-{end} for {len(lines)} lines")
