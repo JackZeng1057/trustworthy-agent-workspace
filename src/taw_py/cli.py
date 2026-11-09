@@ -17,6 +17,7 @@ from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw_py.harness.graph import RunResult, resume_task, run_task
 from taw_py.harness.state import RunDeps
+from taw_py.retrieval.service import Retrieval
 from taw_py.tools.builtin import register_builtin_tools
 from taw_py.tools.catalog import ToolCatalog
 
@@ -31,6 +32,16 @@ def _compaction() -> CompactionSettings | None:
     """`TAW_CONTEXT_COMPACTION=off|eager`; anything else keeps the safety net (agent.md 5.1)."""
     mode = os.environ.get("TAW_CONTEXT_COMPACTION", "").strip().lower()
     return {"off": None, "eager": EAGER_COMPACTION}.get(mode, DEFAULT_COMPACTION)
+
+
+def _retrieval(home: Path) -> Retrieval | None:
+    """Keyword search over the workspace; `TAW_RETRIEVAL=off` removes the tool (agent.md 5.2).
+
+    No embedding model is configured yet, so search runs in keyword mode.
+    """
+    if os.environ.get("TAW_RETRIEVAL", "").strip().lower() == "off":
+        return None
+    return Retrieval(home / "index")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -58,7 +69,10 @@ def main(argv: list[str] | None = None) -> int:
     home = _home()
     store = SqliteStore(home / "taw.sqlite")
     checkpoints = sqlite3.connect(str(home / "checkpoints.sqlite"), check_same_thread=False)
-    deps = RunDeps(model=model, catalog=catalog, store=store, compaction=_compaction())
+    retrieval = _retrieval(home)
+    deps = RunDeps(
+        model=model, catalog=catalog, store=store, compaction=_compaction(), retrieval=retrieval
+    )
     try:
         saver = SqliteSaver(checkpoints)
         if args.resume:
@@ -67,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
             root = None if args.no_workspace else str(Path(args.workspace).resolve())
             result = run_task(args.prompt, deps, saver, workspace_root=root)
     finally:
+        if retrieval:
+            retrieval.close()
         store.close()
         checkpoints.close()
     _print(result, as_json=args.json)

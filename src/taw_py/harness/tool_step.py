@@ -17,7 +17,8 @@ from taw_py.tools.catalog import ToolContext
 def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     contract = contract_of(state)
     root = contract.workspace_root
-    context = ToolContext(state["task_id"], deps.store, Workspace(root) if root else None)
+    searcher = deps.retrieval.for_workspace(root) if deps.retrieval and root else None
+    context = ToolContext(state["task_id"], deps.store, Workspace(root) if root else None, searcher)
     turn = _Turn(state, deps, context)
     last = state["messages"][-1]
     for call in last.get("tool_calls", []):

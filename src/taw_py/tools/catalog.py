@@ -12,6 +12,7 @@ from pydantic import BaseModel, ValidationError
 from taw_py.adapters.workspace import Workspace
 from taw_py.domain.events import ArtifactStore
 from taw_py.domain.messages import ToolSpec
+from taw_py.domain.retrieval import Searcher
 from taw_py.domain.tools import ToolFailure, ToolManifest, ToolResult
 
 PREVIEW_CHARS = 512
@@ -22,6 +23,7 @@ class ToolContext:
     task_id: str
     artifacts: ArtifactStore
     workspace: Workspace | None = None
+    searcher: Searcher | None = None
 
 
 @dataclass(frozen=True)

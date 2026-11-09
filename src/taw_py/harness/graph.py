@@ -20,6 +20,7 @@ from taw_py.harness.model_step import model_node, route_after_model
 from taw_py.harness.policy import first_messages
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.harness.tool_step import tools_node
+from taw_py.tools.builtin import SEARCH_WORKSPACE
 
 WORKSPACE_TOOLS = ["list_workspace_files", "read_workspace_file"]
 
@@ -90,7 +91,7 @@ def run_task(
         "task_id": task_id,
         "contract": contract.model_dump(),
         "messages": first_messages(contract, workspace is not None),
-        "active_tools": list(WORKSPACE_TOOLS) if workspace else [],
+        "active_tools": _workspace_tools(deps) if workspace else [],
         "seen_calls": [],
         "counters": empty_counters(),
         "status": "running",
@@ -101,6 +102,10 @@ def run_task(
     deps.store.append(task_id, "run.started", {"contract": state["contract"]})
     final = build_graph(deps, checkpointer).invoke(state, _config(task_id, contract))
     return _result(final)
+
+
+def _workspace_tools(deps: RunDeps) -> list[str]:
+    return [*WORKSPACE_TOOLS, SEARCH_WORKSPACE] if deps.retrieval else list(WORKSPACE_TOOLS)
 
 
 def resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> RunResult:

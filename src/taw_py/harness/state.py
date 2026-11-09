@@ -15,6 +15,7 @@ from taw_py.domain.context import DEFAULT_COMPACTION, CompactionSettings
 from taw_py.domain.contract import TaskContract
 from taw_py.domain.events import ModelAdapter
 from taw_py.domain.messages import Message
+from taw_py.retrieval.service import Retrieval
 from taw_py.tools.catalog import ToolCatalog
 
 RunStatus = Literal["running", "completed", "failed", "budget_exceeded"]
@@ -41,6 +42,8 @@ class RunDeps:
     store: SqliteStore
     # None turns the context safety net off.
     compaction: CompactionSettings | None = DEFAULT_COMPACTION
+    # None: no search_workspace tool (agent.md 5.2).
+    retrieval: Retrieval | None = None
 
 
 def contract_of(state: AgentState) -> TaskContract:
