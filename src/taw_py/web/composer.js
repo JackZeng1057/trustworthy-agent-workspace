@@ -36,15 +36,40 @@ export function composer(conversation, onSend) {
     onSend(question);
   });
   const bar = el("div", "composer-bar");
-  const model = el("span", "model");
-  model.append(icon("spark", 14), el("span", "", state.info?.model || "模型"));
-  model.title = "模型在 Provider 配置里设定";
-  bar.append(model, send);
+  bar.append(modelPicker(), send);
   box.append(text, bar, footer(conversation));
   box.fill = (value) => { text.value = value; grow(); text.focus(); text.setSelectionRange(value.length, value.length); };
   box.focusText = () => text.focus();
   box.refresh = grow;
   grow();
+  return box;
+}
+
+// One model: just its name. Several: "自动" (the router chooses) or a fixed one.
+function modelPicker() {
+  const box = el("label", "model");
+  const names = state.info?.models || [];
+  box.append(icon("spark", 14));
+  if (names.length < 2) {
+    box.append(el("span", "", state.info?.model || "模型"));
+    box.title = "模型在 Provider 配置里设定";
+    return box;
+  }
+  const select = el("select");
+  select.setAttribute("aria-label", "模型");
+  select.append(new Option("自动选模型", ""));
+  for (const name of names) select.append(new Option(name, name));
+  if (state.model === null) {
+    const remembered = stored("local", "taw-model");
+    state.model = names.includes(remembered) ? remembered : "";
+  }
+  select.value = state.model;
+  select.title = "自动：先按硬条件筛选，再按规则和实测战绩打分；也可以固定一个";
+  select.addEventListener("change", () => {
+    state.model = select.value;
+    stored("local", "taw-model", select.value);
+  });
+  box.append(select);
   return box;
 }
 

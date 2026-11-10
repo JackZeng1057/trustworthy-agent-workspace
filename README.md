@@ -5,7 +5,7 @@ with LangGraph. It ports the mechanisms TAW (TypeScript) built itself — budget
 disclosure, large-result paging, untrusted-content partitioning and the context safety net —
 and measures each against plain LangGraph.
 
-Status: M0-M6 done; M7 (TAW's distinctive mechanisms) in progress, file changes with approval and reviewed memory done. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
+Status: M0-M6 done; M7 (TAW's distinctive mechanisms) in progress, file changes with approval reviewed memory and model routing done. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
 
 ## Run
 
@@ -23,6 +23,10 @@ decide, the write is read back and can be undone (`/actions`, `/rollback` in the
 
 Memory works the same way: the agent may suggest a note, and it takes effect only after you
 say yes (`/memory`, `/remember`, `/forget`; the "记忆" page; `taw memory ...`).
+
+List several models in `TAW_MODELS` and each task is routed to one: hard requirements first,
+then a rule score, then measured results once a model has five runs of that kind (`/model`,
+`/good`, `/bad`; `taw models`).
 
 Off loopback `taw-api` requires `TAW_PY_API_TOKEN`; the page then asks for it.
 MCP servers are read from `~/.taw-py/mcp.json` (`{"servers": {"name": {"command": ..., "args": [...]}}}`).

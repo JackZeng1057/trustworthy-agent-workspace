@@ -54,6 +54,8 @@ HELP = """/new              开始新对话（忘掉前面的问答）
 /memory           看记住了什么；/memory on|off 开关；/memory yes|no 编号 决定待定的
 /remember 文本     记住一句话（前面可加 全局、做法|知识|经历）
 /forget 编号       忘掉一条记忆
+/model            看有哪些模型和各自的战绩；/model 名字 固定一个；/model auto 交回自动
+/good  /bad       评价上一个回答（会影响以后自动选模型）
 /context          看上下文用了多少
 /status           看本次会话的用量
 /help             显示这些命令

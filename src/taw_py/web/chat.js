@@ -86,7 +86,7 @@ async function ask(question, inner) {
     const body = state.current
       ? { objective: question, conversation_id: state.current.id }
       : { objective: question, workspace: state.workspace || null };
-    Object.assign(body, { autonomy: state.autonomy, memory: state.memory });
+    Object.assign(body, { autonomy: state.autonomy, memory: state.memory, model: state.model || null });
     const created = await post("/ui/conversations/ask", body);
     emit("refresh-conversations");
     if (!state.current) { go("chat", created.conversation_id); return; }
@@ -195,6 +195,7 @@ function fill(item, answer, foot, node, gen) {
     foot.append(button("ghost", ["查看运行详情", icon("chevron", 13)], () => emit("inspect", item.task_id)));
   }
   const c = item.counters || {};
+  if (item.status === "completed" && item.task_id) foot.append(verdict(item.task_id));
   if (c.model_calls) {
     const span = item.steps.length > 1 ? item.steps.at(-1).at - item.steps[0].at : 0;
     const seconds = span > 0 ? ` · ${span.toFixed(1)} 秒` : "";
@@ -214,6 +215,22 @@ function awaitDecision(item, answer, node, gen) {
     (cards) => { answer.append(cards); scrollDown(); },
     (error) => answer.append(el("p", "problem", `读不到待批准的修改：${error.message}`)),
   );
+}
+
+// The person's verdict on an answer; it becomes evidence for choosing models later.
+function verdict(taskId) {
+  const box = el("span", "verdict");
+  const send = async (good) => {
+    try {
+      await post(`/tasks/${taskId}/feedback`, { good });
+      box.replaceChildren(el("span", "", good ? "已记为答得好" : "已记为答得不好"));
+    } catch (error) {
+      box.replaceChildren(el("span", "", `没记上：${error.message}`));
+    }
+  };
+  box.append(button("ghost", "答得好", () => send(true), "这个回答答得好（会影响以后自动选模型）"),
+    button("ghost", "不好", () => send(false), "这个回答答得不好（会影响以后自动选模型）"));
+  return box;
 }
 
 async function resume(item, node, gen) {

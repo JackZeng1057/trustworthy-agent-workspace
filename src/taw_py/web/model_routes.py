@@ -1,0 +1,50 @@
+"""Model routes (agent.md 5.8): the registered models, their measured results, a verdict."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi import Path as PathParam
+from pydantic import BaseModel, ConfigDict
+
+if TYPE_CHECKING:
+    from taw_py.api import TaskRunner
+
+FEEDBACK_TASK = PathParam(pattern=r"^[0-9a-f-]{36}$")
+
+
+class Feedback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    good: bool
+
+
+def known_model(runner: TaskRunner, model: str | None) -> str | None:
+    """A model named in a request must be registered; None leaves the choice to the router."""
+    if model is not None and model not in runner.runtime.fabric.model_ids():
+        raise HTTPException(400, f"Model is not registered: {model}")
+    return model
+
+
+def mount_models(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None:
+    fabric = runner.runtime.fabric
+
+    @app.get("/models", dependencies=guarded)
+    def models() -> dict[str, Any]:
+        evals = fabric.eval_profiles()
+        listed = [
+            {**profile.model_dump(),
+             "evals": [e.model_dump() for e in evals if e.model_id == profile.id],
+             "regret": fabric.regrets(profile.id)}
+            for profile in fabric.profiles()
+        ]  # fmt: skip
+        return {"default": fabric.default_model, "models": listed,
+                "route_location": runner.runtime.deps.route_location}  # fmt: skip
+
+    @app.post("/tasks/{task_id}/feedback", dependencies=guarded)
+    def feedback(request: Feedback, task_id: str = FEEDBACK_TASK) -> dict[str, str]:
+        """The person's verdict on an answer: evidence for routing later tasks."""
+        if not fabric.judge(task_id, request.good):
+            raise HTTPException(404, "This task left no run record to judge")
+        return {"status": "recorded"}

@@ -17,10 +17,12 @@ from taw_py.adapters.workspace import Workspace
 from taw_py.domain.budget import empty_counters
 from taw_py.domain.contract import TaskContract, make_contract, reseal
 from taw_py.domain.memory import Recall, render, scopes_for
+from taw_py.domain.models import RoutingError
 from taw_py.harness.approval_step import approval_node
 from taw_py.harness.context_step import context_node
 from taw_py.harness.model_step import model_node, route_after_model
 from taw_py.harness.policy import first_messages
+from taw_py.harness.routing_step import observe_task, route_task
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.harness.tool_step import tools_node
 from taw_py.tools.action_tools import ACTION_TOOLS
@@ -70,6 +72,7 @@ def _finish_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         state["task_id"], event,  # type: ignore[arg-type]
         {"status": status, "error": state["error"], "counters": dict(state["counters"])},
     )  # fmt: skip
+    observe_task(state, deps, contract_of(state))
     return {"status": status, "answer": answer}
 
 
@@ -121,10 +124,18 @@ def run_contract(
         "answer": "",
         "error": "",
         "pending_actions": [],
+        "model_id": "",
     }
     deps.store.append(task_id, "run.started", {"contract": state["contract"]})
     if recalled.memories:
         deps.store.append(task_id, "memory.recalled", _recalled_payload(recalled))
+    try:
+        decision = route_task(contract, deps, state)
+    except RoutingError as error:  # no model can take it: the task ends before any call
+        failure = {"status": "failed", "error": str(error), "counters": dict(state["counters"])}
+        deps.store.append(task_id, "run.failed", failure)
+        return _result({**state, **failure})
+    state["model_id"] = decision.selected if decision else ""
     final = build_graph(deps, checkpointer).invoke(state, _config(task_id, contract))
     return _result(final)
 
@@ -171,6 +182,9 @@ def resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[A
         raise ValueError("Task Contract changed after the checkpoint")
     if not snapshot.next:
         return _result(snapshot.values)
+    routed = snapshot.values.get("model_id")
+    if deps.fabric and routed and routed not in deps.fabric.model_ids():
+        raise ValueError(f"The task's model is no longer registered: {routed}")
     waiting = bool(snapshot.interrupts)
     if waiting and _undecided(deps, snapshot.values):
         return _result({**snapshot.values, "__interrupt__": snapshot.interrupts})

@@ -8,6 +8,7 @@ export const state = {
   workspace: null,       // workspace chosen for the next new conversation ("" = none)
   busy: false,           // a question is being sent, running or waiting for an approval
   waiting: false,        // the open conversation is waiting for the person to approve a change
+  model: null,           // model fixed for the next question; "" lets the router choose
   memory: null,          // whether the next question recalls notes and may propose new ones
   autonomy: null,        // what the next question may do to files: observe | propose | execute_safe
   expanded: new Set(),   // projects showing all their conversations

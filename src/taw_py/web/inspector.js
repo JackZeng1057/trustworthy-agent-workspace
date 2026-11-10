@@ -73,12 +73,19 @@ function metric(k, v, note) {
   return box;
 }
 
+// Why this model ran the task, in a few words.
+function routingNote(routing) {
+  if (!routing || routing.candidates < 2) return "";
+  if (routing.adaptive) return `实测战绩改变了选择（规则原本选 ${routing.shadow_model}）`;
+  return routing.explanation.includes("user preference") ? "你固定的" : `从 ${routing.candidates} 个里自动选的`;
+}
+
 function metrics(data) {
   const c = data.counters || {};
   const grid = el("div", "metrics");
   const share = data.context.limit ? percent(data.context.last_input_tokens, data.context.limit) : "—";
   grid.append(
-    metric("模型", data.model || state.info?.model || "—"),
+    metric("模型", data.model || state.info?.model || "—", routingNote(data.routing)),
     metric("模型调用", String(c.model_calls ?? 0)),
     metric("输入 Token", tokens(c.input_tokens), "所有调用合计"),
     metric("输出 Token", tokens(c.output_tokens)),

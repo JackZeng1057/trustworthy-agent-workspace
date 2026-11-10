@@ -1,0 +1,80 @@
+"""The conversation's slash commands (agent.md 5.5): one table, one small handler each."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+from taw_py.chat import ChatSession
+from taw_py.chat_actions import list_actions, permissions
+from taw_py.chat_actions import rollback as undo
+from taw_py.chat_memory import forget, remember, show_memory
+from taw_py.chat_models import choose_model, verdict
+from taw_py.chat_view import HELP, context_panel, tokens
+
+
+def _new(session: ChatSession, _arg: str) -> None:
+    session.history, session.pending = (), None
+    session.say("已开始新对话。", "dim")
+
+
+def _context(session: ChatSession, _arg: str) -> None:
+    panel = context_panel(session.last_input, session.limit, len(session.history), session.color)
+    session.say(panel)
+
+
+def _switch_workspace(session: ChatSession, arg: str) -> None:
+    if arg in {"", "off"}:
+        session.workspace = None
+        session.say("现在不使用工作区（只靠模型和外部工具回答）。", "dim")
+        return
+    path = Path(arg).expanduser().resolve()
+    if not path.is_dir():
+        session.say(f"找不到这个文件夹：{path}", "red")
+        return
+    session.workspace = str(path)
+    session.say(f"工作区：{path}", "dim")
+
+
+def _status(session: ChatSession) -> None:
+    t = session.totals
+    session.say(
+        f"本次会话：{session.tasks} 个问题 · 对话里记着 {len(session.history)} 轮问答"
+        f" · 模型 {t['model_calls']} 次 · 工具 {t['tool_calls']} 次"
+        f" · 输入 {tokens(t['input_tokens'])}（缓存 {tokens(t['cached_input_tokens'])}）"
+        f" · 输出 {tokens(t['output_tokens'])}",
+        "dim",
+    )
+
+
+_COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
+    "/new": _new,
+    "/workspace": _switch_workspace,
+    "/resume": lambda session, _arg: session.resume(),
+    "/status": lambda session, _arg: _status(session),
+    "/context": _context,
+    "/permissions": permissions,
+    "/actions": list_actions,
+    "/rollback": undo,
+    "/memory": show_memory,
+    "/remember": remember,
+    "/forget": forget,
+    "/model": choose_model,
+    "/models": choose_model,
+    "/good": lambda session, _arg: verdict(session, True),
+    "/bad": lambda session, _arg: verdict(session, False),
+    "/help": lambda session, _arg: session.say(HELP),
+}
+
+
+def command(session: ChatSession, line: str) -> bool:
+    """Handle a slash command; False means leave the conversation."""
+    name, _, arg = line.partition(" ")
+    if name in {"/exit", "/quit"}:
+        return False
+    handler = _COMMANDS.get(name)
+    if handler is None:
+        session.say(f"没有这个命令：{name}。输入 /help 查看。", "red")
+    else:
+        handler(session, arg.strip())
+    return True

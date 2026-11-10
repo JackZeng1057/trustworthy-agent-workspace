@@ -13,7 +13,7 @@ from taw_py.domain.budget import input_limit
 from taw_py.domain.context import Compaction, compact_tool_history, tool_tokens, window_tokens
 from taw_py.domain.messages import ToolCall
 from taw_py.domain.tools import ToolFailure, call_fingerprint
-from taw_py.harness.state import AgentState, RunDeps, contract_of
+from taw_py.harness.state import AgentState, RunDeps, contract_of, model_of
 
 
 def context_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -23,7 +23,7 @@ def context_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     budget = contract_of(state).budget
     scale = state.get("context_scale", 1.0)
     window = window_tokens(
-        context_limit=deps.model.context_limit_tokens,
+        context_limit=model_of(deps, state).context_limit_tokens,
         max_output=budget.max_output_tokens,
         input_limit=input_limit(budget, state["counters"]),
         tools=tool_tokens(deps.catalog.specs(state["active_tools"])),

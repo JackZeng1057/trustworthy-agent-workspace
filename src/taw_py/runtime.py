@@ -21,12 +21,14 @@ from taw_py.adapters.config import load_provider_config
 from taw_py.adapters.conversations import ConversationStore
 from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
 from taw_py.adapters.memory_store import SqliteMemoryStore
-from taw_py.adapters.openai_compatible import OpenAICompatibleModel
+from taw_py.adapters.observation_store import SqliteObservationStore
 from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw_py.domain.events import ModelAdapter
 from taw_py.harness.state import RunDeps
 from taw_py.memory.service import MemoryService
+from taw_py.models.fabric import ModelFabric
+from taw_py.models.setup import from_adapters, from_config, route_location
 from taw_py.retrieval.service import Retrieval
 from taw_py.tools.action_tools import register_action_tools
 from taw_py.tools.builtin import register_builtin_tools
@@ -71,6 +73,7 @@ class Runtime:
     conversations: ConversationStore
     actions: ActionService
     memory: MemoryService
+    fabric: ModelFabric
     mcp: McpTools | None = None
     _closers: list[Any] = field(default_factory=list)
 
@@ -80,15 +83,20 @@ class Runtime:
         self._closers.clear()
 
 
-def open_runtime(home: Path | None = None, model: ModelAdapter | None = None) -> Runtime:
-    """Build everything a run needs; `model` overrides the configured provider (tests)."""
+def open_runtime(
+    home: Path | None = None,
+    model: ModelAdapter | None = None,
+    more_models: tuple[ModelAdapter, ...] = (),
+) -> Runtime:
+    """Build everything a run needs.
+
+    `model` (the default) and `more_models` replace the configured provider (tests, demos).
+    """
     home = home or home_dir()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if model is None:
-        config = load_provider_config()
-        model = OpenAICompatibleModel(base_url=config.base_url, api_key=config.api_key,
-                                      model=config.model,
-                                      context_limit_tokens=config.context_limit_tokens)  # fmt: skip
+    observations = SqliteObservationStore(home / "taw.sqlite")
+    fabric = (from_adapters((model, *more_models), observations) if model
+              else from_config(load_provider_config(), observations))  # fmt: skip
     catalog = ToolCatalog()
     register_builtin_tools(catalog)
     register_action_tools(catalog)
@@ -101,15 +109,17 @@ def open_runtime(home: Path | None = None, model: ModelAdapter | None = None) ->
     memory = MemoryService(memory_store)
     checkpoints = sqlite3.connect(str(home / "checkpoints.sqlite"), check_same_thread=False)
     retrieval = retrieval_setting(home)
-    deps = RunDeps(model=model, catalog=catalog, store=store, compaction=compaction_setting(),
-                   retrieval=retrieval, extra_tools=mcp.names if mcp else (),
-                   actions=actions, memory=memory)  # fmt: skip
+    deps = RunDeps(model=fabric.adapter(fabric.default_model), catalog=catalog, store=store,
+                   compaction=compaction_setting(), retrieval=retrieval,
+                   extra_tools=mcp.names if mcp else (), actions=actions, memory=memory,
+                   fabric=fabric, route_location=route_location())  # fmt: skip
     conversations = ConversationStore(home / "taw.sqlite")
     closers: list[Any] = [store.close, checkpoints.close, conversations.close, action_store.close,
-                          memory_store.close]  # fmt: skip
+                          memory_store.close, observations.close]  # fmt: skip
     if retrieval:
         closers.append(retrieval.close)
     if mcp:
         closers.append(mcp.close)
     return Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
-                   actions=actions, memory=memory, mcp=mcp, _closers=closers)  # fmt: skip
+                   actions=actions, memory=memory, fabric=fabric, mcp=mcp,
+                   _closers=closers)  # fmt: skip

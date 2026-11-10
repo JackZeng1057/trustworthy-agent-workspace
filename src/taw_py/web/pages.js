@@ -122,8 +122,32 @@ function field(label, value) {
   return box;
 }
 
+const KINDS = { chat: "闲聊问答", workspace_read: "读工作区", workspace_write: "改工作区" };
+
+function modelCard(model, isDefault) {
+  const tags = [model.location === "local" ? "本机" : "云端", `上下文 ${tokens(model.context_limit_tokens)}`];
+  if (isDefault) tags.push("默认");
+  if (model.tool_calling !== "supported") tags.push("不支持工具");
+  if (!model.healthy) tags.push("暂时不可用");
+  const lines = model.evals.map((e) => [KINDS[e.category] || e.category,
+    `${e.samples} 次${e.samples < 5 ? "（不满 5 次，暂不参与选择）" : ""} · 完成 ${Math.round(e.completion_rate * 100)}%`
+    + ` · ${e.mean_quality === null ? "没人评过" : `好评 ${Math.round(e.mean_quality * 100)}%`} · 综合分 ${e.utility.toFixed(2)}`]);
+  for (const [kind, value] of Object.entries(model.regret)) {
+    if (value > 0) lines.push([`${KINDS[kind]}的差距`, `比最好的模型低 ${value.toFixed(2)} 分`]);
+  }
+  return card(model.id, [el("p", "muted-line", tags.join(" · ")),
+    lines.length ? rows(lines) : el("p", "muted-line", "还没有运行记录。")]);
+}
+
+async function modelCards(holder) {
+  const data = await api("/models");
+  holder.replaceChildren(...data.models.map((m) => modelCard(m, m.id === data.default)));
+}
+
 export function renderProvider() {
   const info = state.info;
+  const models = el("div", "grid");
+  modelCards(models).catch(() => models.append(el("p", "problem", "读不到模型列表。")));
   page("Local Provider", "模型服务配置", "这里只显示当前设置；密钥不会出现在页面和接口里。", [card("当前设置", [
     field("Base URL", info.provider.base_url || "—"),
     field("API Key", "已配置（不显示）"),
@@ -132,5 +156,6 @@ export function renderProvider() {
     field("工作区白名单", info.workspaces.map(folderName).join("、") || "未配置（只能不带工作区提问）"),
     el("div", "notice", "要修改，请改 ~/.taw/config.env 或环境变量 TAW_PROVIDER_BASE_URL、TAW_API_KEY、TAW_MODEL，再重启 taw-api。"
       + "网页不读写密钥，避免能访问服务的人改掉或拿走它。"),
-  ])]);
+  ]), el("h2", "section-title", "可用模型与战绩"),
+  el("p", "lead", "自动选模型：先按硬条件筛掉不合适的，再按规则打分；同类任务攒够 5 次记录后，实测战绩也计入。"), models]);
 }

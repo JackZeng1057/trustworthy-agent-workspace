@@ -37,6 +37,7 @@ def inspect(events: list[Event], context_limit: int) -> dict[str, Any]:
     failed = [e for e in events if e.type == "tool.completed" and e.payload.get("failed")]
     return {
         "model": requested[-1].payload.get("model", "") if requested else "",
+        "routing": _routing(events),
         "workspace": contract.get("workspace_root"),
         "history_turns": len(contract.get("history", [])),
         "recalled_memories": sum(
@@ -54,6 +55,15 @@ def inspect(events: list[Event], context_limit: int) -> dict[str, Any]:
         "cleared_results": sum(len(e.payload.get("cleared", [])) for e in compactions),
         "seconds": round(events[-1].at - events[0].at, 2) if events and events[0].at else 0,
     }
+
+
+def _routing(events: list[Event]) -> dict[str, Any] | None:
+    """Why this model: the routing decision, without the full candidate list."""
+    routed = next((e.payload for e in events if e.type == "model.routed"), None)
+    if routed is None:
+        return None
+    keys = ("selected", "category", "adaptive", "shadow_model", "explanation", "router_version")
+    return {**{key: routed.get(key) for key in keys}, "candidates": len(routed["candidates"])}
 
 
 def _called(events: list[Event]) -> list[Event]:
@@ -79,6 +89,7 @@ def _info(runner: TaskRunner, settings: ApiSettings) -> dict[str, Any]:
     return {
         "version": __version__,
         "model": deps.model.model_id,
+        "models": runner.runtime.fabric.model_ids(),
         "context_limit": deps.model.context_limit_tokens,
         "provider": {
             "host": urlsplit(base_url).hostname or "",

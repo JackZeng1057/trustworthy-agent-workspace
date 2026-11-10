@@ -30,6 +30,7 @@ from taw_py.harness.graph import resume_task, run_contract
 from taw_py.runtime import Runtime, open_runtime
 from taw_py.web.action_routes import mount_actions
 from taw_py.web.memory_routes import mount_memory
+from taw_py.web.model_routes import known_model, mount_models
 from taw_py.web.routes import mount_ui
 
 TERMINAL = {"run.completed", "run.failed", "budget.exceeded"}
@@ -49,6 +50,8 @@ class TaskRequest(BaseModel):
     autonomy: Autonomy = "observe"
     # Recall approved notes and allow proposing new ones (agent.md 5.7); off unless asked.
     memory: bool = False
+    # A registered model to use; omitted, the router chooses (agent.md 5.8).
+    model: str | None = Field(default=None, max_length=200)
 
 
 class TaskView(BaseModel):
@@ -178,6 +181,7 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
     _routes(app, runner, settings, guarded)
     mount_actions(app, runner, settings, guarded)
     mount_memory(app, runner, settings, guarded)
+    mount_models(app, runner, guarded)
     mount_ui(app, runner, settings, guarded)
     return app
 
@@ -192,7 +196,8 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
         root = settings.workspace(request.workspace) if request.workspace else None
         history = runner.history_after(request.previous_task_id) if request.previous_task_id else ()
         contract = make_contract(request.objective, workspace_root=root, history=history,
-                                 autonomy=request.autonomy, memory=request.memory)  # fmt: skip
+                                 autonomy=request.autonomy, memory=request.memory,
+                                 model=known_model(runner, request.model))  # fmt: skip
         task_id = runner.start(contract)
         return TaskView(task_id=task_id, status="running")
 

@@ -7,7 +7,7 @@ from typing import Any
 from taw_py.domain.budget import BudgetExceeded, after_model_call, before_model_call
 from taw_py.domain.context import calibrate, request_tokens
 from taw_py.domain.messages import ModelRequest, ModelResponse, assistant
-from taw_py.harness.state import AgentState, RunDeps, contract_of
+from taw_py.harness.state import AgentState, RunDeps, contract_of, model_of
 
 
 def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -17,6 +17,7 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     except BudgetExceeded as error:
         return {"status": "budget_exceeded", "error": str(error)}
 
+    model = model_of(deps, state)
     request = ModelRequest(
         messages=tuple(state["messages"]),
         tools=tuple(deps.catalog.specs(state["active_tools"])),
@@ -27,13 +28,15 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         "model.requested",
         {
             "call": counters["model_calls"],
-            "model": deps.model.model_id,
+            "model": model.model_id,
             "tools": [spec.name for spec in request.tools],
         },
     )
     try:
-        response = deps.model.generate(request)
+        response = model.generate(request)
     except Exception as error:  # provider failures end the run; they are not the model's to fix
+        if deps.fabric:  # the next task is routed elsewhere for a while (agent.md 5.8)
+            deps.fabric.mark_failed(model.model_id)
         return {"counters": counters, "status": "failed", "error": f"Provider error: {error}"}
 
     _completed(state, deps, counters["model_calls"], response)

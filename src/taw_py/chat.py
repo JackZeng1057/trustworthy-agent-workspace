@@ -17,14 +17,12 @@ from typing import TextIO
 
 from prompt_toolkit.formatted_text import StyleAndTextTuples
 
-from taw_py.chat_actions import AUTONOMY, default_autonomy, list_actions, permissions, review
-from taw_py.chat_actions import rollback as undo
+from taw_py.chat_actions import AUTONOMY, default_autonomy, review
 from taw_py.chat_input import HINT, make_reader
-from taw_py.chat_memory import default_memory, forget, remember, review_memory, show_memory
+from taw_py.chat_memory import default_memory, review_memory
+from taw_py.chat_models import AUTO, routed_line
 from taw_py.chat_view import (
-    HELP,
     Spinner,
-    context_panel,
     paint,
     status_label,
     step_line,
@@ -60,6 +58,11 @@ class ChatSession:
     autonomy: Autonomy = field(default_factory=default_autonomy)
     # Recall approved notes and let the agent propose new ones (agent.md 5.7).
     memory: bool = field(default_factory=default_memory)
+    # The model the person fixed with /model; None lets the router choose (agent.md 5.8).
+    model: str | None = None
+    # What ran the latest task, and that task: for the status line and /good, /bad.
+    last_model: str | None = None
+    last_task: str | None = None
 
     @property
     def color(self) -> bool:
@@ -70,8 +73,10 @@ class ChatSession:
 
     def ask(self, question: str) -> None:
         autonomy: Autonomy = self.autonomy if self.workspace else "observe"
-        contract = make_contract(question, workspace_root=self.workspace, history=self.history,
-                                 autonomy=autonomy, memory=self.memory)  # fmt: skip
+        contract = make_contract(
+            question, workspace_root=self.workspace, history=self.history, autonomy=autonomy,
+            memory=self.memory, model=self.model,
+        )  # fmt: skip
         task_id = str(uuid.uuid4())
         deps, saver = self.runtime.deps, self.runtime.saver
         self._run(task_id, contract, lambda: run_contract(contract, deps, saver, task_id))
@@ -108,7 +113,7 @@ class ChatSession:
         review_memory(self, task_id)
 
     def _finish(self, contract: TaskContract, result: RunResult, seconds: float) -> None:
-        self.pending = None
+        self.pending, self.last_task = None, result.task_id
         self.tasks += 1
         for key in COUNTER_KEYS:
             self.totals[key] += result.counters.get(key, 0)
@@ -119,16 +124,29 @@ class ChatSession:
             self.say(f"\n{result.error or result.answer}\n", "red")
         self.say(summary(result.status, result.counters, seconds), "dim")
 
+    @property
+    def limit(self) -> int:
+        """Context window of the model in use (the fixed one, else the latest routed)."""
+        fabric = self.runtime.fabric
+        name = self.model or self.last_model or fabric.default_model
+        known = name if name in fabric.model_ids() else fabric.default_model
+        return fabric.adapter(known).context_limit_tokens
+
     def _observe(self, event: Event) -> None:
         if event.type == "model.completed":
             self.last_input = int(event.payload.get("usage", {}).get("input_tokens", 0))
+        elif event.type == "model.requested":
+            self.last_model = str(event.payload.get("model", ""))
 
     def toolbar(self) -> StyleAndTextTuples:
         """The grey line under the prompt, like TAW's status bar."""
         deps = self.runtime.deps
         place = Path(self.workspace).name if self.workspace else "不使用工作区"
-        used = f"{tokens(self.last_input)}/{tokens(deps.model.context_limit_tokens)}"
-        facts = (f" {deps.model.model_id} · 工作区 {place} · 上下文 {used}"
+        used = f"{tokens(self.last_input)}/{tokens(self.limit)}"
+        name = self.model or (f"{AUTO}→{self.last_model}" if self.last_model else AUTO)
+        if len(self.runtime.fabric.model_ids()) == 1:
+            name = deps.model.model_id
+        facts = (f" {name} · 工作区 {place} · 上下文 {used}"
                  f" · 前文 {len(self.history)} 轮 · MCP {len(deps.extra_tools)}"
                  f" · {AUTONOMY[self.autonomy]} · 记忆{'开' if self.memory else '关'}")  # fmt: skip
         return [("class:bottom-toolbar.key", facts), ("", f"\n {HINT}")]
@@ -147,7 +165,7 @@ def _watched(
         if event.task_id != task_id:
             return
         observe(event)
-        line = step_line(event)
+        line = step_line(event) or routed_line(event)
         if line:
             spinner.print(line)
         label = status_label(event)
@@ -167,70 +185,9 @@ def _watched(
         stop_listening()
 
 
-def _new(session: ChatSession, _arg: str) -> None:
-    session.history, session.pending = (), None
-    session.say("已开始新对话。", "dim")
-
-
-def _context(session: ChatSession, _arg: str) -> None:
-    limit = session.runtime.deps.model.context_limit_tokens
-    session.say(context_panel(session.last_input, limit, len(session.history), session.color))
-
-
-def _switch_workspace(session: ChatSession, arg: str) -> None:
-    if arg in {"", "off"}:
-        session.workspace = None
-        session.say("现在不使用工作区（只靠模型和外部工具回答）。", "dim")
-        return
-    path = Path(arg).expanduser().resolve()
-    if not path.is_dir():
-        session.say(f"找不到这个文件夹：{path}", "red")
-        return
-    session.workspace = str(path)
-    session.say(f"工作区：{path}", "dim")
-
-
-def _status(session: ChatSession) -> None:
-    t = session.totals
-    session.say(
-        f"本次会话：{session.tasks} 个问题 · 对话里记着 {len(session.history)} 轮问答"
-        f" · 模型 {t['model_calls']} 次 · 工具 {t['tool_calls']} 次"
-        f" · 输入 {tokens(t['input_tokens'])}（缓存 {tokens(t['cached_input_tokens'])}）"
-        f" · 输出 {tokens(t['output_tokens'])}",
-        "dim",
-    )
-
-
-_COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
-    "/new": _new,
-    "/workspace": _switch_workspace,
-    "/resume": lambda session, _arg: session.resume(),
-    "/status": lambda session, _arg: _status(session),
-    "/context": _context,
-    "/permissions": permissions,
-    "/actions": list_actions,
-    "/rollback": undo,
-    "/memory": show_memory,
-    "/remember": remember,
-    "/forget": forget,
-    "/help": lambda session, _arg: session.say(HELP),
-}
-
-
-def command(session: ChatSession, line: str) -> bool:
-    """Handle a slash command; False means leave the conversation."""
-    name, _, arg = line.partition(" ")
-    if name in {"/exit", "/quit"}:
-        return False
-    handler = _COMMANDS.get(name)
-    if handler is None:
-        session.say(f"没有这个命令：{name}。输入 /help 查看。", "red")
-    else:
-        handler(session, arg.strip())
-    return True
-
-
 def chat(runtime: Runtime, workspace: str | None, read: Callable[[str], str] | None = None) -> int:
+    from taw_py.chat_commands import command as run_command  # noqa: PLC0415  (needs ChatSession)
+
     session = ChatSession(runtime, workspace)
     read = read or make_reader(home_dir(), session.toolbar, lambda: session.workspace)
     session.read = read
@@ -246,7 +203,7 @@ def chat(runtime: Runtime, workspace: str | None, read: Callable[[str], str] | N
             session.say("")
             continue
         if line.startswith("/"):
-            if not command(session, line):
+            if not run_command(session, line):
                 return 0
         elif line:
             session.ask(line)
@@ -258,9 +215,16 @@ def _facts(runtime: Runtime, workspace: str | None) -> dict[str, str]:
     search = "关闭" if retrieval is None else retrieval.mode_label
     return {
         "工作区": workspace or "不使用",
-        "模型": deps.model.model_id,
+        "模型": _models(runtime),
         "检索": search,
         "外部": f"MCP 工具 {len(deps.extra_tools)} 个" if deps.extra_tools else "未配置 MCP",
         "文件权限": AUTONOMY[default_autonomy()] if workspace else "不适用",
         "记忆": "开（/memory 查看）" if default_memory() else "关",
     }
+
+
+def _models(runtime: Runtime) -> str:
+    names = runtime.fabric.model_ids()
+    if len(names) == 1:
+        return names[0]
+    return f"{len(names)} 个，自动选择（/model 查看或固定）"

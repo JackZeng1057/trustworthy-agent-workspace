@@ -16,7 +16,9 @@ from taw_py.domain.context import DEFAULT_COMPACTION, CompactionSettings
 from taw_py.domain.contract import TaskContract
 from taw_py.domain.events import ModelAdapter
 from taw_py.domain.messages import Message
+from taw_py.domain.models import Location
 from taw_py.memory.service import MemoryService
+from taw_py.models.fabric import ModelFabric
 from taw_py.retrieval.service import Retrieval
 from taw_py.tools.catalog import ToolCatalog
 
@@ -38,6 +40,8 @@ class AgentState(TypedDict):
     # File actions proposed in the latest tool round, settled before the next model
     # call: [{"tool_call_id", "action_id"}] (agent.md 5.6).
     pending_actions: list[dict[str, str]]
+    # The model routed for this task at its start; a resumed task keeps it (agent.md 5.8).
+    model_id: str
 
 
 @dataclass(frozen=True)
@@ -55,6 +59,16 @@ class RunDeps:
     actions: ActionService | None = None
     # None: no task recalls or proposes memory, whatever its contract says.
     memory: MemoryService | None = None
+    # None: every task runs on `model`. Otherwise the task's model is routed among these.
+    fabric: ModelFabric | None = None
+    # Only models running here (`local`) or only remote ones (`cloud`) may be routed.
+    route_location: Location | None = None
+
+
+def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:
+    """The adapter this task was routed to; the single configured model without a fabric."""
+    model_id = state.get("model_id")
+    return deps.fabric.adapter(model_id) if deps.fabric and model_id else deps.model
 
 
 def contract_of(state: AgentState) -> TaskContract:

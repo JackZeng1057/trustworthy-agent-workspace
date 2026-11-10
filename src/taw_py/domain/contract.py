@@ -53,6 +53,8 @@ class TaskContract(BaseModel):
     autonomy: Autonomy = "observe"
     # Recall approved notes at the start and let the task propose new ones (agent.md 5.7).
     memory: bool = False
+    # The model the person picked; None lets the router choose (agent.md 5.8).
+    model: str | None = Field(default=None, max_length=200)
     content_hash: str = ""
 
 
@@ -65,6 +67,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     history: tuple[Turn, ...] = (),
     autonomy: Autonomy = "observe",
     memory: bool = False,
+    model: str | None = None,
 ) -> TaskContract:
     """Validate input and seal the contract with a hash of its content."""
     fields: dict[str, object] = {
@@ -74,6 +77,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         "history": history,
         "autonomy": autonomy,
         "memory": memory,
+        "model": model,
     }
     if success_criteria:
         fields["success_criteria"] = success_criteria
@@ -83,6 +87,8 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         del payload["autonomy"]
     if not draft.memory:  # and contracts without memory as they did before 5.7
         del payload["memory"]
+    if draft.model is None:  # and contracts that leave the model to the router, before 5.8
+        del payload["model"]
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return draft.model_copy(update={"content_hash": digest})
 
@@ -97,6 +103,7 @@ def reseal(contract: TaskContract) -> TaskContract:
         history=contract.history,
         autonomy=contract.autonomy,
         memory=contract.memory,
+        model=contract.model,
     )
 
 

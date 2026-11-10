@@ -1,27 +1,54 @@
-"""Provider configuration from the environment or `~/.taw/config.env` (agent.md 7).
+"""Provider configuration from the environment or `~/.taw/config.env` (agent.md 5.8, 7).
 
 Shares the TAW file so both editions use one locally stored key. The key is
-returned to the caller only; it is never logged or written to events.
+returned to the caller only; it is never logged or written to events. One
+provider endpoint may serve several models (`TAW_MODELS`); settings that differ
+per model use `model=value` pairs, as in TAW.
 """
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 DEFAULT_CONFIG = Path.home() / ".taw" / "config.env"
+DEFAULT_CONTEXT_LIMIT = 128_000
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# protocol -> default base URL. Local runtimes are reached through their OpenAI-compatible
+# endpoints and need no key.
+LOCAL_PROTOCOLS = {
+    "ollama": "http://127.0.0.1:11434/v1",
+    "lmstudio": "http://127.0.0.1:1234/v1",
+}
+_ALIASES = {"ollama-native": "ollama", "lmstudio-native": "lmstudio", "": "openai-compatible"}
+LOCAL_KEY = "local-runtime"
 
 
 @dataclass(frozen=True)
 class ProviderConfig:
     base_url: str
     api_key: str
+    # The default model; "" only for a local runtime whose models are still to be discovered.
     model: str
-    context_limit_tokens: int
+    context_limit_tokens: int = DEFAULT_CONTEXT_LIMIT
+    protocol: str = "openai-compatible"
+    # Every model tasks may use, the default included; empty means discover (local only).
+    models: tuple[str, ...] = ()
+    context_limits: dict[str, int] = field(default_factory=dict)
+    without_tools: frozenset[str] = frozenset()
+    priced: frozenset[str] = frozenset()
 
     def __repr__(self) -> str:  # keep the key out of tracebacks and logs
         return f"ProviderConfig(base_url={self.base_url!r}, model={self.model!r}, api_key=***)"
+
+    @property
+    def local(self) -> bool:
+        return urlsplit(self.base_url).hostname in LOOPBACK_HOSTS
+
+    def limit_for(self, model: str) -> int:
+        return self.context_limits.get(model, self.context_limit_tokens)
 
 
 def _read_env_file(path: Path) -> dict[str, str]:
@@ -37,19 +64,51 @@ def _read_env_file(path: Path) -> dict[str, str]:
     return values
 
 
+def _names(text: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(name.strip() for name in text.split(",") if name.strip()))
+
+
+def _limits(text: str) -> tuple[int, dict[str, int]]:
+    """`128000` for every model, or `a=64000,b=128000` per model."""
+    if "=" not in text:
+        return int(text), {}
+    pairs = (item.split("=", 1) for item in text.split(",") if "=" in item)
+    return DEFAULT_CONTEXT_LIMIT, {name.strip(): int(value) for name, value in pairs}
+
+
 def load_provider_config(path: Path | None = None) -> ProviderConfig:
     """Process environment wins over the file, key by key."""
     file_values = _read_env_file(path or Path(os.environ.get("TAW_CONFIG_PATH", DEFAULT_CONFIG)))
 
-    def get(name: str, default: str | None = None) -> str:
-        value = os.environ.get(name) or file_values.get(name) or default
+    def get(name: str, default: str = "") -> str:
+        return os.environ.get(name) or file_values.get(name) or default
+
+    def need(name: str, default: str = "") -> str:
+        value = get(name, default)
         if not value:
             raise ValueError(f"Missing provider setting: {name}")
         return value
 
+    named = get("TAW_MODEL_PROTOCOL").strip().lower()
+    protocol = _ALIASES.get(named, named)
+    if protocol not in {"openai-compatible", *LOCAL_PROTOCOLS}:
+        raise ValueError(f"Unsupported TAW_MODEL_PROTOCOL: {named} (see agent.md 5.8)")
+    local = protocol in LOCAL_PROTOCOLS
+    models = _names(get("TAW_MODELS"))
+    default = get("TAW_HARNESS_MODEL") or get("TAW_MODEL") or (models[0] if models else "")
+    if not default and not local:
+        raise ValueError("Missing provider setting: TAW_MODEL")
+    if models and default not in models:
+        raise ValueError(f"TAW_MODEL ({default}) must be one of TAW_MODELS")
+    limit, limits = _limits(get("TAW_MODEL_CONTEXT_LIMIT_TOKENS", str(DEFAULT_CONTEXT_LIMIT)))
     return ProviderConfig(
-        base_url=get("TAW_PROVIDER_BASE_URL"),
-        api_key=get("TAW_API_KEY"),
-        model=get("TAW_MODEL"),
-        context_limit_tokens=int(get("TAW_MODEL_CONTEXT_LIMIT_TOKENS", "128000")),
+        base_url=need("TAW_PROVIDER_BASE_URL", LOCAL_PROTOCOLS.get(protocol, "")),
+        api_key=need("TAW_API_KEY", LOCAL_KEY if local else ""),
+        model=default,
+        context_limit_tokens=limit,
+        protocol=protocol,
+        models=models or ((default,) if default else ()),
+        context_limits=limits,
+        without_tools=frozenset(_names(get("TAW_MODELS_WITHOUT_TOOLS"))),
+        priced=frozenset(item.split("=", 1)[0].strip() for item in _names(get("TAW_MODEL_PRICES"))),
     )
