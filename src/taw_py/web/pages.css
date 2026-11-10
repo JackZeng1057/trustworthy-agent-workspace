@@ -93,3 +93,15 @@
 .action-row .problem { margin: 6px 0 0; font-size: 12.5px; }
 .audit { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
 .action-list .empty-hint { color: var(--muted); font-size: 13px; }
+
+/* Memory page and the "想记住" cards (agent.md 5.7). */
+.memory-card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+.memory-head { padding: 9px 12px 0; }
+.memory-text { margin: 6px 12px 10px; font-size: 14px; overflow-wrap: anywhere; }
+.memory-form { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px; display: grid; gap: 8px; }
+.memory-form textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg); resize: vertical; }
+.memory-form-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.memory-form-bar select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; background: var(--card); max-width: 100%; }
+.memory-form .problem { margin: 0; font-size: 12.5px; }
+.section-title { font-size: 14px; margin: 22px 0 10px; }
+.composer-foot .memory-toggle { gap: 4px; cursor: pointer; }

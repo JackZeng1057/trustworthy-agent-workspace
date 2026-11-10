@@ -39,6 +39,9 @@ def inspect(events: list[Event], context_limit: int) -> dict[str, Any]:
         "model": requested[-1].payload.get("model", "") if requested else "",
         "workspace": contract.get("workspace_root"),
         "history_turns": len(contract.get("history", [])),
+        "recalled_memories": sum(
+            len(e.payload.get("memory_ids", [])) for e in events if e.type == "memory.recalled"
+        ),
         "offered_tools": requested[-1].payload.get("tools", []) if requested else [],
         "tools_used": dict(Counter(e.payload.get("name", "") for e in _called(events))),
         "failed_tools": len(failed),

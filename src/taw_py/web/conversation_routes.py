@@ -31,6 +31,8 @@ class AskRequest(BaseModel):
     workspace: str | None = None
     # What this question may do to workspace files (agent.md 5.6).
     autonomy: Autonomy = "propose"
+    # Recall approved notes and let the agent propose new ones (agent.md 5.7).
+    memory: bool = True
 
 
 class RenameRequest(BaseModel):
@@ -110,7 +112,8 @@ def mount_conversations(
             title = " ".join(request.objective.split())[:TITLE_CHARS]
             conversation, history = store.create(title, root), ()
         contract = make_contract(request.objective, workspace_root=conversation.workspace,
-                                 history=history, autonomy=request.autonomy)  # fmt: skip
+                                 history=history, autonomy=request.autonomy,
+                                 memory=request.memory)  # fmt: skip
         task_id = runner.start(contract)
         store.add_task(conversation.id, task_id)
         return {"conversation_id": conversation.id, "task_id": task_id}

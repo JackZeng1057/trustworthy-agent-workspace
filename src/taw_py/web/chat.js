@@ -4,6 +4,7 @@ import { api, post } from "./api.js";
 import { $, button, clock, el, folderName, icon, percent, STATUS, tokens } from "./dom.js";
 import { composer } from "./composer.js";
 import { renderMarkdown } from "./markdown.js";
+import { memoryCards } from "./memory.js";
 import { emit, go, state } from "./state.js";
 
 const POLL_MS = 600;
@@ -83,8 +84,9 @@ async function ask(question, inner) {
   scrollDown(true);
   try {
     const body = state.current
-      ? { objective: question, conversation_id: state.current.id, autonomy: state.autonomy }
-      : { objective: question, workspace: state.workspace || null, autonomy: state.autonomy };
+      ? { objective: question, conversation_id: state.current.id }
+      : { objective: question, workspace: state.workspace || null };
+    Object.assign(body, { autonomy: state.autonomy, memory: state.memory });
     const created = await post("/ui/conversations/ask", body);
     emit("refresh-conversations");
     if (!state.current) { go("chat", created.conversation_id); return; }
@@ -182,6 +184,9 @@ function fill(item, answer, foot, node, gen) {
   else if (item.status === "awaiting_approval") awaitDecision(item, answer, node, gen);
   else if (item.status === "interrupted") answer.append(el("p", "problem", "任务被中断了（比如服务重启）。进度已保存，可以从断点继续。"));
   else answer.append(el("p", "problem", item.error || "失败了，没有给出原因。"));
+  if (item.steps.some((s) => s.text.startsWith("提议记住"))) { // notes waiting for a yes or no
+    memoryCards(item.task_id).then((cards) => { answer.append(cards); scrollDown(); }, () => {});
+  }
   if (item.status === "interrupted") {
     const again = button("ghost warn", [icon("history", 13), "从断点继续"], () => resume(item, node, gen));
     foot.append(again);

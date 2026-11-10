@@ -20,6 +20,7 @@ from prompt_toolkit.formatted_text import StyleAndTextTuples
 from taw_py.chat_actions import AUTONOMY, default_autonomy, list_actions, permissions, review
 from taw_py.chat_actions import rollback as undo
 from taw_py.chat_input import HINT, make_reader
+from taw_py.chat_memory import default_memory, forget, remember, review_memory, show_memory
 from taw_py.chat_view import (
     HELP,
     Spinner,
@@ -57,6 +58,8 @@ class ChatSession:
     read: Callable[[str], str] = input
     # What questions may do to workspace files (agent.md 5.6).
     autonomy: Autonomy = field(default_factory=default_autonomy)
+    # Recall approved notes and let the agent propose new ones (agent.md 5.7).
+    memory: bool = field(default_factory=default_memory)
 
     @property
     def color(self) -> bool:
@@ -68,7 +71,7 @@ class ChatSession:
     def ask(self, question: str) -> None:
         autonomy: Autonomy = self.autonomy if self.workspace else "observe"
         contract = make_contract(question, workspace_root=self.workspace, history=self.history,
-                                 autonomy=autonomy)  # fmt: skip
+                                 autonomy=autonomy, memory=self.memory)  # fmt: skip
         task_id = str(uuid.uuid4())
         deps, saver = self.runtime.deps, self.runtime.saver
         self._run(task_id, contract, lambda: run_contract(contract, deps, saver, task_id))
@@ -102,6 +105,7 @@ class ChatSession:
                 return
             work = again
         self._finish(contract, result, seconds)
+        review_memory(self, task_id)
 
     def _finish(self, contract: TaskContract, result: RunResult, seconds: float) -> None:
         self.pending = None
@@ -126,7 +130,7 @@ class ChatSession:
         used = f"{tokens(self.last_input)}/{tokens(deps.model.context_limit_tokens)}"
         facts = (f" {deps.model.model_id} · 工作区 {place} · 上下文 {used}"
                  f" · 前文 {len(self.history)} 轮 · MCP {len(deps.extra_tools)}"
-                 f" · {AUTONOMY[self.autonomy]}")  # fmt: skip
+                 f" · {AUTONOMY[self.autonomy]} · 记忆{'开' if self.memory else '关'}")  # fmt: skip
         return [("class:bottom-toolbar.key", facts), ("", f"\n {HINT}")]
 
 
@@ -206,6 +210,9 @@ _COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
     "/permissions": permissions,
     "/actions": list_actions,
     "/rollback": undo,
+    "/memory": show_memory,
+    "/remember": remember,
+    "/forget": forget,
     "/help": lambda session, _arg: session.say(HELP),
 }
 
@@ -255,4 +262,5 @@ def _facts(runtime: Runtime, workspace: str | None) -> dict[str, str]:
         "检索": search,
         "外部": f"MCP 工具 {len(deps.extra_tools)} 个" if deps.extra_tools else "未配置 MCP",
         "文件权限": AUTONOMY[default_autonomy()] if workspace else "不适用",
+        "记忆": "开（/memory 查看）" if default_memory() else "关",
     }

@@ -19,6 +19,8 @@ EventType = Literal[
     "action.proposed",
     "approval.requested",
     "action.resolved",
+    "memory.recalled",
+    "memory.proposed",
     "run.completed",
     "run.failed",
     "budget.exceeded",

@@ -51,6 +51,9 @@ HELP = """/new              开始新对话（忘掉前面的问答）
 /permissions 档位  文件权限：observe 只读 / propose 修改需批准 / execute-safe
 /actions          看这个工作区的文件修改记录
 /rollback 编号     撤销一处已写入的修改
+/memory           看记住了什么；/memory on|off 开关；/memory yes|no 编号 决定待定的
+/remember 文本     记住一句话（前面可加 全局、做法|知识|经历）
+/forget 编号       忘掉一条记忆
 /context          看上下文用了多少
 /status           看本次会话的用量
 /help             显示这些命令
@@ -71,6 +74,8 @@ _LABELS: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "read_artifact": lambda _a: "翻看之前的长结果（下一页）",
     "propose_file_write": lambda a: f"提议写入 {a.get('path', '')}",
     "propose_file_edit": lambda a: f"提议修改 {a.get('path', '')}",
+    "propose_memory": lambda a: f"提议记住：{str(a.get('content', ''))[:60]}",
+    "recall_memory": lambda a: f"查找记忆「{a.get('query', '')}」",
 }
 
 
@@ -107,14 +112,22 @@ def step(event: Event) -> tuple[str, str] | None:
         return "tool", tool_label(str(payload.get("name", "")), payload.get("input") or {})
     if event.type == "tool.completed" and payload.get("failed"):
         return "failed", f"没成功：{str(payload.get('error', ''))[:160]}"
+    if event.type in _PHASES:
+        return "phase", _PHASES[event.type](payload)
+    return _noted(event)
+
+
+def _noted(event: Event) -> tuple[str, str] | None:
+    """What the runtime did on its own: compaction, recalled memory, a settled file change."""
+    payload = event.payload
     if event.type == "context.compacted" and payload.get("cleared"):
         return "compacted", f"收起了 {len(payload['cleared'])} 个旧的工具结果，给新内容腾地方"
+    if event.type == "memory.recalled":
+        return "memory", f"带上了 {len(payload.get('memory_ids', []))} 条你批准过的记忆"
     if event.type == "action.resolved":
         status = str(payload.get("status", ""))
         kind = "tool" if status == "verified" else "failed"
         return kind, f"{_RESOLVED.get(status, status)}：{payload.get('path', '')}"
-    if event.type in _PHASES:
-        return "phase", _PHASES[event.type](payload)
     return None
 
 

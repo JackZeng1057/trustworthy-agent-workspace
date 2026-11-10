@@ -51,6 +51,8 @@ class TaskContract(BaseModel):
     # What the task may do to workspace files: nothing, propose, or also create new
     # files without asking (agent.md 5.6).
     autonomy: Autonomy = "observe"
+    # Recall approved notes at the start and let the task propose new ones (agent.md 5.7).
+    memory: bool = False
     content_hash: str = ""
 
 
@@ -62,6 +64,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     success_criteria: tuple[str, ...] | None = None,
     history: tuple[Turn, ...] = (),
     autonomy: Autonomy = "observe",
+    memory: bool = False,
 ) -> TaskContract:
     """Validate input and seal the contract with a hash of its content."""
     fields: dict[str, object] = {
@@ -70,6 +73,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         "budget": budget or Budget(),
         "history": history,
         "autonomy": autonomy,
+        "memory": memory,
     }
     if success_criteria:
         fields["success_criteria"] = success_criteria
@@ -77,6 +81,8 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     payload = draft.model_dump(exclude={"content_hash"})
     if draft.autonomy == "observe":  # read-only contracts hash as they did before 5.6
         del payload["autonomy"]
+    if not draft.memory:  # and contracts without memory as they did before 5.7
+        del payload["memory"]
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return draft.model_copy(update={"content_hash": digest})
 
@@ -90,6 +96,7 @@ def reseal(contract: TaskContract) -> TaskContract:
         success_criteria=contract.success_criteria,
         history=contract.history,
         autonomy=contract.autonomy,
+        memory=contract.memory,
     )
 
 

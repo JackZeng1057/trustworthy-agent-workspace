@@ -10,7 +10,7 @@ import json
 import sys
 from pathlib import Path
 
-from taw_py import action_cli
+from taw_py import action_cli, memory_cli
 from taw_py.chat import chat
 from taw_py.chat_actions import AUTONOMY, parse_autonomy
 from taw_py.domain.contract import make_contract
@@ -26,6 +26,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--workspace", default=".", help="Workspace root (default: cwd)")
     parser.add_argument("--no-workspace", action="store_true", help="Run without file tools")
     parser.add_argument("--json", action="store_true", help="Print the result as JSON")
+    parser.add_argument("--memory", action="store_true",
+                        help="With -p: recall approved notes, allow new proposals")  # fmt: skip
     parser.add_argument("--autonomy", default="observe", metavar="LEVEL",
                         help="With -p: observe (default), propose or execute-safe")  # fmt: skip
     return parser
@@ -35,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["action"]:
         return action_cli.main(argv[1:])
+    if argv[:1] == ["memory"]:
+        return memory_cli.main(argv[1:])
     args = _parser().parse_args(argv)
     autonomy = parse_autonomy(args.autonomy)
     if autonomy is None:
@@ -48,7 +52,8 @@ def main(argv: list[str] | None = None) -> int:
             result = resume_task(args.resume, runtime.deps, runtime.saver)
         else:
             contract = make_contract(args.prompt, workspace_root=root,
-                                     autonomy=autonomy if root else "observe")  # fmt: skip
+                                     autonomy=autonomy if root else "observe",
+                                     memory=args.memory)  # fmt: skip
             result = run_task(args.prompt, runtime.deps, runtime.saver, contract=contract)
     finally:
         runtime.close()

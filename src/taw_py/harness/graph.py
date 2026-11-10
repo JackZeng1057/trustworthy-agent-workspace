@@ -16,6 +16,7 @@ from langgraph.types import Command
 from taw_py.adapters.workspace import Workspace
 from taw_py.domain.budget import empty_counters
 from taw_py.domain.contract import TaskContract, make_contract, reseal
+from taw_py.domain.memory import Recall, render, scopes_for
 from taw_py.harness.approval_step import approval_node
 from taw_py.harness.context_step import context_node
 from taw_py.harness.model_step import model_node, route_after_model
@@ -24,6 +25,7 @@ from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.harness.tool_step import tools_node
 from taw_py.tools.action_tools import ACTION_TOOLS
 from taw_py.tools.builtin import SEARCH_WORKSPACE
+from taw_py.tools.memory_tools import PROPOSE_MEMORY, RECALL_MEMORY
 
 WORKSPACE_TOOLS = ["list_workspace_files", "read_workspace_file", "count_lines"]
 
@@ -102,12 +104,14 @@ def run_contract(
     """Run to the end. `task_id` lets a caller (the API) hand the id out before the run."""
     workspace = Workspace(contract.workspace_root) if contract.workspace_root else None
     task_id = task_id or str(uuid.uuid4())
+    recalled = _recall(contract, deps, task_id)
     state: AgentState = {
         "task_id": task_id,
         "contract": contract.model_dump(),
-        "messages": first_messages(contract, workspace is not None),
+        "messages": first_messages(contract, workspace is not None, render(recalled)),
         "active_tools": [
             *(_workspace_tools(deps, contract) if workspace else []),
+            *_memory_tools(deps, contract, recalled),
             *deps.extra_tools,
         ],
         "seen_calls": [],
@@ -119,6 +123,8 @@ def run_contract(
         "pending_actions": [],
     }
     deps.store.append(task_id, "run.started", {"contract": state["contract"]})
+    if recalled.memories:
+        deps.store.append(task_id, "memory.recalled", _recalled_payload(recalled))
     final = build_graph(deps, checkpointer).invoke(state, _config(task_id, contract))
     return _result(final)
 
@@ -128,6 +134,30 @@ def _workspace_tools(deps: RunDeps, contract: TaskContract) -> list[str]:
     if deps.actions and contract.autonomy != "observe":  # read-only tasks never see them
         tools += ACTION_TOOLS
     return tools
+
+
+def _recall(contract: TaskContract, deps: RunDeps, task_id: str) -> Recall:
+    """Approved notes for this task, picked once at the start (agent.md 5.7)."""
+    if deps.memory is None or not contract.memory:
+        return Recall()
+    return deps.memory.recall(scopes_for(contract.workspace_root), contract.objective, task_id)
+
+
+def _memory_tools(deps: RunDeps, contract: TaskContract, recalled: Recall) -> list[str]:
+    if deps.memory is None or not contract.memory:
+        return []
+    # The lookup tool is only worth its tokens when some notes did not come along.
+    return [PROPOSE_MEMORY, RECALL_MEMORY] if recalled.left_out else [PROPOSE_MEMORY]
+
+
+def _recalled_payload(recalled: Recall) -> dict[str, Any]:
+    return {
+        "memory_ids": [m.id for m in recalled.memories],
+        "always": len(recalled.always),
+        "relevant": len(recalled.relevant),
+        "left_out": recalled.left_out,
+        "chars": len(render(recalled)),
+    }
 
 
 def resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> RunResult:

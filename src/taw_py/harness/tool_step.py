@@ -7,20 +7,25 @@ from typing import Any
 
 from taw_py.adapters.workspace import Workspace
 from taw_py.domain.budget import BudgetExceeded, Counters, before_tool_call
+from taw_py.domain.memory import scopes_for
 from taw_py.domain.messages import Message, ToolCall, tool
 from taw_py.domain.tools import ToolFailure, call_fingerprint
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.tools.action_tools import ACTION_TOOLS
 from taw_py.tools.builtin import READ_ARTIFACT
 from taw_py.tools.catalog import ToolContext
+from taw_py.tools.memory_tools import PROPOSE_MEMORY
 
 
 def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     contract = contract_of(state)
     root = contract.workspace_root
     searcher = deps.retrieval.for_workspace(root) if deps.retrieval and root else None
-    context = ToolContext(state["task_id"], deps.store, Workspace(root) if root else None, searcher,
-                          deps.actions, contract.autonomy)  # fmt: skip
+    context = ToolContext(
+        task_id=state["task_id"], artifacts=deps.store, workspace=Workspace(root) if root else None,
+        searcher=searcher, actions=deps.actions, autonomy=contract.autonomy,
+        memory=deps.memory if contract.memory else None, scopes=scopes_for(root),
+    )  # fmt: skip
     turn = _Turn(state, deps, context)
     last = state["messages"][-1]
     for call in last.get("tool_calls", []):
@@ -79,6 +84,8 @@ class _Turn:
             self.pending.append({"tool_call_id": call["id"],
                                  "action_id": result.content["action_id"]})  # fmt: skip
             self.deps.store.append(self.task_id, "action.proposed", dict(result.content))
+        if call["name"] == PROPOSE_MEMORY:  # waits for the person's review (agent.md 5.7)
+            self.deps.store.append(self.task_id, "memory.proposed", dict(result.content))
         self.deps.store.append(
             self.task_id, "tool.completed",
             {"tool_call_id": call["id"], "name": call["name"], "byte_size": result.byte_size,

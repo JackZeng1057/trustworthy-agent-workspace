@@ -16,6 +16,7 @@ from taw_py.domain.context import DEFAULT_COMPACTION, CompactionSettings
 from taw_py.domain.contract import TaskContract
 from taw_py.domain.events import ModelAdapter
 from taw_py.domain.messages import Message
+from taw_py.memory.service import MemoryService
 from taw_py.retrieval.service import Retrieval
 from taw_py.tools.catalog import ToolCatalog
 
@@ -52,6 +53,8 @@ class RunDeps:
     extra_tools: tuple[str, ...] = ()
     # None: no task can propose file changes, whatever its contract says.
     actions: ActionService | None = None
+    # None: no task recalls or proposes memory, whatever its contract says.
+    memory: MemoryService | None = None
 
 
 def contract_of(state: AgentState) -> TaskContract:

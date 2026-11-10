@@ -87,6 +87,7 @@ function metrics(data) {
     metric("工具调用", String(c.tool_calls ?? 0), data.failed_tools ? `${data.failed_tools} 次失败` : "没有失败"),
     metric("上下文占比", share, `最后一次 ${tokens(data.context.last_input_tokens)} / ${tokens(data.context.limit)}`),
     metric("带上的前文", `${data.history_turns} 轮`, "只带问题和回答"),
+    metric("带上的记忆", `${data.recalled_memories ?? 0} 条`, "你批准过的"),
     metric("收起旧结果", String(data.cleared_results), `${data.compactions} 次整理`),
     metric("用时", data.seconds ? `${data.seconds} 秒` : "—"),
     metric("工作区", data.workspace ? data.workspace.split("/").pop() : "不使用"),

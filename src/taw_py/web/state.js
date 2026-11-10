@@ -8,6 +8,7 @@ export const state = {
   workspace: null,       // workspace chosen for the next new conversation ("" = none)
   busy: false,           // a question is being sent, running or waiting for an approval
   waiting: false,        // the open conversation is waiting for the person to approve a change
+  memory: null,          // whether the next question recalls notes and may propose new ones
   autonomy: null,        // what the next question may do to files: observe | propose | execute_safe
   expanded: new Set(),   // projects showing all their conversations
   online: true,
@@ -29,6 +30,7 @@ export const PAGES = {
   tools: "工具与诊断",
   files: "项目文件",
   actions: "文件操作",
+  memory: "记忆",
   mcp: "MCP 服务",
   safety: "能力与安全",
   provider: "Provider 配置",

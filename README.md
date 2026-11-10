@@ -5,7 +5,7 @@ with LangGraph. It ports the mechanisms TAW (TypeScript) built itself — budget
 disclosure, large-result paging, untrusted-content partitioning and the context safety net —
 and measures each against plain LangGraph.
 
-Status: M0-M6 done; M7 (TAW's distinctive mechanisms) in progress, file changes with approval done. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
+Status: M0-M6 done; M7 (TAW's distinctive mechanisms) in progress, file changes with approval and reviewed memory done. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
 
 ## Run
 
@@ -20,6 +20,9 @@ TAW_PY_WORKSPACES=$PWD uv run taw-api      # web workspace at http://127.0.0.1:8
 The agent can change files only through a proposal you approve: it shows the diff, you
 decide, the write is read back and can be undone (`/actions`, `/rollback` in the terminal; the
 "文件操作" page on the web; `taw action ...` for `taw -p --autonomy propose`).
+
+Memory works the same way: the agent may suggest a note, and it takes effect only after you
+say yes (`/memory`, `/remember`, `/forget`; the "记忆" page; `taw memory ...`).
 
 Off loopback `taw-api` requires `TAW_PY_API_TOKEN`; the page then asks for it.
 MCP servers are read from `~/.taw-py/mcp.json` (`{"servers": {"name": {"command": ..., "args": [...]}}}`).

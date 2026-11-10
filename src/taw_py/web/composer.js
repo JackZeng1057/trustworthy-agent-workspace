@@ -61,10 +61,21 @@ function footer(conversation) {
   }
   const hasWorkspace = conversation ? Boolean(conversation.workspace) : true;
   const safety = hasWorkspace ? autonomySelect() : el("span", "badge green", "只读工具");
+  const memory = el("label", "memory-toggle");
+  const box = el("input");
+  box.type = "checkbox";
+  if (state.memory === null) state.memory = stored("local", "taw-memory") !== "off";
+  box.checked = state.memory;
+  box.addEventListener("change", () => {
+    state.memory = box.checked;
+    stored("local", "taw-memory", box.checked ? "on" : "off");
+  });
+  memory.append(box, "记忆");
+  memory.title = "带上你批准过的记忆，并允许 Agent 提议记住新内容（要你同意才生效）";
   const right = el("span", "right");
   const mcp = state.info?.mcp_tools ? `MCP ${state.info.mcp_tools} 个工具` : "未配置 MCP";
   right.append(icon("plug", 12), `${mcp} · 检索 ${state.info?.search || ""}`);
-  foot.append(place, safety, right);
+  foot.append(place, safety, memory, right);
   return foot;
 }
 

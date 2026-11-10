@@ -22,7 +22,8 @@ POLICY = """You are TAW-Py; complete the user's task with tools.
 DEFAULT_CRITERIA = TaskContract.model_fields["success_criteria"].default
 
 
-def first_messages(contract: TaskContract, workspace_ready: bool) -> list[Message]:
+def first_messages(contract: TaskContract, workspace_ready: bool, notes: str = "") -> list[Message]:
+    """`notes`: approved memory for this task; it rides in the request, after the cached prefix."""
     lines = [f"{POLICY}\n\n[task contract]"]
     if tuple(contract.success_criteria) != DEFAULT_CRITERIA:  # the default repeats the policy
         lines.append("Success criteria: " + "; ".join(contract.success_criteria))
@@ -30,7 +31,10 @@ def first_messages(contract: TaskContract, workspace_ready: bool) -> list[Messag
     earlier: list[Message] = []
     for turn in contract.history:  # earlier turns of the conversation, oldest first
         earlier += [_request(turn.question), assistant(turn.answer)]
-    return [system("\n".join(lines)), *earlier, _request(contract.objective)]
+    request = _request(contract.objective)
+    if notes:
+        request = user(f"{notes}\n\n{request['content']}")
+    return [system("\n".join(lines)), *earlier, request]
 
 
 def _request(text: str) -> Message:

@@ -16,6 +16,7 @@ from taw_py.domain.events import ArtifactStore
 from taw_py.domain.messages import ToolSpec
 from taw_py.domain.retrieval import Searcher
 from taw_py.domain.tools import ToolFailure, ToolManifest, ToolResult
+from taw_py.memory.service import MemoryService
 from taw_py.tools.schema import compact_schema
 
 PREVIEW_CHARS = 512
@@ -30,6 +31,9 @@ class ToolContext:
     # None: this task cannot propose file changes (agent.md 5.6).
     actions: ActionService | None = None
     autonomy: Autonomy = "observe"
+    # None: this task neither recalls nor proposes memory (agent.md 5.7).
+    memory: MemoryService | None = None
+    scopes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
