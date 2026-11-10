@@ -1,4 +1,7 @@
-"""`taw` (conversation), `taw -p "question"` and `taw --resume TASK_ID` (agent.md 5.5)."""
+"""`taw` (conversation), `taw -p "question"`, `taw --resume TASK_ID` and `taw action ...`.
+
+See agent.md 5.5 for the conversation and 5.6 for file changes.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +10,10 @@ import json
 import sys
 from pathlib import Path
 
+from taw_py import action_cli
 from taw_py.chat import chat
+from taw_py.chat_actions import AUTONOMY, parse_autonomy
+from taw_py.domain.contract import make_contract
 from taw_py.harness.graph import RunResult, resume_task, run_task
 from taw_py.runtime import open_runtime
 
@@ -20,11 +26,19 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--workspace", default=".", help="Workspace root (default: cwd)")
     parser.add_argument("--no-workspace", action="store_true", help="Run without file tools")
     parser.add_argument("--json", action="store_true", help="Print the result as JSON")
+    parser.add_argument("--autonomy", default="observe", metavar="LEVEL",
+                        help="With -p: observe (default), propose or execute-safe")  # fmt: skip
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["action"]:
+        return action_cli.main(argv[1:])
     args = _parser().parse_args(argv)
+    autonomy = parse_autonomy(args.autonomy)
+    if autonomy is None:
+        raise SystemExit(f"--autonomy must be one of: {', '.join(AUTONOMY)}")
     runtime = open_runtime()
     root = None if args.no_workspace else str(Path(args.workspace).resolve())
     try:
@@ -33,7 +47,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.resume:
             result = resume_task(args.resume, runtime.deps, runtime.saver)
         else:
-            result = run_task(args.prompt, runtime.deps, runtime.saver, workspace_root=root)
+            contract = make_contract(args.prompt, workspace_root=root,
+                                     autonomy=autonomy if root else "observe")  # fmt: skip
+            result = run_task(args.prompt, runtime.deps, runtime.saver, contract=contract)
     finally:
         runtime.close()
     _print(result, as_json=args.json)
@@ -43,6 +59,9 @@ def main(argv: list[str] | None = None) -> int:
 def _print(result: RunResult, *, as_json: bool) -> None:
     if as_json:
         print(json.dumps(result.__dict__, ensure_ascii=False, indent=2))
+        return
+    if result.status == "awaiting_approval":
+        print(action_cli.awaiting_hint(result.task_id))
         return
     print(result.answer or result.error)
     print(f"\n[task {result.task_id} · {result.status} · {result.counters}]", file=sys.stderr)

@@ -24,9 +24,11 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
+from taw_py.domain.actions import Autonomy
 from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw_py.harness.graph import resume_task, run_contract
 from taw_py.runtime import Runtime, open_runtime
+from taw_py.web.action_routes import mount_actions
 from taw_py.web.routes import mount_ui
 
 TERMINAL = {"run.completed", "run.failed", "budget.exceeded"}
@@ -42,6 +44,8 @@ class TaskRequest(BaseModel):
     workspace: str | None = None
     # A follow-up: that task's question and answer (and its own history) come along.
     previous_task_id: str | None = Field(default=None, pattern=UUID)
+    # What the task may do to workspace files (agent.md 5.6); read-only unless asked.
+    autonomy: Autonomy = "observe"
 
 
 class TaskView(BaseModel):
@@ -134,7 +138,7 @@ class TaskRunner:
             return None
         last = next((e for e in reversed(events) if e.type in TERMINAL), None)
         if running or last is None:
-            return TaskView(task_id=task_id, status="running" if running else "interrupted")
+            return TaskView(task_id=task_id, status="running" if running else _stopped(events))
         return TaskView(task_id=task_id, status=str(last.payload.get("status", "failed")),
                         answer=self.runtime.deps.store.answer(task_id),
                         error=str(last.payload.get("error", "")),
@@ -142,6 +146,12 @@ class TaskRunner:
 
     def close(self) -> None:
         self._pool.shutdown(wait=True)
+
+
+def _stopped(events: list[Any]) -> str:
+    """Not running and not finished: waiting for an approval, or cut off mid-run."""
+    waiting = bool(events) and events[-1].type == "approval.requested"
+    return "awaiting_approval" if waiting else "interrupted"
 
 
 def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
@@ -163,6 +173,7 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
     app = FastAPI(title="TAW-Py", lifespan=lifespan)
     guarded = [Depends(auth)]
     _routes(app, runner, settings, guarded)
+    mount_actions(app, runner, settings, guarded)
     mount_ui(app, runner, settings, guarded)
     return app
 
@@ -176,8 +187,9 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
     def create(request: TaskRequest) -> TaskView:
         root = settings.workspace(request.workspace) if request.workspace else None
         history = runner.history_after(request.previous_task_id) if request.previous_task_id else ()
-        task_id = runner.start(make_contract(request.objective, workspace_root=root,
-                                             history=history))  # fmt: skip
+        contract = make_contract(request.objective, workspace_root=root, history=history,
+                                 autonomy=request.autonomy)  # fmt: skip
+        task_id = runner.start(contract)
         return TaskView(task_id=task_id, status="running")
 
     @app.get("/tasks/{task_id}", dependencies=guarded)

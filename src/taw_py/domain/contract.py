@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from taw_py.domain.actions import Autonomy
+
 ExecutionMode = Literal["completion", "bounded"]
 
 
@@ -46,16 +48,20 @@ class TaskContract(BaseModel):
     workspace_root: str | None = None
     budget: Budget = Budget()
     history: tuple[Turn, ...] = Field(default=(), max_length=MAX_TURNS)
+    # What the task may do to workspace files: nothing, propose, or also create new
+    # files without asking (agent.md 5.6).
+    autonomy: Autonomy = "observe"
     content_hash: str = ""
 
 
-def make_contract(
+def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     objective: str,
     *,
     workspace_root: str | None = None,
     budget: Budget | None = None,
     success_criteria: tuple[str, ...] | None = None,
     history: tuple[Turn, ...] = (),
+    autonomy: Autonomy = "observe",
 ) -> TaskContract:
     """Validate input and seal the contract with a hash of its content."""
     fields: dict[str, object] = {
@@ -63,13 +69,28 @@ def make_contract(
         "workspace_root": workspace_root,
         "budget": budget or Budget(),
         "history": history,
+        "autonomy": autonomy,
     }
     if success_criteria:
         fields["success_criteria"] = success_criteria
     draft = TaskContract.model_validate(fields)
     payload = draft.model_dump(exclude={"content_hash"})
+    if draft.autonomy == "observe":  # read-only contracts hash as they did before 5.6
+        del payload["autonomy"]
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return draft.model_copy(update={"content_hash": digest})
+
+
+def reseal(contract: TaskContract) -> TaskContract:
+    """The same contract sealed again, to check a stored one was not altered."""
+    return make_contract(
+        contract.objective,
+        workspace_root=contract.workspace_root,
+        budget=contract.budget,
+        success_criteria=contract.success_criteria,
+        history=contract.history,
+        autonomy=contract.autonomy,
+    )
 
 
 def next_history(contract: TaskContract, answer: str) -> tuple[Turn, ...]:

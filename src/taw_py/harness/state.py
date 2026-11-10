@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, TypedDict
 
+from taw_py.actions.service import ActionService
 from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.budget import Counters
 from taw_py.domain.context import DEFAULT_COMPACTION, CompactionSettings
@@ -33,6 +34,9 @@ class AgentState(TypedDict):
     context_scale: float
     answer: str
     error: str
+    # File actions proposed in the latest tool round, settled before the next model
+    # call: [{"tool_call_id", "action_id"}] (agent.md 5.6).
+    pending_actions: list[dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,8 @@ class RunDeps:
     retrieval: Retrieval | None = None
     # Offered from the first call whatever the workspace (MCP tools, agent.md 5.3).
     extra_tools: tuple[str, ...] = ()
+    # None: no task can propose file changes, whatever its contract says.
+    actions: ActionService | None = None
 
 
 def contract_of(state: AgentState) -> TaskContract:

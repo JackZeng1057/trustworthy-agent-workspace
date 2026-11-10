@@ -11,15 +11,18 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import Command
 
 from taw_py.adapters.workspace import Workspace
 from taw_py.domain.budget import empty_counters
-from taw_py.domain.contract import TaskContract, make_contract
+from taw_py.domain.contract import TaskContract, make_contract, reseal
+from taw_py.harness.approval_step import approval_node
 from taw_py.harness.context_step import context_node
 from taw_py.harness.model_step import model_node, route_after_model
 from taw_py.harness.policy import first_messages
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.harness.tool_step import tools_node
+from taw_py.tools.action_tools import ACTION_TOOLS
 from taw_py.tools.builtin import SEARCH_WORKSPACE
 
 WORKSPACE_TOOLS = ["list_workspace_files", "read_workspace_file", "count_lines"]
@@ -38,11 +41,13 @@ def build_graph(deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> Compil
     graph = StateGraph(AgentState)
     graph.add_node("model", partial(model_node, deps=deps))
     graph.add_node("tools", partial(tools_node, deps=deps))
+    graph.add_node("approval", partial(approval_node, deps=deps))
     graph.add_node("context", partial(context_node, deps=deps))
     graph.add_node("finish", partial(_finish_node, deps=deps))
     graph.add_edge(START, "model")
     graph.add_conditional_edges("model", route_after_model, {"tools": "tools", "finish": "finish"})
-    graph.add_edge("tools", "context")
+    graph.add_edge("tools", "approval")
+    graph.add_edge("approval", "context")
     graph.add_edge("context", "model")
     graph.add_edge("finish", END)
     return graph.compile(checkpointer=checkpointer)
@@ -67,11 +72,11 @@ def _finish_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 
 
 def _config(task_id: str, contract: TaskContract) -> RunnableConfig:
-    # LangGraph counts every node as a step; three per tool round plus finish.
+    # LangGraph counts every node as a step; four per tool round plus finish.
     limit = (
         10_000
         if contract.budget.execution_mode == "completion"
-        else (3 * contract.budget.max_model_calls + 5)
+        else (4 * contract.budget.max_model_calls + 5)
     )
     return RunnableConfig(configurable={"thread_id": task_id}, recursion_limit=limit)
 
@@ -101,21 +106,28 @@ def run_contract(
         "task_id": task_id,
         "contract": contract.model_dump(),
         "messages": first_messages(contract, workspace is not None),
-        "active_tools": [*(_workspace_tools(deps) if workspace else []), *deps.extra_tools],
+        "active_tools": [
+            *(_workspace_tools(deps, contract) if workspace else []),
+            *deps.extra_tools,
+        ],
         "seen_calls": [],
         "counters": empty_counters(),
         "status": "running",
         "context_scale": 1.0,
         "answer": "",
         "error": "",
+        "pending_actions": [],
     }
     deps.store.append(task_id, "run.started", {"contract": state["contract"]})
     final = build_graph(deps, checkpointer).invoke(state, _config(task_id, contract))
     return _result(final)
 
 
-def _workspace_tools(deps: RunDeps) -> list[str]:
-    return [*WORKSPACE_TOOLS, SEARCH_WORKSPACE] if deps.retrieval else list(WORKSPACE_TOOLS)
+def _workspace_tools(deps: RunDeps, contract: TaskContract) -> list[str]:
+    tools = [*WORKSPACE_TOOLS, SEARCH_WORKSPACE] if deps.retrieval else list(WORKSPACE_TOOLS)
+    if deps.actions and contract.autonomy != "observe":  # read-only tasks never see them
+        tools += ACTION_TOOLS
+    return tools
 
 
 def resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> RunResult:
@@ -125,20 +137,30 @@ def resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[A
     if not snapshot.values:
         raise ValueError(f"No checkpoint for task {task_id}")
     contract = contract_of(snapshot.values)  # type: ignore[arg-type]
-    if make_contract(contract.objective, workspace_root=contract.workspace_root,
-                     budget=contract.budget, success_criteria=contract.success_criteria,
-                     history=contract.history).content_hash != contract.content_hash:  # fmt: skip
+    if reseal(contract).content_hash != contract.content_hash:
         raise ValueError("Task Contract changed after the checkpoint")
     if not snapshot.next:
         return _result(snapshot.values)
+    waiting = bool(snapshot.interrupts)
+    if waiting and _undecided(deps, snapshot.values):
+        return _result({**snapshot.values, "__interrupt__": snapshot.interrupts})
     deps.store.append(task_id, "run.started", {"resumed": True})
-    return _result(graph.invoke(None, _config(task_id, contract)))
+    # A paused approval restarts only with a resume command; its value carries no decision.
+    return _result(graph.invoke(Command(resume=True) if waiting else None,
+                                _config(task_id, contract)))  # fmt: skip
+
+
+def _undecided(deps: RunDeps, values: Any) -> list[str]:
+    ids = [item["action_id"] for item in values.get("pending_actions") or []]
+    return deps.actions.undecided(ids) if deps.actions else []
 
 
 def _result(values: Any) -> RunResult:
+    # Paused for a person: the graph state still says "running" (agent.md 5.6).
+    waiting = bool(values.get("__interrupt__")) and values["status"] == "running"
     return RunResult(
         task_id=values["task_id"],
-        status=values["status"],
+        status="awaiting_approval" if waiting else values["status"],
         answer=values["answer"],
         error=values["error"],
         counters=dict(values["counters"]),

@@ -86,7 +86,7 @@ svg.icon { flex: none; }
 .dot.ok, .dot.completed { background: var(--green); }
 .dot.running { background: var(--orange); animation: pulse 1.1s ease-in-out infinite; }
 .dot.failed, .dot.budget_exceeded, .dot.bad { background: var(--red); }
-.dot.interrupted { background: var(--orange); }
+.dot.interrupted, .dot.awaiting_approval { background: var(--orange); }
 @keyframes pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .dot.running, .spinner { animation: none !important; } }
 

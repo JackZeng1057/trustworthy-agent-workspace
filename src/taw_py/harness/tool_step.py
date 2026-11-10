@@ -10,6 +10,7 @@ from taw_py.domain.budget import BudgetExceeded, Counters, before_tool_call
 from taw_py.domain.messages import Message, ToolCall, tool
 from taw_py.domain.tools import ToolFailure, call_fingerprint
 from taw_py.harness.state import AgentState, RunDeps, contract_of
+from taw_py.tools.action_tools import ACTION_TOOLS
 from taw_py.tools.builtin import READ_ARTIFACT
 from taw_py.tools.catalog import ToolContext
 
@@ -18,7 +19,8 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     contract = contract_of(state)
     root = contract.workspace_root
     searcher = deps.retrieval.for_workspace(root) if deps.retrieval and root else None
-    context = ToolContext(state["task_id"], deps.store, Workspace(root) if root else None, searcher)
+    context = ToolContext(state["task_id"], deps.store, Workspace(root) if root else None, searcher,
+                          deps.actions, contract.autonomy)  # fmt: skip
     turn = _Turn(state, deps, context)
     last = state["messages"][-1]
     for call in last.get("tool_calls", []):
@@ -40,6 +42,7 @@ class _Turn:
         self.active: list[str] = list(state["active_tools"])
         self.seen: list[str] = list(state["seen_calls"])
         self.counters: Counters = state["counters"]
+        self.pending: list[dict[str, str]] = list(state.get("pending_actions") or [])
 
     def run(self, call: ToolCall) -> None:
         try:
@@ -65,12 +68,17 @@ class _Turn:
             )
         self.deps.store.append(
             self.task_id, "tool.called",
-            {"tool_call_id": call["id"], "name": call["name"], "input": parsed.model_dump()},
+            {"tool_call_id": call["id"], "name": call["name"],
+             "input": _logged(call["name"], parsed.model_dump())},
         )  # fmt: skip
         result = catalog.execute(call["name"], parsed, self.context)
         self.seen.append(fingerprint)
         if result.truncated and READ_ARTIFACT not in self.active:
             self.active.append(READ_ARTIFACT)  # the preview points to it (TAW 5.7.3)
+        if call["name"] in ACTION_TOOLS:  # settled by the approval node (agent.md 5.6)
+            self.pending.append({"tool_call_id": call["id"],
+                                 "action_id": result.content["action_id"]})  # fmt: skip
+            self.deps.store.append(self.task_id, "action.proposed", dict(result.content))
         self.deps.store.append(
             self.task_id, "tool.completed",
             {"tool_call_id": call["id"], "name": call["name"], "byte_size": result.byte_size,
@@ -85,5 +93,14 @@ class _Turn:
             "active_tools": self.active,
             "seen_calls": self.seen,
             "counters": self.counters,
+            "pending_actions": self.pending,
             **extra,
         }
+
+
+def _logged(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Arguments as the event log keeps them: a proposal's text lives in its action record."""
+    if name not in ACTION_TOOLS:
+        return arguments
+    return {key: value if key == "path" else {"chars": len(str(value))}
+            for key, value in arguments.items()}  # fmt: skip

@@ -48,6 +48,9 @@ def pad(text: str, columns: int) -> str:
 HELP = """/new              开始新对话（忘掉前面的问答）
 /workspace 路径    换工作区；/workspace off 不用工作区
 /resume           继续上一个被打断的任务
+/permissions 档位  文件权限：observe 只读 / propose 修改需批准 / execute-safe
+/actions          看这个工作区的文件修改记录
+/rollback 编号     撤销一处已写入的修改
 /context          看上下文用了多少
 /status           看本次会话的用量
 /help             显示这些命令
@@ -66,6 +69,8 @@ _LABELS: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "count_lines": lambda a: f"统计 {a.get('path', '')} 里含「{a.get('contains', '')}」的行数",
     "search_workspace": lambda a: f"搜索「{a.get('query', '')}」",
     "read_artifact": lambda _a: "翻看之前的长结果（下一页）",
+    "propose_file_write": lambda a: f"提议写入 {a.get('path', '')}",
+    "propose_file_edit": lambda a: f"提议修改 {a.get('path', '')}",
 }
 
 
@@ -84,6 +89,14 @@ _PHASES: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "run.completed": lambda _p: "任务已完成",
     "run.failed": lambda _p: "任务失败",
     "budget.exceeded": lambda _p: "超出预算，已停止",
+    "approval.requested": lambda p: f"等待你批准 {len(p.get('action_ids', []))} 处文件修改",
+}
+_RESOLVED = {
+    "verified": "已写入并核对",
+    "rejected": "你拒绝了修改",
+    "stale": "没写入（文件在提议后变了）",
+    "failed": "写入失败",
+    "proposed": "还没决定，未写入",
 }
 
 
@@ -96,6 +109,10 @@ def step(event: Event) -> tuple[str, str] | None:
         return "failed", f"没成功：{str(payload.get('error', ''))[:160]}"
     if event.type == "context.compacted" and payload.get("cleared"):
         return "compacted", f"收起了 {len(payload['cleared'])} 个旧的工具结果，给新内容腾地方"
+    if event.type == "action.resolved":
+        status = str(payload.get("status", ""))
+        kind = "tool" if status == "verified" else "failed"
+        return kind, f"{_RESOLVED.get(status, status)}：{payload.get('path', '')}"
     if event.type in _PHASES:
         return "phase", _PHASES[event.type](payload)
     return None
@@ -107,12 +124,15 @@ def step_line(event: Event) -> str | None:
     if found is None or found[0] == "phase":  # the spinner already says what phase it is
         return None
     kind, text = found
+    if event.type == "action.resolved":
+        return f"  {'✓' if kind == 'tool' else '·'} {text}"
     return f"    ✗ {text}" if kind == "failed" else f"  · {text}"
 
 
 def status_label(event: Event) -> str | None:
     """What the spinner says while waiting after this event."""
-    if event.type in {"run.started", "model.requested", "tool.completed", "context.compacted"}:
+    if event.type in {"run.started", "model.requested", "tool.completed", "context.compacted",
+                      "action.resolved"}:  # fmt: skip
         return "正在思考"
     if event.type == "tool.called":
         return "正在执行"

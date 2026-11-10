@@ -2,6 +2,7 @@
 // status bars, and wires the search box and the sidebar toggles.
 import { api, Unauthorized, wireGate } from "./api.js";
 import { $, button, el, folderName, icon } from "./dom.js";
+import { renderActions } from "./actions.js";
 import { focusComposer, renderChat } from "./chat.js";
 import { renderFiles } from "./files.js";
 import { closeInspector, isOpen, openInspector, refreshInspector } from "./inspector.js";
@@ -9,8 +10,8 @@ import { renderMcp, renderProvider, renderSafety, renderTools } from "./pages.js
 import { renderSidebar } from "./sidebar.js";
 import { go, on, PAGES, parseRoute, state } from "./state.js";
 
-const VIEWS = { chat: renderChat, tools: renderTools, files: renderFiles, mcp: renderMcp,
-  safety: renderSafety, provider: renderProvider };
+const VIEWS = { chat: renderChat, tools: renderTools, files: renderFiles, actions: renderActions,
+  mcp: renderMcp, safety: renderSafety, provider: renderProvider };
 const narrow = () => window.matchMedia("(max-width: 760px)").matches;
 
 async function boot() {
@@ -86,7 +87,7 @@ function renderChrome() {
   const workspace = state.current?.workspace ?? state.workspace;
   where.append(icon("monitor", 12), `本地工作空间 · ${folderName(workspace)}`);
   const ready = el("span");
-  const label = !state.online ? "连不上服务" : state.busy ? "正在运行" : "准备就绪";
+  const label = !state.online ? "连不上服务" : state.waiting ? "等你批准" : state.busy ? "正在运行" : "准备就绪";
   ready.append(label, el("span", `dot ${!state.online ? "bad" : state.busy ? "running" : "ok"}`));
   status.replaceChildren(where, ready);
 }

@@ -9,7 +9,9 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from taw_py.actions.service import ActionService
 from taw_py.adapters.workspace import Workspace
+from taw_py.domain.actions import Autonomy
 from taw_py.domain.events import ArtifactStore
 from taw_py.domain.messages import ToolSpec
 from taw_py.domain.retrieval import Searcher
@@ -25,6 +27,9 @@ class ToolContext:
     artifacts: ArtifactStore
     workspace: Workspace | None = None
     searcher: Searcher | None = None
+    # None: this task cannot propose file changes (agent.md 5.6).
+    actions: ActionService | None = None
+    autonomy: Autonomy = "observe"
 
 
 @dataclass(frozen=True)

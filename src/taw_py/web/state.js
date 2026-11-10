@@ -6,7 +6,9 @@ export const state = {
   route: { page: "chat", id: null },
   current: null,         // the open conversation, with its items
   workspace: null,       // workspace chosen for the next new conversation ("" = none)
-  busy: false,           // a question is being sent or is running in the open conversation
+  busy: false,           // a question is being sent, running or waiting for an approval
+  waiting: false,        // the open conversation is waiting for the person to approve a change
+  autonomy: null,        // what the next question may do to files: observe | propose | execute_safe
   expanded: new Set(),   // projects showing all their conversations
   online: true,
 };
@@ -26,6 +28,7 @@ export const PAGES = {
   chat: "对话",
   tools: "工具与诊断",
   files: "项目文件",
+  actions: "文件操作",
   mcp: "MCP 服务",
   safety: "能力与安全",
   provider: "Provider 配置",

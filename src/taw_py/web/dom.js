@@ -88,6 +88,7 @@ export const STATUS = {
   failed: "失败",
   budget_exceeded: "超出预算",
   interrupted: "已中断",
+  awaiting_approval: "等待批准",
   empty: "未开始",
 };
 

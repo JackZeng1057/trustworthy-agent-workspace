@@ -1,4 +1,5 @@
 // The conversation view: welcome or turns, live execution trace, answers, resume.
+import { approvalCards } from "./actions.js";
 import { api, post } from "./api.js";
 import { $, button, clock, el, folderName, icon, percent, STATUS, tokens } from "./dom.js";
 import { composer } from "./composer.js";
@@ -16,7 +17,9 @@ const HEADLINE = {
   failed: "执行失败 · 查看过程",
   budget_exceeded: "超出预算 · 查看过程",
   interrupted: "已中断 · 查看过程",
+  awaiting_approval: "等你批准文件修改 · 查看过程",
 };
+const ACTIVE = new Set(["running", "awaiting_approval"]); // no new question meanwhile
 let generation = 0; // bumps on every render, so pollers of a previous view stop
 let box = null;
 
@@ -32,7 +35,8 @@ export async function renderChat() {
     }
     if (gen !== generation) return;
   }
-  state.busy = Boolean(state.current?.items.some((item) => item.status === "running"));
+  state.busy = Boolean(state.current?.items.some((item) => ACTIVE.has(item.status)));
+  state.waiting = Boolean(state.current?.items.some((item) => item.status === "awaiting_approval"));
   const inner = el("div", "chat-inner");
   box = composer(state.current, (question) => ask(question, inner));
   const scroll = el("div", "chat-scroll");
@@ -79,8 +83,8 @@ async function ask(question, inner) {
   scrollDown(true);
   try {
     const body = state.current
-      ? { objective: question, conversation_id: state.current.id }
-      : { objective: question, workspace: state.workspace || null };
+      ? { objective: question, conversation_id: state.current.id, autonomy: state.autonomy }
+      : { objective: question, workspace: state.workspace || null, autonomy: state.autonomy };
     const created = await post("/ui/conversations/ask", body);
     emit("refresh-conversations");
     if (!state.current) { go("chat", created.conversation_id); return; }
@@ -127,7 +131,8 @@ async function follow(item, trace, node, gen) {
     if (data.steps.length) scrollDown();
     if (data.task.status !== "running") {
       node.replaceWith(turn({ ...item, ...data.task, steps: item.steps }, gen));
-      state.busy = false;
+      state.busy = ACTIVE.has(data.task.status);
+      state.waiting = data.task.status === "awaiting_approval";
       box?.refresh();
       emit("refresh-conversations");
       emit("task-finished", item.task_id);
@@ -174,6 +179,7 @@ function stepRow(s) {
 
 function fill(item, answer, foot, node, gen) {
   if (item.status === "completed") answer.append(renderMarkdown(item.answer || ""));
+  else if (item.status === "awaiting_approval") awaitDecision(item, answer, node, gen);
   else if (item.status === "interrupted") answer.append(el("p", "problem", "任务被中断了（比如服务重启）。进度已保存，可以从断点继续。"));
   else answer.append(el("p", "problem", item.error || "失败了，没有给出原因。"));
   if (item.status === "interrupted") {
@@ -192,8 +198,21 @@ function fill(item, answer, foot, node, gen) {
   }
 }
 
+// Waiting for the person: show each proposal; once the task carries on, follow it again.
+function awaitDecision(item, answer, node, gen) {
+  const running = () => {
+    state.waiting = false;
+    emit("chrome");
+    if (gen === generation) node.replaceWith(turn({ ...item, status: "running" }, gen));
+  };
+  approvalCards(item.task_id, running).then(
+    (cards) => { answer.append(cards); scrollDown(); },
+    (error) => answer.append(el("p", "problem", `读不到待批准的修改：${error.message}`)),
+  );
+}
+
 async function resume(item, node, gen) {
-  if (state.busy) return;
+  if (state.busy && item.status !== "awaiting_approval") return;
   state.busy = true;
   box?.refresh();
   try {

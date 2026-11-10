@@ -15,6 +15,8 @@ from typing import Any
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from taw_py.actions.service import ActionService
+from taw_py.adapters.action_store import SqliteActionStore
 from taw_py.adapters.config import load_provider_config
 from taw_py.adapters.conversations import ConversationStore
 from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
@@ -24,6 +26,7 @@ from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, Compacti
 from taw_py.domain.events import ModelAdapter
 from taw_py.harness.state import RunDeps
 from taw_py.retrieval.service import Retrieval
+from taw_py.tools.action_tools import register_action_tools
 from taw_py.tools.builtin import register_builtin_tools
 from taw_py.tools.catalog import ToolCatalog
 from taw_py.tools.mcp_tools import McpTools, load_mcp_tools
@@ -63,6 +66,7 @@ class Runtime:
     deps: RunDeps
     saver: SqliteSaver
     conversations: ConversationStore
+    actions: ActionService
     mcp: McpTools | None = None
     _closers: list[Any] = field(default_factory=list)
 
@@ -83,17 +87,21 @@ def open_runtime(home: Path | None = None, model: ModelAdapter | None = None) ->
                                       context_limit_tokens=config.context_limit_tokens)  # fmt: skip
     catalog = ToolCatalog()
     register_builtin_tools(catalog)
+    register_action_tools(catalog)
     mcp: McpTools | None = load_mcp_tools(catalog)
     store = SqliteStore(home / "taw.sqlite")
+    action_store = SqliteActionStore(home / "taw.sqlite")
+    actions = ActionService(action_store)
     checkpoints = sqlite3.connect(str(home / "checkpoints.sqlite"), check_same_thread=False)
     retrieval = retrieval_setting(home)
     deps = RunDeps(model=model, catalog=catalog, store=store, compaction=compaction_setting(),
-                   retrieval=retrieval, extra_tools=mcp.names if mcp else ())  # fmt: skip
+                   retrieval=retrieval, extra_tools=mcp.names if mcp else (),
+                   actions=actions)  # fmt: skip
     conversations = ConversationStore(home / "taw.sqlite")
-    closers: list[Any] = [store.close, checkpoints.close, conversations.close]
+    closers: list[Any] = [store.close, checkpoints.close, conversations.close, action_store.close]
     if retrieval:
         closers.append(retrieval.close)
     if mcp:
         closers.append(mcp.close)
     return Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
-                   mcp=mcp, _closers=closers)  # fmt: skip
+                   actions=actions, mcp=mcp, _closers=closers)  # fmt: skip

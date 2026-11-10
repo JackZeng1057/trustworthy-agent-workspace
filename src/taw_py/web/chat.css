@@ -168,3 +168,20 @@
   .avatar-bot { display: none; }
   .composer-foot .right { margin-left: 0; }
 }
+
+/* File change proposals waiting under an answer (agent.md 5.6). */
+.approvals { display: grid; gap: 12px; margin-top: 10px; }
+.approval { border: 1px solid var(--orange); border-radius: 12px; background: var(--card); overflow: hidden; }
+.approval-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: var(--orange-soft); font-size: 13px; }
+.approval-head .what { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.approval-body { padding: 0; font-size: 12.5px; color: var(--muted); }
+.approval-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-top: 1px solid var(--line); }
+.approval-actions .note { font-size: 12px; color: var(--muted); }
+.approval .problem { margin: 0; padding: 0 12px 10px; }
+.decided { margin: 0; font-size: 13px; color: var(--muted); }
+.diff { margin: 0; padding: 10px 12px; max-height: 360px; overflow: auto; font-size: 12px; line-height: 1.5; background: var(--code); white-space: pre; }
+.diff span { display: block; min-width: max-content; }
+.diff .add { background: var(--green-soft); color: var(--green); }
+.diff .del { background: var(--red-soft); color: var(--red); }
+.diff .meta { color: var(--faint); }
+.composer-foot .autonomy select { color: var(--green); font-weight: 500; }

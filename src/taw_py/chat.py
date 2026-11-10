@@ -17,6 +17,8 @@ from typing import TextIO
 
 from prompt_toolkit.formatted_text import StyleAndTextTuples
 
+from taw_py.chat_actions import AUTONOMY, default_autonomy, list_actions, permissions, review
+from taw_py.chat_actions import rollback as undo
 from taw_py.chat_input import HINT, make_reader
 from taw_py.chat_view import (
     HELP,
@@ -30,6 +32,7 @@ from taw_py.chat_view import (
     use_color,
 )
 from taw_py.chat_view import welcome as render_welcome
+from taw_py.domain.actions import Autonomy
 from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw_py.domain.events import Event
 from taw_py.harness.graph import RunResult, resume_task, run_contract
@@ -50,6 +53,10 @@ class ChatSession:
     tasks: int = 0
     # Input tokens of the latest model call: how full the context window is.
     last_input: int = 0
+    # Asks the person a question (the approval prompt); the chat loop's own reader.
+    read: Callable[[str], str] = input
+    # What questions may do to workspace files (agent.md 5.6).
+    autonomy: Autonomy = field(default_factory=default_autonomy)
 
     @property
     def color(self) -> bool:
@@ -59,7 +66,9 @@ class ChatSession:
         print(paint(text, tone, self.color) if tone else text, file=self.out, flush=True)
 
     def ask(self, question: str) -> None:
-        contract = make_contract(question, workspace_root=self.workspace, history=self.history)
+        autonomy: Autonomy = self.autonomy if self.workspace else "observe"
+        contract = make_contract(question, workspace_root=self.workspace, history=self.history,
+                                 autonomy=autonomy)  # fmt: skip
         task_id = str(uuid.uuid4())
         deps, saver = self.runtime.deps, self.runtime.saver
         self._run(task_id, contract, lambda: run_contract(contract, deps, saver, task_id))
@@ -73,13 +82,28 @@ class ChatSession:
         self._run(task_id, contract, lambda: resume_task(task_id, deps, saver))
 
     def _run(self, task_id: str, contract: TaskContract, work: Callable[[], RunResult]) -> None:
-        spinner = Spinner()
-        result = _watched(self.runtime, task_id, spinner, work, self._observe)
-        seconds = spinner.stop()
-        if result is None:
+        deps, saver, seconds = self.runtime.deps, self.runtime.saver, 0.0
+
+        def again() -> RunResult:
+            return resume_task(task_id, deps, saver)
+
+        while True:
+            spinner = Spinner()
+            result = _watched(self.runtime, task_id, spinner, work, self._observe)
+            seconds += spinner.stop()
             self.pending = (task_id, contract)
-            self.say("已打断。进度已保存，输入 /resume 从断点继续。", "amber")
-            return
+            if result is None:
+                self.say("已打断。进度已保存，输入 /resume 从断点继续。", "amber")
+                return
+            if result.status != "awaiting_approval":
+                break
+            if not review(self, task_id):  # stays paused until every change is decided
+                self.say("还有修改没决定。输入 /resume 继续审批。", "amber")
+                return
+            work = again
+        self._finish(contract, result, seconds)
+
+    def _finish(self, contract: TaskContract, result: RunResult, seconds: float) -> None:
         self.pending = None
         self.tasks += 1
         for key in COUNTER_KEYS:
@@ -101,7 +125,8 @@ class ChatSession:
         place = Path(self.workspace).name if self.workspace else "不使用工作区"
         used = f"{tokens(self.last_input)}/{tokens(deps.model.context_limit_tokens)}"
         facts = (f" {deps.model.model_id} · 工作区 {place} · 上下文 {used}"
-                 f" · 前文 {len(self.history)} 轮 · MCP {len(deps.extra_tools)}")  # fmt: skip
+                 f" · 前文 {len(self.history)} 轮 · MCP {len(deps.extra_tools)}"
+                 f" · {AUTONOMY[self.autonomy]}")  # fmt: skip
         return [("class:bottom-toolbar.key", facts), ("", f"\n {HINT}")]
 
 
@@ -138,29 +163,14 @@ def _watched(
         stop_listening()
 
 
-def command(session: ChatSession, line: str) -> bool:
-    """Handle a slash command; False means leave the conversation."""
-    name, _, arg = line.partition(" ")
-    arg = arg.strip()
-    if name in {"/exit", "/quit"}:
-        return False
-    if name == "/new":
-        session.history, session.pending = (), None
-        session.say("已开始新对话。", "dim")
-    elif name == "/workspace":
-        _switch_workspace(session, arg)
-    elif name == "/resume":
-        session.resume()
-    elif name == "/status":
-        _status(session)
-    elif name == "/context":
-        limit = session.runtime.deps.model.context_limit_tokens
-        session.say(context_panel(session.last_input, limit, len(session.history), session.color))
-    elif name == "/help":
-        session.say(HELP)
-    else:
-        session.say(f"没有这个命令：{name}。输入 /help 查看。", "red")
-    return True
+def _new(session: ChatSession, _arg: str) -> None:
+    session.history, session.pending = (), None
+    session.say("已开始新对话。", "dim")
+
+
+def _context(session: ChatSession, _arg: str) -> None:
+    limit = session.runtime.deps.model.context_limit_tokens
+    session.say(context_panel(session.last_input, limit, len(session.history), session.color))
 
 
 def _switch_workspace(session: ChatSession, arg: str) -> None:
@@ -187,9 +197,36 @@ def _status(session: ChatSession) -> None:
     )
 
 
+_COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
+    "/new": _new,
+    "/workspace": _switch_workspace,
+    "/resume": lambda session, _arg: session.resume(),
+    "/status": lambda session, _arg: _status(session),
+    "/context": _context,
+    "/permissions": permissions,
+    "/actions": list_actions,
+    "/rollback": undo,
+    "/help": lambda session, _arg: session.say(HELP),
+}
+
+
+def command(session: ChatSession, line: str) -> bool:
+    """Handle a slash command; False means leave the conversation."""
+    name, _, arg = line.partition(" ")
+    if name in {"/exit", "/quit"}:
+        return False
+    handler = _COMMANDS.get(name)
+    if handler is None:
+        session.say(f"没有这个命令：{name}。输入 /help 查看。", "red")
+    else:
+        handler(session, arg.strip())
+    return True
+
+
 def chat(runtime: Runtime, workspace: str | None, read: Callable[[str], str] | None = None) -> int:
     session = ChatSession(runtime, workspace)
     read = read or make_reader(home_dir(), session.toolbar, lambda: session.workspace)
+    session.read = read
     session.say(render_welcome(_facts(runtime, workspace), session.color))
     prompt = "\001\033[38;5;214m\002› \001\033[0m\002" if session.color else "› "
     while True:
@@ -217,4 +254,5 @@ def _facts(runtime: Runtime, workspace: str | None) -> dict[str, str]:
         "模型": deps.model.model_id,
         "检索": search,
         "外部": f"MCP 工具 {len(deps.extra_tools)} 个" if deps.extra_tools else "未配置 MCP",
+        "文件权限": AUTONOMY[default_autonomy()] if workspace else "不适用",
     }

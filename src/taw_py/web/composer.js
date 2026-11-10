@@ -59,14 +59,40 @@ function footer(conversation) {
   } else {
     place.append(workspaceSelect());
   }
-  const safety = el("span", "badge green");
-  safety.append(icon("shield", 12), "只读工具");
-  safety.title = "内置工具只能列出、读取、统计、搜索工作区文件，不会修改任何东西";
+  const hasWorkspace = conversation ? Boolean(conversation.workspace) : true;
+  const safety = hasWorkspace ? autonomySelect() : el("span", "badge green", "只读工具");
   const right = el("span", "right");
   const mcp = state.info?.mcp_tools ? `MCP ${state.info.mcp_tools} 个工具` : "未配置 MCP";
   right.append(icon("plug", 12), `${mcp} · 检索 ${state.info?.search || ""}`);
   foot.append(place, safety, right);
   return foot;
+}
+
+const AUTONOMY = [
+  ["propose", "修改需批准", "Agent 可以提议改文件；每一处都要你批准才写入"],
+  ["execute_safe", "新文件自动", "新建文件直接写入；覆盖已有文件仍要你批准"],
+  ["observe", "只读", "只能列出、读取、统计、搜索文件，不能提议修改"],
+];
+
+function autonomySelect() {
+  const label = el("label", "autonomy");
+  const select = el("select");
+  select.setAttribute("aria-label", "文件权限");
+  for (const [value, text] of AUTONOMY) select.append(new Option(text, value));
+  if (!state.autonomy) {
+    const remembered = stored("local", "taw-autonomy");
+    state.autonomy = AUTONOMY.some(([value]) => value === remembered) ? remembered : "propose";
+  }
+  select.value = state.autonomy;
+  const describe = () => { select.title = AUTONOMY.find(([value]) => value === select.value)[2]; };
+  select.addEventListener("change", () => {
+    state.autonomy = select.value;
+    stored("local", "taw-autonomy", select.value);
+    describe();
+  });
+  describe();
+  label.append(icon("shield", 12), select);
+  return label;
 }
 
 function workspaceSelect() {

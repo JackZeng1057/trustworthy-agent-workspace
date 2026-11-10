@@ -4,7 +4,8 @@ import { $, button, el, folderName, icon, STATUS } from "./dom.js";
 import { emit, go, state } from "./state.js";
 
 const SHOWN = 5;
-const NAV = [["chat", "chat", "对话"], ["tools", "tools", "工具与诊断"], ["files", "folder", "项目文件"]];
+const NAV = [["chat", "chat", "对话"], ["tools", "tools", "工具与诊断"], ["files", "folder", "项目文件"],
+  ["actions", "file", "文件操作"]];
 const SETTINGS = [["mcp", "plug", "MCP 服务"], ["safety", "shield", "能力与安全"], ["provider", "settings", "Provider 配置"]];
 
 export function renderSidebar() {

@@ -9,6 +9,7 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.chat_view import step
+from taw_py.domain.actions import Autonomy
 from taw_py.domain.contract import Turn, make_contract
 from taw_py.domain.events import Event
 
@@ -28,6 +29,8 @@ class AskRequest(BaseModel):
     # Omitted: a new conversation in `workspace`. Given: a follow-up in that one.
     conversation_id: str | None = Field(default=None, pattern=UUID)
     workspace: str | None = None
+    # What this question may do to workspace files (agent.md 5.6).
+    autonomy: Autonomy = "propose"
 
 
 class RenameRequest(BaseModel):
@@ -69,7 +72,7 @@ def _history(runner: TaskRunner, conversation: Conversation) -> tuple[Turn, ...]
     """Everything up to the newest answered task; a running task must finish first."""
     for task_id in reversed(conversation.task_ids):
         view = runner.view(task_id)
-        if view and view.status == "running":
+        if view and view.status in {"running", "awaiting_approval"}:
             raise HTTPException(409, "The previous question is still running")
         if view and view.status == "completed":
             return runner.history_after(task_id)
@@ -107,7 +110,7 @@ def mount_conversations(
             title = " ".join(request.objective.split())[:TITLE_CHARS]
             conversation, history = store.create(title, root), ()
         contract = make_contract(request.objective, workspace_root=conversation.workspace,
-                                 history=history)  # fmt: skip
+                                 history=history, autonomy=request.autonomy)  # fmt: skip
         task_id = runner.start(contract)
         store.add_task(conversation.id, task_id)
         return {"conversation_id": conversation.id, "task_id": task_id}
