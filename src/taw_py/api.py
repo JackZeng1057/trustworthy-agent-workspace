@@ -20,16 +20,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
-from taw_py.domain.contract import TaskContract, make_contract
+from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw_py.harness.graph import resume_task, run_contract
 from taw_py.runtime import Runtime, open_runtime
+from taw_py.web.routes import mount_ui
 
 TERMINAL = {"run.completed", "run.failed", "budget.exceeded"}
-TASK_ID = PathParam(pattern=r"^[0-9a-f-]{36}$")
+UUID = r"^[0-9a-f-]{36}$"
+TASK_ID = PathParam(pattern=UUID)
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -38,6 +40,8 @@ class TaskRequest(BaseModel):
 
     objective: str = Field(min_length=1, max_length=20_000)
     workspace: str | None = None
+    # A follow-up: that task's question and answer (and its own history) come along.
+    previous_task_id: str | None = Field(default=None, pattern=UUID)
 
 
 class TaskView(BaseModel):
@@ -111,6 +115,17 @@ class TaskRunner:
         deps, saver = self.runtime.deps, self.runtime.saver
         self.submit(task_id, lambda: resume_task(task_id, deps, saver))
 
+    def history_after(self, previous: str) -> tuple[Turn, ...]:
+        """The conversation so far, ending with `previous`; it must have finished."""
+        events = self.runtime.deps.store.events(previous)
+        if not events or "contract" not in events[0].payload:
+            raise HTTPException(404, "Unknown previous task")
+        with self._lock:
+            if previous in self._running:
+                raise HTTPException(409, "Previous task is still running")
+        contract = TaskContract.model_validate(events[0].payload["contract"])
+        return next_history(contract, self.runtime.deps.store.answer(previous) or "")
+
     def view(self, task_id: str) -> TaskView | None:
         events = self.runtime.deps.store.events(task_id)
         with self._lock:
@@ -148,6 +163,7 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
     app = FastAPI(title="TAW-Py", lifespan=lifespan)
     guarded = [Depends(auth)]
     _routes(app, runner, settings, guarded)
+    mount_ui(app, runner, settings, guarded)
     return app
 
 
@@ -159,7 +175,9 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
     @app.post("/tasks", status_code=202, dependencies=guarded)
     def create(request: TaskRequest) -> TaskView:
         root = settings.workspace(request.workspace) if request.workspace else None
-        task_id = runner.start(make_contract(request.objective, workspace_root=root))
+        history = runner.history_after(request.previous_task_id) if request.previous_task_id else ()
+        task_id = runner.start(make_contract(request.objective, workspace_root=root,
+                                             history=history))  # fmt: skip
         return TaskView(task_id=task_id, status="running")
 
     @app.get("/tasks/{task_id}", dependencies=guarded)
@@ -170,9 +188,9 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
         return view
 
     @app.get("/tasks/{task_id}/events", dependencies=guarded)
-    def events(task_id: str = TASK_ID) -> list[dict[str, Any]]:
-        found = runner.runtime.deps.store.events(task_id)
-        if not found:
+    def events(task_id: str = TASK_ID, after: int = Query(0, ge=0)) -> list[dict[str, Any]]:
+        found = runner.runtime.deps.store.events(task_id, after)
+        if not found and runner.view(task_id) is None:
             raise HTTPException(404, "Unknown task")
         return [e.model_dump() for e in found]
 

@@ -1,0 +1,91 @@
+// The message box: text, send button, model, and the workspace for a new conversation.
+import { button, el, folderName, icon, stored } from "./dom.js";
+import { state } from "./state.js";
+
+const MAX_HEIGHT = 240;
+
+// `conversation`: the open one (its workspace is fixed) or null for a new conversation.
+export function composer(conversation, onSend) {
+  const box = el("form", "composer");
+  const text = el("textarea");
+  text.rows = 1;
+  text.maxLength = 20000;
+  text.placeholder = conversation ? "继续追问，或提出新的问题…" : "描述一个任务，或提出任何问题…";
+  text.setAttribute("aria-label", "问题");
+  const send = button("send", icon("arrow", 16), null, "发送");
+  send.type = "submit";
+  const grow = () => {
+    text.style.height = "auto";
+    text.style.height = `${Math.min(text.scrollHeight + 2, MAX_HEIGHT)}px`;
+    text.style.overflowY = text.scrollHeight > MAX_HEIGHT ? "auto" : "hidden";
+    send.disabled = state.busy || !text.value.trim();
+  };
+  text.addEventListener("input", grow);
+  text.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      box.requestSubmit();
+    }
+  });
+  box.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const question = text.value.trim();
+    if (!question || state.busy) return;
+    text.value = "";
+    grow();
+    onSend(question);
+  });
+  const bar = el("div", "composer-bar");
+  const model = el("span", "model");
+  model.append(icon("spark", 14), el("span", "", state.info?.model || "模型"));
+  model.title = "模型在 Provider 配置里设定";
+  bar.append(model, send);
+  box.append(text, bar, footer(conversation));
+  box.fill = (value) => { text.value = value; grow(); text.focus(); text.setSelectionRange(value.length, value.length); };
+  box.focusText = () => text.focus();
+  box.refresh = grow;
+  grow();
+  return box;
+}
+
+function footer(conversation) {
+  const foot = el("div", "composer-foot");
+  const place = el("label");
+  place.append(icon("folder", 14));
+  if (conversation) {
+    const fixed = el("span", "fixed", folderName(conversation.workspace));
+    fixed.title = conversation.workspace || "这个对话不使用工作区";
+    place.append(fixed);
+  } else {
+    place.append(workspaceSelect());
+  }
+  const safety = el("span", "badge green");
+  safety.append(icon("shield", 12), "只读工具");
+  safety.title = "内置工具只能列出、读取、统计、搜索工作区文件，不会修改任何东西";
+  const right = el("span", "right");
+  const mcp = state.info?.mcp_tools ? `MCP ${state.info.mcp_tools} 个工具` : "未配置 MCP";
+  right.append(icon("plug", 12), `${mcp} · 检索 ${state.info?.search || ""}`);
+  foot.append(place, safety, right);
+  return foot;
+}
+
+function workspaceSelect() {
+  const select = el("select");
+  select.setAttribute("aria-label", "工作区");
+  const roots = state.info?.workspaces || [];
+  for (const root of roots) select.append(new Option(folderName(root), root));
+  select.append(new Option("不使用工作区", ""));
+  if (state.workspace === null) {
+    const remembered = stored("local", "taw-workspace");
+    state.workspace = remembered !== null && [...select.options].some((o) => o.value === remembered)
+      ? remembered : (roots[0] || "");
+  }
+  select.value = state.workspace;
+  select.title = state.workspace || "不使用工作区";
+  select.addEventListener("change", () => {
+    state.workspace = select.value;
+    select.title = select.value || "不使用工作区";
+    stored("local", "taw-workspace", select.value);
+  });
+  return select;
+}

@@ -29,6 +29,8 @@ class Event(BaseModel):
     sequence: int
     type: EventType
     payload: dict[str, Any]
+    # Seconds since the epoch when it was written; 0 for events stored before M6.
+    at: float = 0.0
 
 
 class Artifact(BaseModel):

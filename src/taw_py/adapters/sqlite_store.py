@@ -6,7 +6,9 @@ import hashlib
 import json
 import sqlite3
 import threading
+import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,7 @@ CREATE TABLE IF NOT EXISTS events (
   sequence INTEGER NOT NULL,
   type TEXT NOT NULL,
   payload TEXT NOT NULL,
+  at REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (task_id, sequence)
 );
 CREATE TABLE IF NOT EXISTS artifacts (
@@ -39,28 +42,41 @@ class SqliteStore:
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.executescript(_SCHEMA)
+        columns = {row[1] for row in self._conn.execute("PRAGMA table_info(events)")}
+        if "at" not in columns:  # stores created before M6
+            self._conn.execute("ALTER TABLE events ADD COLUMN at REAL NOT NULL DEFAULT 0")
+        self._listeners: list[Callable[[Event], None]] = []
+
+    def listen(self, listener: Callable[[Event], None]) -> Callable[[], None]:
+        """Call `listener` with every event appended from now on; returns the unsubscribe."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
 
     def append(self, task_id: str, type_: EventType, payload: dict[str, Any]) -> Event:
         with self._lock, self._conn:
             row = self._conn.execute(
                 "SELECT COALESCE(MAX(sequence), 0) + 1 FROM events WHERE task_id = ?", (task_id,)
             ).fetchone()
-            sequence = int(row[0])
+            sequence, at = int(row[0]), time.time()
             self._conn.execute(
-                "INSERT INTO events VALUES (?, ?, ?, ?)",
-                (task_id, sequence, type_, json.dumps(payload, ensure_ascii=False)),
+                "INSERT INTO events (task_id, sequence, type, payload, at) VALUES (?, ?, ?, ?, ?)",
+                (task_id, sequence, type_, json.dumps(payload, ensure_ascii=False), at),
             )
-        return Event(task_id=task_id, sequence=sequence, type=type_, payload=payload)
+        event = Event(task_id=task_id, sequence=sequence, type=type_, payload=payload, at=at)
+        for listener in list(self._listeners):
+            listener(event)
+        return event
 
-    def events(self, task_id: str) -> list[Event]:
+    def events(self, task_id: str, after: int = 0) -> list[Event]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT sequence, type, payload FROM events WHERE task_id = ? ORDER BY sequence",
-                (task_id,),
+                "SELECT sequence, type, payload, at FROM events WHERE task_id = ? AND sequence > ? "
+                "ORDER BY sequence",
+                (task_id, after),
             ).fetchall()
         return [
-            Event(task_id=task_id, sequence=seq, type=type_, payload=json.loads(payload))
-            for seq, type_, payload in rows
+            Event(task_id=task_id, sequence=seq, type=type_, payload=json.loads(payload), at=at)
+            for seq, type_, payload, at in rows
         ]
 
     def save_artifact(self, task_id: str, content: str, *, media_type: str, role: str) -> Artifact:

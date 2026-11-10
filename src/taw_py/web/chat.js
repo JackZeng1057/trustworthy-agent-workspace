@@ -1,0 +1,218 @@
+// The conversation view: welcome or turns, live execution trace, answers, resume.
+import { api, post } from "./api.js";
+import { $, button, clock, el, folderName, icon, percent, STATUS, tokens } from "./dom.js";
+import { composer } from "./composer.js";
+import { renderMarkdown } from "./markdown.js";
+import { emit, go, state } from "./state.js";
+
+const POLL_MS = 600;
+const STARTERS = [
+  ["code", "了解项目", "概括这个工作区：有哪些文件，各自讲什么？"],
+  ["search", "查找信息", "在工作区里查找："],
+  ["check", "统计数量", "统计某个文件里含某段文字的行数："],
+];
+const HEADLINE = {
+  completed: "已完成操作 · 查看过程",
+  failed: "执行失败 · 查看过程",
+  budget_exceeded: "超出预算 · 查看过程",
+  interrupted: "已中断 · 查看过程",
+};
+let generation = 0; // bumps on every render, so pollers of a previous view stop
+let box = null;
+
+export async function renderChat() {
+  const gen = ++generation;
+  state.current = null;
+  if (state.route.id) {
+    try {
+      state.current = await api(`/ui/conversations/${state.route.id}`);
+    } catch (error) {
+      if (gen === generation) $("view").replaceChildren(el("p", "problem page", `打不开这个对话：${error.message}`));
+      return;
+    }
+    if (gen !== generation) return;
+  }
+  state.busy = Boolean(state.current?.items.some((item) => item.status === "running"));
+  const inner = el("div", "chat-inner");
+  box = composer(state.current, (question) => ask(question, inner));
+  const scroll = el("div", "chat-scroll");
+  scroll.append(inner);
+  const page = el("div", "chat");
+  page.append(scroll);
+  if (state.current) {
+    inner.append(...state.current.items.map((item) => turn(item, gen)));
+    const dock = el("div", "composer-dock");
+    dock.append(box, el("div", "hint", "Enter 发送 · Shift+Enter 换行 · 同一个对话里会带上前面的问答"));
+    page.append(dock);
+  } else {
+    inner.append(welcome(), box, starters(), el("div", "hint", "Enter 发送 · Shift+Enter 换行"));
+  }
+  $("view").replaceChildren(page);
+  emit("chrome");
+  scrollDown(true);
+  box.focusText();
+}
+
+function welcome() {
+  const head = el("div", "welcome");
+  const spark = el("div", "spark");
+  spark.append(icon("spark", 26));
+  const where = state.workspace === "" ? "不使用工作区时" : `在 ${folderName(state.workspace ?? state.info?.workspaces?.[0])} 中`;
+  head.append(spark, el("h1", "", "今天，想完成什么？"), el("p", "", `${where}，开始你的下一个任务。`));
+  return head;
+}
+
+function starters() {
+  const row = el("div", "starters");
+  for (const [iconName, label, text] of STARTERS) row.append(button("", [icon(iconName, 14), label], () => box.fill(text)));
+  return row;
+}
+
+async function ask(question, inner) {
+  const gen = generation;
+  state.busy = true;
+  box.refresh();
+  emit("chrome");
+  const item = { question, status: "running", steps: [], last: 0, started: Date.now() / 1000 };
+  const pending = turn(item, gen);
+  inner.append(pending);
+  scrollDown(true);
+  try {
+    const body = state.current
+      ? { objective: question, conversation_id: state.current.id }
+      : { objective: question, workspace: state.workspace || null };
+    const created = await post("/ui/conversations/ask", body);
+    emit("refresh-conversations");
+    if (!state.current) { go("chat", created.conversation_id); return; }
+    if (gen === generation) pending.replaceWith(turn({ ...item, task_id: created.task_id }, gen));
+  } catch (error) {
+    state.busy = false;
+    box.refresh();
+    pending.replaceWith(turn({ ...item, status: "failed", error: `没能开始：${error.message}` }, gen));
+  }
+}
+
+function turn(item, gen) {
+  const node = el("article", "turn");
+  const reply = el("div", "reply");
+  const avatar = el("div", "avatar-bot");
+  avatar.append(icon("chat", 14));
+  const body = el("div", "reply-body");
+  const trace = traceCard(item);
+  const answer = el("div", "answer");
+  const foot = el("div", "turn-foot");
+  body.append(trace.node, answer, foot);
+  reply.append(avatar, body);
+  node.append(el("div", "ask", item.question), reply);
+  if (item.status === "running") {
+    if (item.task_id) follow(item, trace, node, gen);
+  } else {
+    fill(item, answer, foot, node, gen);
+  }
+  return node;
+}
+
+async function follow(item, trace, node, gen) {
+  while (gen === generation) {
+    let data;
+    try {
+      data = await api(`/ui/tasks/${item.task_id}/steps?after=${item.last}`);
+    } catch {
+      await sleep(POLL_MS * 3);
+      continue;
+    }
+    if (gen !== generation) return;
+    item.last = data.last;
+    trace.add(data.steps);
+    if (data.steps.length) scrollDown();
+    if (data.task.status !== "running") {
+      node.replaceWith(turn({ ...item, ...data.task, steps: item.steps }, gen));
+      state.busy = false;
+      box?.refresh();
+      emit("refresh-conversations");
+      emit("task-finished", item.task_id);
+      scrollDown();
+      return;
+    }
+    await sleep(POLL_MS);
+  }
+}
+
+function traceCard(item) {
+  const node = el("section", "trace");
+  const head = button("trace-head", [], () => node.classList.toggle("open"));
+  head.setAttribute("aria-label", "展开或收起执行过程");
+  const list = el("ol");
+  node.append(head, list);
+  const update = () => {
+    const running = item.status === "running";
+    const latest = item.steps.filter((s) => s.kind !== "phase").at(-1);
+    const text = running ? `正在处理${latest ? `：${latest.text}` : "…"}` : HEADLINE[item.status] || "查看过程";
+    const chev = icon("chevron", 14);
+    chev.classList.add("chev");
+    head.replaceChildren(el("span", running ? "spinner" : `dot ${item.status}`), el("span", "", text),
+      el("span", "count", `${item.steps.length} 个步骤`), chev);
+  };
+  for (const s of item.steps) list.append(stepRow(s));
+  if (item.status === "running") node.classList.add("open");
+  update();
+  return {
+    node,
+    add(steps) {
+      for (const s of steps) { item.steps.push(s); list.append(stepRow(s)); }
+      update();
+    },
+  };
+}
+
+function stepRow(s) {
+  const row = el("li", s.kind);
+  const kindIcon = { failed: "alert", compacted: "fold", tool: "tools" }[s.kind] || "code";
+  row.append(icon(kindIcon, 13), el("span", "text", s.text), el("time", "", clock(s.at)));
+  return row;
+}
+
+function fill(item, answer, foot, node, gen) {
+  if (item.status === "completed") answer.append(renderMarkdown(item.answer || ""));
+  else if (item.status === "interrupted") answer.append(el("p", "problem", "任务被中断了（比如服务重启）。进度已保存，可以从断点继续。"));
+  else answer.append(el("p", "problem", item.error || "失败了，没有给出原因。"));
+  if (item.status === "interrupted") {
+    const again = button("ghost warn", [icon("history", 13), "从断点继续"], () => resume(item, node, gen));
+    foot.append(again);
+  }
+  if (item.task_id) {
+    foot.append(button("ghost", ["查看运行详情", icon("chevron", 13)], () => emit("inspect", item.task_id)));
+  }
+  const c = item.counters || {};
+  if (c.model_calls) {
+    const span = item.steps.length > 1 ? item.steps.at(-1).at - item.steps[0].at : 0;
+    const seconds = span > 0 ? ` · ${span.toFixed(1)} 秒` : "";
+    foot.append(el("span", "", `${STATUS[item.status] || item.status} · 模型 ${c.model_calls} 次 · 工具 ${c.tool_calls} 次`
+      + ` · 输入 ${tokens(c.input_tokens)} · 缓存命中 ${percent(c.cached_input_tokens, c.input_tokens)}${seconds}`));
+  }
+}
+
+async function resume(item, node, gen) {
+  if (state.busy) return;
+  state.busy = true;
+  box?.refresh();
+  try {
+    await post(`/tasks/${item.task_id}/resume`);
+    node.replaceWith(turn({ ...item, status: "running" }, gen));
+  } catch (error) {
+    state.busy = false;
+    box?.refresh();
+    window.alert(`没能继续：${error.message}`);
+  }
+}
+
+function scrollDown(force = false) {
+  const view = $("view");
+  if (force || view.scrollHeight - view.scrollTop - view.clientHeight < 200) view.scrollTop = view.scrollHeight;
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+export function focusComposer() {
+  box?.focusText();
+}

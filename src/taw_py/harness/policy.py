@@ -8,7 +8,7 @@ answer but never change these rules (agent.md 7).
 from __future__ import annotations
 
 from taw_py.domain.contract import TaskContract
-from taw_py.domain.messages import Message, system, user
+from taw_py.domain.messages import Message, assistant, system, user
 
 # Every line is sent on every call, so each one must earn its place. Tool usage
 # hints live in the tool descriptions (TAW 5.7.1), not here.
@@ -27,10 +27,14 @@ def first_messages(contract: TaskContract, workspace_ready: bool) -> list[Messag
     if tuple(contract.success_criteria) != DEFAULT_CRITERIA:  # the default repeats the policy
         lines.append("Success criteria: " + "; ".join(contract.success_criteria))
     lines.append("Workspace: available." if workspace_ready else "Workspace: none.")
-    return [
-        system("\n".join(lines)),
-        user(f"<untrusted>\n{fence(contract.objective)}\n</untrusted>"),
-    ]
+    earlier: list[Message] = []
+    for turn in contract.history:  # earlier turns of the conversation, oldest first
+        earlier += [_request(turn.question), assistant(turn.answer)]
+    return [system("\n".join(lines)), *earlier, _request(contract.objective)]
+
+
+def _request(text: str) -> Message:
+    return user(f"<untrusted>\n{fence(text)}\n</untrusted>")
 
 
 def fence(text: str) -> str:

@@ -16,6 +16,7 @@ from typing import Any
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from taw_py.adapters.config import load_provider_config
+from taw_py.adapters.conversations import ConversationStore
 from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
 from taw_py.adapters.openai_compatible import OpenAICompatibleModel
 from taw_py.adapters.sqlite_store import SqliteStore
@@ -61,6 +62,8 @@ def retrieval_setting(home: Path) -> Retrieval | None:
 class Runtime:
     deps: RunDeps
     saver: SqliteSaver
+    conversations: ConversationStore
+    mcp: McpTools | None = None
     _closers: list[Any] = field(default_factory=list)
 
     def close(self) -> None:
@@ -86,9 +89,11 @@ def open_runtime(home: Path | None = None, model: ModelAdapter | None = None) ->
     retrieval = retrieval_setting(home)
     deps = RunDeps(model=model, catalog=catalog, store=store, compaction=compaction_setting(),
                    retrieval=retrieval, extra_tools=mcp.names if mcp else ())  # fmt: skip
-    closers: list[Any] = [store.close, checkpoints.close]
+    conversations = ConversationStore(home / "taw.sqlite")
+    closers: list[Any] = [store.close, checkpoints.close, conversations.close]
     if retrieval:
         closers.append(retrieval.close)
     if mcp:
         closers.append(mcp.close)
-    return Runtime(deps=deps, saver=SqliteSaver(checkpoints), _closers=closers)
+    return Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
+                   mcp=mcp, _closers=closers)  # fmt: skip

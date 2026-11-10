@@ -126,8 +126,8 @@ def resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[A
         raise ValueError(f"No checkpoint for task {task_id}")
     contract = contract_of(snapshot.values)  # type: ignore[arg-type]
     if make_contract(contract.objective, workspace_root=contract.workspace_root,
-                     budget=contract.budget, success_criteria=contract.success_criteria
-                     ).content_hash != contract.content_hash:  # fmt: skip
+                     budget=contract.budget, success_criteria=contract.success_criteria,
+                     history=contract.history).content_hash != contract.content_hash:  # fmt: skip
         raise ValueError("Task Contract changed after the checkpoint")
     if not snapshot.next:
         return _result(snapshot.values)

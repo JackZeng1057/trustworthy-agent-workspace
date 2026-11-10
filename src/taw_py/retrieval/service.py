@@ -104,6 +104,13 @@ class Retrieval:
         self._open: dict[str, Retriever] = {}
         self._lock = threading.Lock()
 
+    @property
+    def mode_label(self) -> str:
+        """For people: which kinds of search are available."""
+        if self.embedder is None:
+            return "关键词"
+        return "关键词 + 向量 + 重排" if self.reranker else "关键词 + 向量"
+
     def for_workspace(self, root: str) -> Retriever:
         workspace = Workspace(root)
         key = str(workspace.root)

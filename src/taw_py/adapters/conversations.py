@@ -1,0 +1,129 @@
+"""Saved conversations for the chat page: which tasks belong together, in order (agent.md 5.5).
+
+A conversation is only a list of task ids with a title and a workspace. Questions,
+answers and steps stay in the event store; removing a conversation leaves them there.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  workspace TEXT,
+  created REAL NOT NULL,
+  updated REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS conversation_tasks (
+  conversation_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  task_id TEXT NOT NULL UNIQUE,
+  PRIMARY KEY (conversation_id, position)
+);
+"""
+LIST_LIMIT = 200
+
+
+class Conversation(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    title: str
+    workspace: str | None
+    created: float
+    updated: float
+    task_ids: tuple[str, ...] = ()
+
+
+class ConversationStore:
+    def __init__(self, path: str | Path) -> None:
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(str(path), check_same_thread=False)
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.executescript(_SCHEMA)
+
+    def create(self, title: str, workspace: str | None) -> Conversation:
+        now = time.time()
+        conversation = Conversation(id=str(uuid.uuid4()), title=title, workspace=workspace,
+                                    created=now, updated=now)  # fmt: skip
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO conversations VALUES (?, ?, ?, ?, ?)",
+                (conversation.id, title, workspace, now, now),
+            )
+        return conversation
+
+    def add_task(self, conversation_id: str, task_id: str) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO conversation_tasks SELECT ?, COALESCE(MAX(position), 0) + 1, ? "
+                "FROM conversation_tasks WHERE conversation_id = ?",
+                (conversation_id, task_id, conversation_id),
+            )
+            self._conn.execute(
+                "UPDATE conversations SET updated = ? WHERE id = ?", (time.time(), conversation_id)
+            )
+
+    def get(self, conversation_id: str) -> Conversation | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT id, title, workspace, created, updated FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            tasks = self._conn.execute(
+                "SELECT task_id FROM conversation_tasks WHERE conversation_id = ? "
+                "ORDER BY position",
+                (conversation_id,),
+            ).fetchall()
+        return _conversation(row, tuple(t[0] for t in tasks))
+
+    def all(self) -> list[Conversation]:
+        """Newest first, each with its task ids."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, title, workspace, created, updated FROM conversations "
+                "ORDER BY updated DESC LIMIT ?",
+                (LIST_LIMIT,),
+            ).fetchall()
+            links = self._conn.execute(
+                "SELECT conversation_id, task_id FROM conversation_tasks ORDER BY position"
+            ).fetchall()
+        tasks: dict[str, list[str]] = {}
+        for conversation_id, task_id in links:
+            tasks.setdefault(conversation_id, []).append(task_id)
+        return [_conversation(row, tuple(tasks.get(row[0], ()))) for row in rows]
+
+    def rename(self, conversation_id: str, title: str) -> bool:
+        with self._lock, self._conn:
+            cursor = self._conn.execute(
+                "UPDATE conversations SET title = ? WHERE id = ?", (title, conversation_id)
+            )
+        return cursor.rowcount > 0
+
+    def delete(self, conversation_id: str) -> bool:
+        with self._lock, self._conn:
+            self._conn.execute(
+                "DELETE FROM conversation_tasks WHERE conversation_id = ?", (conversation_id,)
+            )
+            cursor = self._conn.execute(
+                "DELETE FROM conversations WHERE id = ?", (conversation_id,)
+            )
+        return cursor.rowcount > 0
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def _conversation(row: tuple[object, ...], task_ids: tuple[str, ...]) -> Conversation:
+    keys = ("id", "title", "workspace", "created", "updated")
+    return Conversation.model_validate({**dict(zip(keys, row, strict=True)), "task_ids": task_ids})

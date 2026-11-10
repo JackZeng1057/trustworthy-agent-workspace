@@ -23,6 +23,19 @@ class Budget(BaseModel):
     max_output_tokens: int = Field(default=4_000, ge=1)
 
 
+# Earlier turns of a conversation travel as question/answer text only, never as tool
+# results, so a follow-up costs little and stays a cacheable prefix (agent.md 5.5).
+MAX_TURNS = 8
+MAX_ANSWER_CHARS = 6_000
+
+
+class Turn(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    question: str = Field(min_length=1, max_length=32_768)
+    answer: str = Field(max_length=MAX_ANSWER_CHARS + 100)
+
+
 class TaskContract(BaseModel):
     """What the run must achieve and what it may touch."""
 
@@ -32,6 +45,7 @@ class TaskContract(BaseModel):
     success_criteria: tuple[str, ...] = ("Answer the request with verifiable evidence.",)
     workspace_root: str | None = None
     budget: Budget = Budget()
+    history: tuple[Turn, ...] = Field(default=(), max_length=MAX_TURNS)
     content_hash: str = ""
 
 
@@ -41,12 +55,14 @@ def make_contract(
     workspace_root: str | None = None,
     budget: Budget | None = None,
     success_criteria: tuple[str, ...] | None = None,
+    history: tuple[Turn, ...] = (),
 ) -> TaskContract:
     """Validate input and seal the contract with a hash of its content."""
     fields: dict[str, object] = {
         "objective": objective.strip(),
         "workspace_root": workspace_root,
         "budget": budget or Budget(),
+        "history": history,
     }
     if success_criteria:
         fields["success_criteria"] = success_criteria
@@ -54,3 +70,11 @@ def make_contract(
     payload = draft.model_dump(exclude={"content_hash"})
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return draft.model_copy(update={"content_hash": digest})
+
+
+def next_history(contract: TaskContract, answer: str) -> tuple[Turn, ...]:
+    """The history a follow-up to `contract` carries: its turns plus this one, newest kept."""
+    if len(answer) > MAX_ANSWER_CHARS:
+        answer = answer[:MAX_ANSWER_CHARS] + "\n[... answer shortened]"
+    turn = Turn(question=contract.objective, answer=answer or "(no answer)")
+    return (*contract.history, turn)[-MAX_TURNS:]

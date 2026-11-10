@@ -1,4 +1,4 @@
-"""`taw -p "question"` and `taw --resume TASK_ID` (agent.md 10, M1)."""
+"""`taw` (conversation), `taw -p "question"` and `taw --resume TASK_ID` (agent.md 5.5)."""
 
 from __future__ import annotations
 
@@ -7,13 +7,14 @@ import json
 import sys
 from pathlib import Path
 
+from taw_py.chat import chat
 from taw_py.harness.graph import RunResult, resume_task, run_task
 from taw_py.runtime import open_runtime
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="taw", description="TAW-Py agent runtime")
-    group = parser.add_mutually_exclusive_group(required=True)
+    group = parser.add_mutually_exclusive_group()
     group.add_argument("-p", "--prompt", help="Run one task and print the answer")
     group.add_argument("--resume", metavar="TASK_ID", help="Continue an interrupted task")
     parser.add_argument("--workspace", default=".", help="Workspace root (default: cwd)")
@@ -25,11 +26,13 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     runtime = open_runtime()
+    root = None if args.no_workspace else str(Path(args.workspace).resolve())
     try:
+        if not args.prompt and not args.resume:
+            return chat(runtime, root)
         if args.resume:
             result = resume_task(args.resume, runtime.deps, runtime.saver)
         else:
-            root = None if args.no_workspace else str(Path(args.workspace).resolve())
             result = run_task(args.prompt, runtime.deps, runtime.saver, workspace_root=root)
     finally:
         runtime.close()

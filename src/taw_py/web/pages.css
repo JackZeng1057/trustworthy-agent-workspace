@@ -1,0 +1,83 @@
+/* Workbench pages (tools, files, MCP, safety, provider) and the run-details drawer. */
+.page { max-width: 1040px; margin: 0 auto; padding: 28px 28px 40px; }
+.eyebrow { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--green); font-weight: 600; }
+.page h1 { font-size: 26px; margin: 4px 0 4px; font-weight: 650; }
+.page .lead { color: var(--muted); margin: 0 0 18px; }
+.page-actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.card h2 { font-size: 14px; margin: 0 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rows { display: grid; gap: 7px; font-size: 13px; }
+.rows > div { display: flex; justify-content: space-between; gap: 12px; }
+.rows dt, .rows .k { color: var(--muted); }
+.rows .v { text-align: right; overflow-wrap: anywhere; }
+.tool-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.tool-list li { border-bottom: 1px solid var(--line); padding-bottom: 9px; }
+.tool-list li:last-child { border: 0; padding: 0; }
+.tool-list .name { display: flex; justify-content: space-between; gap: 8px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; font-weight: 600; }
+.tool-list p { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+.notice { background: var(--orange-soft); color: var(--orange); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; margin-top: 12px; }
+.notice.calm { background: var(--green-soft); color: var(--green); }
+.page pre.sample { background: var(--code); border-radius: 8px; padding: 10px 12px; overflow-x: auto; margin: 8px 0 0; }
+.field { display: grid; gap: 5px; margin-bottom: 12px; }
+.field span { font-size: 12.5px; font-weight: 500; }
+.field output { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--subtle); font-size: 13px; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-top: 14px; }
+.facts .k { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.facts .v { font-size: 13px; margin-top: 2px; }
+.bullets { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+.bullets b { font-weight: 600; }
+
+.files-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
+.files-bar select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; background: var(--card); max-width: 100%; }
+.files-bar .path { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.files { display: grid; grid-template-columns: 280px 1fr; border: 1px solid var(--line); border-radius: 12px; background: var(--card); min-height: 460px; overflow: hidden; }
+.file-list { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; max-height: 70vh; }
+.file-list input { margin: 8px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+.file-list ul { list-style: none; margin: 0; padding: 0 6px 8px; overflow-y: auto; }
+.file-list li button { width: 100%; display: flex; align-items: center; gap: 7px; padding: 5px 6px; border-radius: 6px; text-align: left; font-size: 12.5px; }
+.file-list li button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-list li button small { color: var(--faint); }
+.file-list li button:hover, .file-list li button.active { background: var(--hover); }
+.preview { min-width: 0; overflow: auto; max-height: 70vh; padding: 14px 18px; }
+.preview .head { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+.preview pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.preview .placeholder { height: 100%; display: grid; place-items: center; text-align: center; color: var(--muted); }
+
+.drawer {
+  width: 360px;
+  flex: none;
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.drawer-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.drawer-head h2 { font-size: 15px; margin: 0; }
+.drawer-head small { display: block; color: var(--muted); font-size: 11.5px; }
+.drawer-head .icon-btn { margin-left: auto; }
+.drawer-body { flex: 1; overflow-y: auto; padding: 14px; display: grid; gap: 14px; align-content: start; }
+.drawer-body h3 { font-size: 13px; margin: 0 0 8px; }
+.drawer-body .section { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips .chip { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; background: var(--green-soft); color: var(--green); border-radius: 6px; padding: 2px 7px; }
+.chips .chip.plain { background: var(--subtle); color: var(--muted); }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.metric { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: var(--card); min-width: 0; }
+.metric .k { font-size: 11.5px; color: var(--muted); }
+.metric .v { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.metric .note { font-size: 11px; color: var(--faint); }
+.drawer-body .muted { color: var(--muted); font-size: 12.5px; margin: 0; }
+
+@media (max-width: 1100px) {
+  .drawer { position: fixed; inset: 0 0 0 auto; z-index: 35; width: min(380px, 100vw); box-shadow: var(--shadow); }
+}
+@media (max-width: 760px) {
+  .page { padding: 18px 14px 32px; }
+  .page h1 { font-size: 22px; }
+  .files { grid-template-columns: 1fr; }
+  .file-list { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; }
+  .grid { grid-template-columns: 1fr; }
+}
+.page > .card + .card { margin-top: 16px; }

@@ -29,6 +29,7 @@ class OpenAICompatibleModel:
             raise ValueError("Remote providers must use HTTPS (plain HTTP only for loopback)")
         self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout_s)
         self._model = model
+        self.base_url = base_url
         self._context_limit = context_limit_tokens
 
     @property

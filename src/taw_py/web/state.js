@@ -1,0 +1,44 @@
+// Page state shared by the views, and a tiny event bus so views do not import each other.
+
+export const state = {
+  info: null,            // GET /ui/info
+  conversations: [],     // GET /ui/conversations (newest first)
+  route: { page: "chat", id: null },
+  current: null,         // the open conversation, with its items
+  workspace: null,       // workspace chosen for the next new conversation ("" = none)
+  busy: false,           // a question is being sent or is running in the open conversation
+  expanded: new Set(),   // projects showing all their conversations
+  online: true,
+};
+
+const listeners = new Map();
+
+export function on(name, handler) {
+  if (!listeners.has(name)) listeners.set(name, []);
+  listeners.get(name).push(handler);
+}
+
+export function emit(name, data) {
+  for (const handler of listeners.get(name) || []) handler(data);
+}
+
+export const PAGES = {
+  chat: "对话",
+  tools: "工具与诊断",
+  files: "项目文件",
+  mcp: "MCP 服务",
+  safety: "能力与安全",
+  provider: "Provider 配置",
+};
+
+export function go(page, id = null) {
+  const hash = page === "chat" ? (id ? `#/c/${id}` : "#/") : `#/${page}`;
+  if (location.hash !== hash) location.hash = hash;
+  else emit("route");
+}
+
+export function parseRoute() {
+  const [, page = "", id = null] = location.hash.replace(/^#/, "").split("/");
+  if (page === "c" && /^[0-9a-f-]{36}$/.test(id || "")) return { page: "chat", id };
+  return { page: PAGES[page] ? page : "chat", id: null };
+}

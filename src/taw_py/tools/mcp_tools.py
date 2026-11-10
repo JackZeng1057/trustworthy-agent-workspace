@@ -48,6 +48,8 @@ def tool_name(server: str, tool: str) -> str:
 class McpTools:
     def __init__(self) -> None:
         self.names: tuple[str, ...] = ()
+        # For people: server -> command name, read_only, tool names (never args or env).
+        self.servers: dict[str, dict[str, Any]] = {}
         self._loop = asyncio.new_event_loop()
         self._queues: dict[str, asyncio.Queue[Any]] = {}
         self._tasks: list[Future[Any]] = []
@@ -140,7 +142,10 @@ def load_mcp_tools(catalog: ToolCatalog, config_path: Path | None = None) -> Mcp
         params = StdioServerParameters(command=spec["command"], args=spec.get("args", []),
                                        env=spec.get("env"), cwd=spec.get("cwd"))  # fmt: skip
         read_only = bool(spec.get("read_only", False))
-        for tool in mcp.connect(server, params):
+        tools = mcp.connect(server, params)
+        mcp.servers[server] = {"command": Path(spec["command"]).name, "read_only": read_only,
+                               "tools": [tool.name for tool in tools]}  # fmt: skip
+        for tool in tools:
             manifest = ToolManifest(
                 name=tool_name(server, tool.name),
                 description=f"[MCP {server}] {tool.description or tool.name}"[:2_000],

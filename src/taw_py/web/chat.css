@@ -1,0 +1,170 @@
+/* Conversation: welcome, turns, execution trace, answer, composer. */
+.chat { display: flex; flex-direction: column; min-height: 100%; }
+.chat-scroll { flex: 1; padding: 28px 24px 12px; }
+.chat-inner { max-width: 780px; margin: 0 auto; }
+
+.welcome { text-align: center; padding: 11vh 0 20px; }
+.welcome .spark { color: var(--ink); margin-bottom: 14px; }
+.welcome h1 { font-size: 24px; font-weight: 650; margin: 0 0 6px; }
+.welcome p { color: var(--muted); margin: 0; }
+.starters { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.starters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 8px;
+  padding: 6px 12px;
+}
+.starters button:hover { background: var(--hover); }
+
+.turn { margin-bottom: 30px; }
+.ask {
+  margin-left: auto;
+  width: fit-content;
+  max-width: 82%;
+  background: var(--subtle);
+  border-radius: 14px;
+  padding: 8px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reply { display: flex; gap: 12px; margin-top: 18px; }
+.avatar-bot {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--bg);
+}
+.reply-body { flex: 1; min-width: 0; }
+
+.trace { border: 1px solid var(--line); border-radius: var(--radius); background: var(--subtle); overflow: hidden; }
+.trace-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  text-align: left;
+}
+.trace-head .count { margin-left: auto; font-size: 12px; color: var(--muted); }
+.trace-head .chev { transition: transform 0.15s; color: var(--muted); }
+.trace.open .trace-head .chev { transform: rotate(90deg); }
+.trace ol { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); display: none; }
+.trace.open ol { display: block; }
+.trace li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+.trace li:first-child { border-top: 0; }
+.trace li .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.trace li.tool { color: var(--ink); }
+.trace li.failed { color: var(--red); }
+.trace li.compacted { font-style: italic; }
+.trace li time { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--orange);
+  animation: spin 0.8s linear infinite;
+  flex: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.answer { margin-top: 12px; overflow-wrap: anywhere; line-height: 1.75; }
+.answer > :first-child { margin-top: 0; }
+.answer > :last-child { margin-bottom: 0; }
+.answer h2, .answer h3 { font-size: 16px; margin: 18px 0 8px; }
+.answer h2 { font-size: 17px; }
+.answer p { margin: 8px 0; }
+.answer ul, .answer ol { margin: 8px 0; padding-left: 22px; }
+.answer pre { background: var(--code); padding: 10px 12px; border-radius: 8px; overflow-x: auto; }
+.answer code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+.answer pre code { background: none; padding: 0; }
+.answer blockquote { margin: 10px 0; padding: 2px 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.answer hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+.answer .table { overflow-x: auto; }
+.answer table { border-collapse: collapse; margin: 10px 0; font-size: 13.5px; }
+.answer th, .answer td { border: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; }
+.answer th { background: var(--subtle); }
+.problem { color: var(--red); white-space: pre-wrap; margin: 12px 0 0; }
+
+.turn-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.turn-foot .ghost { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
+.turn-foot .ghost.warn { color: var(--orange); border-color: var(--orange); }
+
+.composer-dock { position: sticky; bottom: 0; padding: 0 24px 10px; background: linear-gradient(transparent, var(--bg) 22%); }
+.composer {
+  max-width: 780px;
+  margin: 0 auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.composer:focus-within { border-color: color-mix(in srgb, var(--focus) 55%, var(--line)); }
+.composer textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  background: transparent;
+  padding: 14px 16px 6px;
+  min-height: 54px;
+  max-height: 240px;
+  overflow-y: hidden;
+  line-height: 1.6;
+}
+.composer textarea:focus { outline: none; }
+.composer-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px 8px 12px; }
+.composer-bar .model { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); }
+.send {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--bg);
+}
+.send:disabled { background: var(--hover); color: var(--faint); opacity: 1; }
+.composer-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--subtle);
+  border-radius: 0 0 14px 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.composer-foot label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.composer-foot select { border: 0; background: transparent; max-width: 220px; min-width: 0; color: var(--ink); font-size: 12.5px; }
+.composer-foot .fixed { color: var(--ink); }
+.composer-foot .right { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; }
+.hint { text-align: center; font-size: 11.5px; color: var(--faint); margin-top: 6px; }
+
+@media (max-width: 760px) {
+  .chat-scroll { padding: 18px 14px 10px; }
+  .composer-dock { padding: 0 10px 8px; }
+  .ask { max-width: 92%; }
+  .reply { gap: 8px; }
+  .avatar-bot { display: none; }
+  .composer-foot .right { margin-left: 0; }
+}
