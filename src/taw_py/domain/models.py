@@ -164,6 +164,20 @@ def score_profile(profile: ModelProfile, needs: Requirements) -> Candidate:
                      reasons=tuple(reasons or ["healthy baseline model"]))  # fmt: skip
 
 
+def _scored(profiles: list[ModelProfile], needs: Requirements) -> list[Candidate]:
+    """Sitting out after a failure only steers a task to another model: when every model that
+    fits is sitting out (one configured model, say), they are tried anyway, not refused."""
+    baseline = [score_profile(_as_asked(profile, needs), needs) for profile in profiles]
+    if any(c.accepted for c in baseline) or all(p.healthy for p in profiles):
+        return baseline
+    retried = [score_profile(p.model_copy(update={"healthy": True}), needs) for p in profiles]
+    return [
+        c.model_copy(update={"reasons": (*c.reasons, "failed recently; tried as no other fits")})
+        if not p.healthy else c
+        for p, c in zip(profiles, retried, strict=True)
+    ]  # fmt: skip
+
+
 def _as_asked(profile: ModelProfile, needs: Requirements) -> ModelProfile:
     """A model the person fixed is tried even while it sits out after a failure."""
     asked = profile.id == needs.preferred_model
@@ -189,7 +203,7 @@ def route(
         raise RoutingError("No models are registered")
     if needs.preferred_model and all(p.id != needs.preferred_model for p in profiles):
         raise RoutingError(f"Model is not registered: {needs.preferred_model}")
-    baseline = [score_profile(_as_asked(profile, needs), needs) for profile in profiles]
+    baseline = _scored(profiles, needs)
     asked = next((c for c in baseline if c.model_id == needs.preferred_model), None)
     if asked and not asked.accepted:  # never swap the person's choice for another model
         raise RoutingError(f"{asked.model_id} cannot take this task: {', '.join(asked.reasons)}")
