@@ -124,3 +124,10 @@ def load_provider_config(
         with_images=frozenset(_names(get("TAW_MODELS_WITH_IMAGES"))),
         priced=frozenset(item.split("=", 1)[0].strip() for item in _names(get("TAW_MODEL_PRICES"))),
     )
+
+
+def setting(name: str) -> str:
+    """One setting outside the provider block, looked up the same way: process environment,
+    then `~/.taw-py/provider.env`, then TAW's file (agent.md 5.13, 5.15)."""
+    file_values = _read_env_file(Path(os.environ.get("TAW_CONFIG_PATH", DEFAULT_CONFIG)))
+    return os.environ.get(name) or read_overlay().get(name) or file_values.get(name) or ""

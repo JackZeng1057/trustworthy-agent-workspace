@@ -1,0 +1,90 @@
+"""Run a program with a time limit and an output cap (agent.md 5.15).
+
+Output past the cap is not kept: the program is stopped instead of being left to
+fill memory, and the result says it was cut. The program runs in its own process
+group so a timeout also ends anything it started.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import signal
+import subprocess
+import threading
+import time
+from dataclasses import dataclass
+from typing import IO
+
+
+@dataclass(frozen=True)
+class Outcome:
+    exit_code: int | None
+    stdout: str
+    stderr: str
+    truncated: bool
+    timed_out: bool
+    duration_ms: int
+
+
+class _Capped:
+    """Collects one stream up to `limit` bytes; past it, asks for the program to stop."""
+
+    def __init__(self, stream: IO[bytes], limit: int, overflow: threading.Event) -> None:
+        self.data, self.limit, self.overflow = bytearray(), limit, overflow
+        self.thread = threading.Thread(target=self._drain, args=(stream,), daemon=True)
+        self.thread.start()
+
+    def _drain(self, stream: IO[bytes]) -> None:
+        while chunk := stream.read(8_192):
+            room = self.limit - len(self.data)
+            self.data += chunk[: max(0, room)]
+            if len(chunk) > room:
+                self.overflow.set()
+                return
+
+    def text(self) -> str:
+        return self.data.decode("utf-8", errors="replace")
+
+
+def run_bounded(
+    argv: list[str], cwd: str, env: dict[str, str], timeout_s: float, max_bytes: int
+) -> Outcome:
+    started = time.monotonic()
+    process = subprocess.Popen(  # noqa: S603  (argv is fixed paths plus checked arguments)
+        argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, start_new_session=True,
+    )  # fmt: skip
+    assert process.stdout is not None and process.stderr is not None
+    overflow = threading.Event()
+    out = _Capped(process.stdout, max_bytes, overflow)
+    err = _Capped(process.stderr, max_bytes // 4, overflow)
+    timed_out = not _wait(process, overflow, started + timeout_s)
+    if timed_out or overflow.is_set():
+        _stop(process)
+    for capped in (out, err):
+        capped.thread.join(timeout=2)
+    with contextlib.suppress(OSError):
+        process.stdout.close()
+        process.stderr.close()
+    return Outcome(
+        exit_code=None if timed_out else process.returncode,
+        stdout=out.text(), stderr=err.text(), truncated=overflow.is_set(), timed_out=timed_out,
+        duration_ms=round((time.monotonic() - started) * 1_000),
+    )  # fmt: skip
+
+
+def _wait(process: subprocess.Popen[bytes], overflow: threading.Event, deadline: float) -> bool:
+    """True when the program ended (or overflowed) before the deadline."""
+    while time.monotonic() < deadline:
+        if process.poll() is not None or overflow.is_set():
+            return True
+        time.sleep(0.01)
+    return process.poll() is not None
+
+
+def _stop(process: subprocess.Popen[bytes]) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(timeout=5)

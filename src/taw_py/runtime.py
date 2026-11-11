@@ -18,16 +18,18 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from taw_py.actions.service import ActionService
 from taw_py.adapters.action_store import SqliteActionStore
 from taw_py.adapters.attachment_store import AttachmentStore
-from taw_py.adapters.config import load_provider_config
+from taw_py.adapters.config import load_provider_config, setting
 from taw_py.adapters.conversations import ConversationStore
 from taw_py.adapters.delta_hub import DeltaHub
 from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
 from taw_py.adapters.memory_store import SqliteMemoryStore
 from taw_py.adapters.observation_store import SqliteObservationStore
+from taw_py.adapters.sandbox import choose_sandbox
 from taw_py.adapters.skill_store import SqliteSkillStore
 from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw_py.domain.events import ModelAdapter
+from taw_py.domain.execution import Capabilities
 from taw_py.harness.state import RunDeps
 from taw_py.memory.service import MemoryService
 from taw_py.models.fabric import ModelFabric
@@ -39,6 +41,7 @@ from taw_py.tools.builtin import register_builtin_tools
 from taw_py.tools.catalog import ToolCatalog
 from taw_py.tools.mcp_tools import McpTools, load_mcp_tools
 from taw_py.tools.memory_tools import register_memory_tools
+from taw_py.tools.shell_tool import register_shell_tool
 from taw_py.tools.skill_tools import register_skill_tools
 
 
@@ -86,6 +89,8 @@ class Runtime:
     fabric: ModelFabric
     skills: SkillService
     mcp: McpTools | None = None
+    # What `run_controlled_shell` runs in; unavailable means the tool is not offered (5.15).
+    sandbox: Capabilities | None = None
     _closers: list[Any] = field(default_factory=list)
 
     # Whether models come from the provider settings (False: adapters handed in, e.g. tests).
@@ -136,6 +141,7 @@ def open_runtime(
     register_action_tools(catalog)
     register_memory_tools(catalog)
     register_skill_tools(catalog)
+    sandbox = register_shell_tool(catalog, choose_sandbox(setting))
     mcp: McpTools | None = load_mcp_tools(catalog)
     store = SqliteStore(home / "taw.sqlite")
     action_store = SqliteActionStore(home / "taw.sqlite")
@@ -162,4 +168,4 @@ def open_runtime(
     return Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
                    configured=model is None,
                    actions=actions, memory=memory, fabric=fabric, skills=skills, mcp=mcp,
-                   _closers=closers)  # fmt: skip
+                   sandbox=sandbox, _closers=closers)  # fmt: skip

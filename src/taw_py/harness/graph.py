@@ -32,6 +32,7 @@ from taw_py.harness.tool_step import tools_node
 from taw_py.tools.action_tools import ACTION_TOOLS
 from taw_py.tools.builtin import READ_ARTIFACT, SEARCH_WORKSPACE
 from taw_py.tools.memory_tools import PROPOSE_MEMORY, RECALL_MEMORY
+from taw_py.tools.shell_tool import RUN_SHELL
 
 WORKSPACE_TOOLS = ["list_workspace_files", "read_workspace_file", "count_lines"]
 
@@ -177,6 +178,8 @@ def _first_state(
 
 def _workspace_tools(deps: RunDeps, contract: TaskContract) -> list[str]:
     tools = [*WORKSPACE_TOOLS, SEARCH_WORKSPACE] if deps.retrieval else list(WORKSPACE_TOOLS)
+    if RUN_SHELL in deps.catalog.names():  # only registered when a sandbox works (5.15)
+        tools.append(RUN_SHELL)
     if deps.actions and contract.autonomy != "observe":  # read-only tasks never see them
         tools += ACTION_TOOLS
     return tools

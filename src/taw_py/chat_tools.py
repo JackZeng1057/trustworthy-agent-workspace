@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from taw_py.adapters.mcp_config import McpConfigRefused, config_path, put_server, remove_server
 from taw_py.adapters.provider_file import overlay_path, overridden, read_overlay
 from taw_py.adapters.workspace import Workspace
+from taw_py.domain.execution import Capabilities
 from taw_py.domain.tools import ToolFailure
 
 if TYPE_CHECKING:
@@ -118,6 +119,7 @@ def doctor(session: ChatSession, _arg: str) -> None:
             + (f"，连不上：{'、'.join(broken)}" if broken else ""),
         ),
         ("工作区", _workspace_state(session.workspace)),
+        ("沙箱命令", _sandbox_state(runtime.sandbox)),
         ("数据目录", _home_state()),
         (
             "网页改配置",
@@ -128,6 +130,12 @@ def doctor(session: ChatSession, _arg: str) -> None:
     for label, value in rows:
         session.say(f"  {label:<10} {value}")
     session.say(f"  设置文件   {overlay_path()}", "dim")
+
+
+def _sandbox_state(found: Capabilities | None) -> str:
+    if found is None or not found.available:
+        return f"未启用（{found.reason if found else '没有检测'}）"
+    return f"可用 · {found.backend}"
 
 
 def _workspace_state(root: str | None) -> str:
