@@ -122,6 +122,12 @@ def doctor(session: ChatSession, _arg: str) -> None:
         ("工作区", _workspace_state(session.workspace)),
         ("沙箱命令", _sandbox_state(runtime.sandbox)),
         ("受控浏览器", browser_state(runtime.browser)),
+        (
+            "多 Agent",
+            "开启"
+            if runtime.orchestration and runtime.orchestration.coordinator.enabled
+            else "关闭",
+        ),
         ("数据目录", _home_state()),
         (
             "网页改配置",

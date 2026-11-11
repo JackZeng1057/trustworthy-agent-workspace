@@ -37,6 +37,7 @@ from taw_py.web.browser_routes import mount_browser
 from taw_py.web.config_routes import mount_config
 from taw_py.web.memory_routes import mount_memory
 from taw_py.web.model_routes import known_model, mount_models
+from taw_py.web.orchestration_routes import mount_orchestration
 from taw_py.web.routes import mount_ui
 from taw_py.web.skill_routes import mount_skills
 
@@ -202,6 +203,7 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
     mount_attachments(app, runner, guarded)
     mount_config(app, runner, settings, guarded)
     mount_browser(app, runner, guarded)
+    mount_orchestration(app, runner, settings, guarded)
     mount_ui(app, runner, settings, guarded)
     return app
 

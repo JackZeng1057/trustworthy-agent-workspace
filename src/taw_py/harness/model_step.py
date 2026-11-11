@@ -16,6 +16,8 @@ from taw_py.harness.state import AgentState, RunDeps, contract_of, model_of
 
 def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     budget = contract_of(state).budget
+    if deps.stop and (reason := deps.stop()):
+        return {"status": "failed", "error": reason}
     try:
         counters = before_model_call(budget, state["counters"])
     except BudgetExceeded as error:
@@ -54,7 +56,9 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     try:
         update["counters"] = after_model_call(budget, counters, response.usage)
     except BudgetExceeded as error:
-        update.update(counters=counters, status="budget_exceeded", error=str(error))
+        # The call happened and was paid for: its usage is counted, not dropped.
+        spent = error.counters or counters
+        update.update(counters=spent, status="budget_exceeded", error=str(error))
         update["answer"] = response.content
     return update
 

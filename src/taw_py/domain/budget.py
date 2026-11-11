@@ -17,7 +17,14 @@ class Counters(TypedDict):
 
 
 class BudgetExceeded(Exception):
-    """The caller's limit, not something the model can work around."""
+    """The caller's limit, not something the model can work around.
+
+    `counters`: the totals including the call that went over, when it already happened.
+    """
+
+    def __init__(self, message: str, counters: Counters | None = None) -> None:
+        super().__init__(message)
+        self.counters = counters
 
 
 def empty_counters() -> Counters:
@@ -59,7 +66,7 @@ def after_model_call(budget: Budget, counters: Counters, usage: Usage) -> Counte
     }
     spent = uncached(nxt) if budget.execution_mode == "bounded" else usage.uncached_input_tokens
     if spent > budget.max_uncached_input_tokens:
-        raise BudgetExceeded(f"Uncached input token budget exceeded: {spent}")
+        raise BudgetExceeded(f"Uncached input token budget exceeded: {spent}", nxt)
     return nxt
 
 

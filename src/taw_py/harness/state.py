@@ -6,6 +6,7 @@ persist it; collaborators that cannot be serialized live in `RunDeps`.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, NotRequired, TypedDict
 
@@ -75,6 +76,9 @@ class RunDeps:
     skills: SkillService | None = None
     # None: tasks cannot carry attachments (agent.md 5.12).
     attachments: AttachmentStore | None = None
+    # Asked before every model call; a non-empty answer ends the run as failed with that
+    # reason (a multi-agent worker's time limit or cancellation, agent.md 5.17).
+    stop: Callable[[], str] | None = None
 
 
 def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:

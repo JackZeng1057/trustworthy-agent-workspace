@@ -26,16 +26,19 @@ from taw_py.adapters.delta_hub import DeltaHub
 from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
 from taw_py.adapters.memory_store import SqliteMemoryStore
 from taw_py.adapters.observation_store import SqliteObservationStore
+from taw_py.adapters.orchestration_store import SqliteOrchestrationStore
 from taw_py.adapters.sandbox import choose_sandbox
 from taw_py.adapters.skill_store import SqliteSkillStore
 from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw_py.domain.events import ModelAdapter
 from taw_py.domain.execution import Capabilities
+from taw_py.domain.orchestration import Coordinator
 from taw_py.harness.state import RunDeps
 from taw_py.memory.service import MemoryService
 from taw_py.models.fabric import ModelFabric
 from taw_py.models.setup import from_adapters, from_config, route_location
+from taw_py.orchestration.service import OrchestrationService
 from taw_py.retrieval.service import Retrieval
 from taw_py.skills.service import SkillService
 from taw_py.tools.action_tools import register_action_tools
@@ -97,6 +100,8 @@ class Runtime:
     # The controlled browser and its run ledger; `inspect_web_page` only when ready (5.16).
     browser: Browser = field(default_factory=lambda: Browser(None, None, "not configured"))
     browser_ledger: SqliteBrowserStore | None = None
+    # Bounded multi-agent runs; refused unless TAW_MULTI_AGENT_ENABLED=true (5.17).
+    orchestration: OrchestrationService | None = None
     _closers: list[Any] = field(default_factory=list)
 
     # Whether models come from the provider settings (False: adapters handed in, e.g. tests).
@@ -181,8 +186,19 @@ def open_runtime(
         closers.append(retrieval.close)
     if mcp:
         closers.append(mcp.close)
-    return Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
+    runtime = Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
                    configured=model is None,
                    actions=actions, memory=memory, fabric=fabric, skills=skills, mcp=mcp,
                    sandbox=sandbox, browser=browser, browser_ledger=browser_ledger,
                    _closers=closers)  # fmt: skip
+    _add_orchestration(runtime, home)
+    return runtime
+
+
+def _add_orchestration(runtime: Runtime, home: Path) -> None:
+    """Workers run on whatever `runtime.deps` is when they start (models may be reloaded)."""
+    ledger = SqliteOrchestrationStore(home / "taw.sqlite")
+    runtime._closers.append(ledger.close)
+    enabled = setting("TAW_MULTI_AGENT_ENABLED").strip().lower() == "true"
+    runtime.orchestration = OrchestrationService(Coordinator(enabled), ledger,
+                                                 lambda: runtime.deps, runtime.saver)  # fmt: skip
