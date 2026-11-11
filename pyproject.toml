@@ -54,7 +54,7 @@ max-complexity = 10
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "ANN", "PLR"]
 # Chinese text shown to people uses full-width punctuation on purpose.
-"src/taw_py/{chat,chat_view,chat_input,chat_actions,chat_memory,chat_models,chat_commands,action_cli,memory_cli}.py" = ["RUF001"]
+"src/taw_py/{chat,chat_view,chat_input,chat_actions,chat_memory,chat_models,chat_commands,chat_run,action_cli,memory_cli}.py" = ["RUF001"]
 
 [tool.uv]
 # Transitive releases younger than two weeks at lock time (2026-11-09) are held back.

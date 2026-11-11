@@ -231,7 +231,7 @@ def main() -> None:
     if host not in LOOPBACK and not settings.token:
         raise SystemExit("Refusing to listen beyond loopback without TAW_PY_API_TOKEN")
     port = int(os.environ.get("TAW_PY_API_PORT", "8000"))
-    uvicorn.run(create_app(open_runtime(), settings), host=host, port=port)
+    uvicorn.run(create_app(open_runtime(stream=True), settings), host=host, port=port)
 
 
 if __name__ == "__main__":

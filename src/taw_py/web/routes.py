@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.responses import Response
 
 from taw_py.web.conversation_routes import mount_conversations
+from taw_py.web.stream_routes import mount_stream
 from taw_py.web.workbench_routes import mount_workbench
 
 if TYPE_CHECKING:
@@ -51,4 +52,5 @@ def mount_ui(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: l
         app.add_api_route(f"/{published}", lambda n=name: _static(n), methods=["GET"],
                           include_in_schema=False)  # fmt: skip
     mount_conversations(app, runner, settings, guarded)
+    mount_stream(app, runner, guarded)
     mount_workbench(app, runner, settings, guarded)

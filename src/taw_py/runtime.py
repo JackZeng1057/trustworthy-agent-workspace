@@ -19,6 +19,7 @@ from taw_py.actions.service import ActionService
 from taw_py.adapters.action_store import SqliteActionStore
 from taw_py.adapters.config import load_provider_config
 from taw_py.adapters.conversations import ConversationStore
+from taw_py.adapters.delta_hub import DeltaHub
 from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
 from taw_py.adapters.memory_store import SqliteMemoryStore
 from taw_py.adapters.observation_store import SqliteObservationStore
@@ -47,6 +48,11 @@ def compaction_setting() -> CompactionSettings | None:
     """`TAW_CONTEXT_COMPACTION=off|eager`; anything else keeps the safety net (agent.md 5.1)."""
     mode = os.environ.get("TAW_CONTEXT_COMPACTION", "").strip().lower()
     return {"off": None, "eager": EAGER_COMPACTION}.get(mode, DEFAULT_COMPACTION)
+
+
+def streaming_setting() -> bool:
+    """`TAW_PY_STREAM=off` makes the conversation and the page wait for whole answers."""
+    return os.environ.get("TAW_PY_STREAM", "").strip().lower() != "off"
 
 
 def retrieval_setting(home: Path) -> Retrieval | None:
@@ -87,10 +93,12 @@ def open_runtime(
     home: Path | None = None,
     model: ModelAdapter | None = None,
     more_models: tuple[ModelAdapter, ...] = (),
+    stream: bool = False,
 ) -> Runtime:
     """Build everything a run needs.
 
     `model` (the default) and `more_models` replace the configured provider (tests, demos).
+    `stream`: publish answer text as it is generated, for entry points that show it live.
     """
     home = home or home_dir()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -112,7 +120,8 @@ def open_runtime(
     deps = RunDeps(model=fabric.adapter(fabric.default_model), catalog=catalog, store=store,
                    compaction=compaction_setting(), retrieval=retrieval,
                    extra_tools=mcp.names if mcp else (), actions=actions, memory=memory,
-                   fabric=fabric, route_location=route_location())  # fmt: skip
+                   fabric=fabric, route_location=route_location(),
+                   deltas=DeltaHub() if stream and streaming_setting() else None)  # fmt: skip
     conversations = ConversationStore(home / "taw.sqlite")
     closers: list[Any] = [store.close, checkpoints.close, conversations.close, action_store.close,
                           memory_store.close, observations.close]  # fmt: skip

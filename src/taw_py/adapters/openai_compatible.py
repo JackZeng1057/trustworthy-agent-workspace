@@ -7,6 +7,7 @@ into domain types here, so SDK types never reach the harness.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -40,7 +41,7 @@ class OpenAICompatibleModel:
     def context_limit_tokens(self) -> int:
         return self._context_limit
 
-    def generate(self, request: ModelRequest) -> ModelResponse:
+    def _arguments(self, request: ModelRequest) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "model": self._model,
             "messages": [to_wire(message) for message in request.messages],
@@ -50,7 +51,39 @@ class OpenAICompatibleModel:
             kwargs["tools"] = [
                 {"type": "function", "function": spec.model_dump()} for spec in request.tools
             ]
-        completion = self._client.chat.completions.create(**kwargs)
+        return kwargs
+
+    def generate_stream(
+        self, request: ModelRequest, on_text: Callable[[str], None]
+    ) -> ModelResponse:
+        """The same call, with answer text handed to `on_text` as it arrives (agent.md 5.9).
+
+        Usage comes in a final chunk (`include_usage`); the response is the same as
+        `generate` would return, so the run does not care which path produced it.
+        """
+        chunks = self._client.chat.completions.create(
+            **self._arguments(request), stream=True, stream_options={"include_usage": True}
+        )
+        text: list[str] = []
+        calls: dict[int, dict[str, str]] = {}
+        usage, finish = None, "stop"
+        for chunk in chunks:
+            usage = getattr(chunk, "usage", None) or usage
+            for choice in chunk.choices:
+                finish = choice.finish_reason or finish
+                if choice.delta.content:
+                    text.append(choice.delta.content)
+                    on_text(choice.delta.content)
+                _collect_calls(calls, choice.delta.tool_calls)
+        return ModelResponse(
+            content="".join(text),
+            tool_calls=tuple(_finished_calls(calls)),
+            usage=usage_of(usage),
+            finish_reason=finish,
+        )
+
+    def generate(self, request: ModelRequest) -> ModelResponse:
+        completion = self._client.chat.completions.create(**self._arguments(request))
         choice = completion.choices[0]
         return ModelResponse(
             content=choice.message.content or "",
@@ -86,6 +119,29 @@ def from_wire_calls(calls: Any) -> list[ToolCall]:
         if not isinstance(arguments, dict):
             arguments = {"_value": arguments}
         result.append({"id": call.id, "name": call.function.name, "arguments": arguments})
+    return result
+
+
+def _collect_calls(calls: dict[int, dict[str, str]], deltas: Any) -> None:
+    """Tool calls arrive in pieces keyed by index: the id and name once, arguments in parts."""
+    for delta in deltas or []:
+        call = calls.setdefault(delta.index, {"id": "", "name": "", "arguments": ""})
+        function = delta.function
+        call["id"] = delta.id or call["id"]
+        call["name"] = (function.name if function else None) or call["name"]
+        call["arguments"] += (function.arguments if function else None) or ""
+
+
+def _finished_calls(calls: dict[int, dict[str, str]]) -> list[ToolCall]:
+    result: list[ToolCall] = []
+    for _index, call in sorted(calls.items()):
+        try:
+            arguments = json.loads(call["arguments"] or "{}")
+        except json.JSONDecodeError:
+            arguments = {"_unparsed": call["arguments"]}
+        if not isinstance(arguments, dict):
+            arguments = {"_value": arguments}
+        result.append({"id": call["id"], "name": call["name"], "arguments": arguments})
     return result
 
 

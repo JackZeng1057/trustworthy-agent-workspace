@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Literal, TypedDict
 
 from taw_py.actions.service import ActionService
+from taw_py.adapters.delta_hub import DeltaHub
 from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.budget import Counters
 from taw_py.domain.context import DEFAULT_COMPACTION, CompactionSettings
@@ -63,6 +64,8 @@ class RunDeps:
     fabric: ModelFabric | None = None
     # Only models running here (`local`) or only remote ones (`cloud`) may be routed.
     route_location: Location | None = None
+    # None: answers arrive whole. Otherwise text is published here as it is generated.
+    deltas: DeltaHub | None = None
 
 
 def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:

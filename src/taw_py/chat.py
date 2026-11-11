@@ -20,12 +20,11 @@ from prompt_toolkit.formatted_text import StyleAndTextTuples
 from taw_py.chat_actions import AUTONOMY, default_autonomy, review
 from taw_py.chat_input import HINT, make_reader
 from taw_py.chat_memory import default_memory, review_memory
-from taw_py.chat_models import AUTO, routed_line
+from taw_py.chat_models import AUTO
+from taw_py.chat_run import watched
 from taw_py.chat_view import (
     Spinner,
     paint,
-    status_label,
-    step_line,
     summary,
     tokens,
     use_color,
@@ -63,6 +62,8 @@ class ChatSession:
     # What ran the latest task, and that task: for the status line and /good, /bad.
     last_model: str | None = None
     last_task: str | None = None
+    # Text of the latest model call that was shown while it was generated (agent.md 5.9).
+    streamed: str = ""
 
     @property
     def color(self) -> bool:
@@ -97,7 +98,7 @@ class ChatSession:
 
         while True:
             spinner = Spinner()
-            result = _watched(self.runtime, task_id, spinner, work, self._observe)
+            result = watched(self, task_id, spinner, work)
             seconds += spinner.stop()
             self.pending = (task_id, contract)
             if result is None:
@@ -119,7 +120,8 @@ class ChatSession:
             self.totals[key] += result.counters.get(key, 0)
         if result.status == "completed":
             self.history = next_history(contract, result.answer)
-            self.say(f"\n{result.answer}\n")
+            if self.streamed.strip() != result.answer.strip():  # else it is already on screen
+                self.say(f"\n{result.answer}\n")
         else:
             self.say(f"\n{result.error or result.answer}\n", "red")
         self.say(summary(result.status, result.counters, seconds), "dim")
@@ -132,7 +134,7 @@ class ChatSession:
         known = name if name in fabric.model_ids() else fabric.default_model
         return fabric.adapter(known).context_limit_tokens
 
-    def _observe(self, event: Event) -> None:
+    def observe(self, event: Event) -> None:
         if event.type == "model.completed":
             self.last_input = int(event.payload.get("usage", {}).get("input_tokens", 0))
         elif event.type == "model.requested":
@@ -150,39 +152,6 @@ class ChatSession:
                  f" · 前文 {len(self.history)} 轮 · MCP {len(deps.extra_tools)}"
                  f" · {AUTONOMY[self.autonomy]} · 记忆{'开' if self.memory else '关'}")  # fmt: skip
         return [("class:bottom-toolbar.key", facts), ("", f"\n {HINT}")]
-
-
-def _watched(
-    runtime: Runtime,
-    task_id: str,
-    spinner: Spinner,
-    work: Callable[[], RunResult],
-    observe: Callable[[Event], None],
-) -> RunResult | None:
-    """Run `work`, mirroring its events on screen; None when the user pressed Ctrl+C."""
-
-    def show(event: Event) -> None:
-        if event.task_id != task_id:
-            return
-        observe(event)
-        line = step_line(event) or routed_line(event)
-        if line:
-            spinner.print(line)
-        label = status_label(event)
-        if label:
-            spinner.set(label)
-
-    stop_listening = runtime.deps.store.listen(show)
-    spinner.start("正在思考")
-    try:
-        return work()
-    except KeyboardInterrupt:
-        return None
-    except Exception as error:  # keep the conversation alive; the run itself recorded what it could
-        spinner.print(f"✗ 出错：{error}")
-        return RunResult(task_id, "failed", "", str(error), {})
-    finally:
-        stop_listening()
 
 
 def chat(runtime: Runtime, workspace: str | None, read: Callable[[str], str] | None = None) -> int:

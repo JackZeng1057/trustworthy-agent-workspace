@@ -73,6 +73,8 @@ def _finish_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         {"status": status, "error": state["error"], "counters": dict(state["counters"])},
     )  # fmt: skip
     observe_task(state, deps, contract_of(state))
+    if deps.deltas:
+        deps.deltas.wake()  # a live reader sees the final status at once
     return {"status": status, "answer": answer}
 
 

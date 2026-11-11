@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     autonomy = parse_autonomy(args.autonomy)
     if autonomy is None:
         raise SystemExit(f"--autonomy must be one of: {', '.join(AUTONOMY)}")
-    runtime = open_runtime()
+    runtime = open_runtime(stream=not args.prompt and not args.resume)  # only the chat shows it
     root = None if args.no_workspace else str(Path(args.workspace).resolve())
     try:
         if not args.prompt and not args.resume:

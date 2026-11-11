@@ -23,6 +23,13 @@ export async function api(path, options = {}) {
   return body;
 }
 
+// A streaming GET with the access token; the caller reads `response.body`.
+export async function openStream(path) {
+  const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!response.ok || !response.body) throw new Error(`${response.status}`);
+  return response;
+}
+
 export const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body || {}) });
 
 function showGate(message) {

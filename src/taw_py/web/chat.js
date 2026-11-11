@@ -1,11 +1,13 @@
 // The conversation view: welcome or turns, live execution trace, answers, resume.
 import { approvalCards } from "./actions.js";
 import { api, post } from "./api.js";
-import { $, button, clock, el, folderName, icon, percent, STATUS, tokens } from "./dom.js";
+import { $, button, el, folderName, icon, percent, STATUS, tokens } from "./dom.js";
 import { composer } from "./composer.js";
 import { renderMarkdown } from "./markdown.js";
 import { memoryCards } from "./memory.js";
 import { emit, go, state } from "./state.js";
+import { followStream } from "./stream.js";
+import { traceCard } from "./trace.js";
 
 const POLL_MS = 600;
 const STARTERS = [
@@ -13,13 +15,6 @@ const STARTERS = [
   ["search", "查找信息", "在工作区里查找："],
   ["check", "统计数量", "统计某个文件里含某段文字的行数："],
 ];
-const HEADLINE = {
-  completed: "已完成操作 · 查看过程",
-  failed: "执行失败 · 查看过程",
-  budget_exceeded: "超出预算 · 查看过程",
-  interrupted: "已中断 · 查看过程",
-  awaiting_approval: "等你批准文件修改 · 查看过程",
-};
 const ACTIVE = new Set(["running", "awaiting_approval"]); // no new question meanwhile
 let generation = 0; // bumps on every render, so pollers of a previous view stop
 let box = null;
@@ -111,14 +106,27 @@ function turn(item, gen) {
   reply.append(avatar, body);
   node.append(el("div", "ask", item.question), reply);
   if (item.status === "running") {
-    if (item.task_id) follow(item, trace, node, gen);
+    if (item.task_id) follow(item, trace, node, gen, answer);
   } else {
     fill(item, answer, foot, node, gen);
   }
   return node;
 }
 
-async function follow(item, trace, node, gen) {
+// A running task: the server pushes steps and answer text; polling is the fallback.
+async function follow(item, trace, node, gen, answer) {
+  const draft = el("div", "draft");
+  const onMessage = (data) => {
+    item.last = data.last;
+    trace.add(data.steps);
+    if (data.draft.reset) draft.textContent = "";
+    if (data.draft.text) { draft.textContent += data.draft.text; if (!draft.isConnected) answer.append(draft); }
+    if (data.steps.length || data.draft.text) scrollDown();
+  };
+  try {
+    const task = await followStream(item.task_id, item.last, onMessage, () => gen === generation);
+    if (task) { settle(item, task, node, gen); return; }
+  } catch { /* no stream (older server, proxy): fall through to polling */ }
   while (gen === generation) {
     let data;
     try {
@@ -131,52 +139,21 @@ async function follow(item, trace, node, gen) {
     item.last = data.last;
     trace.add(data.steps);
     if (data.steps.length) scrollDown();
-    if (data.task.status !== "running") {
-      node.replaceWith(turn({ ...item, ...data.task, steps: item.steps }, gen));
-      state.busy = ACTIVE.has(data.task.status);
-      state.waiting = data.task.status === "awaiting_approval";
-      box?.refresh();
-      emit("refresh-conversations");
-      emit("task-finished", item.task_id);
-      scrollDown();
-      return;
-    }
+    if (data.task.status !== "running") { settle(item, data.task, node, gen); return; }
     await sleep(POLL_MS);
   }
 }
 
-function traceCard(item) {
-  const node = el("section", "trace");
-  const head = button("trace-head", [], () => node.classList.toggle("open"));
-  head.setAttribute("aria-label", "展开或收起执行过程");
-  const list = el("ol");
-  node.append(head, list);
-  const update = () => {
-    const running = item.status === "running";
-    const latest = item.steps.filter((s) => s.kind !== "phase").at(-1);
-    const text = running ? `正在处理${latest ? `：${latest.text}` : "…"}` : HEADLINE[item.status] || "查看过程";
-    const chev = icon("chevron", 14);
-    chev.classList.add("chev");
-    head.replaceChildren(el("span", running ? "spinner" : `dot ${item.status}`), el("span", "", text),
-      el("span", "count", `${item.steps.length} 个步骤`), chev);
-  };
-  for (const s of item.steps) list.append(stepRow(s));
-  if (item.status === "running") node.classList.add("open");
-  update();
-  return {
-    node,
-    add(steps) {
-      for (const s of steps) { item.steps.push(s); list.append(stepRow(s)); }
-      update();
-    },
-  };
-}
-
-function stepRow(s) {
-  const row = el("li", s.kind);
-  const kindIcon = { failed: "alert", compacted: "fold", tool: "tools" }[s.kind] || "code";
-  row.append(icon(kindIcon, 13), el("span", "text", s.text), el("time", "", clock(s.at)));
-  return row;
+// The task stopped running: redraw the turn with its answer (or what it waits for).
+function settle(item, task, node, gen) {
+  if (gen !== generation) return;
+  node.replaceWith(turn({ ...item, ...task, steps: item.steps }, gen));
+  state.busy = ACTIVE.has(task.status);
+  state.waiting = task.status === "awaiting_approval";
+  box?.refresh();
+  emit("refresh-conversations");
+  emit("task-finished", item.task_id);
+  scrollDown();
 }
 
 function fill(item, answer, foot, node, gen) {

@@ -202,10 +202,18 @@ class Spinner:
     def start(self, label: str) -> None:
         self._started = time.monotonic()
         self._label = label
-        if self._tty:
+        self.resume()
+
+    def resume(self) -> None:
+        """Draw again after `pause`, keeping the elapsed time."""
+        if self._tty and self._thread is None:
             self._stop.clear()
             self._thread = threading.Thread(target=self._spin, daemon=True)
             self._thread.start()
+
+    def pause(self) -> None:
+        """Stop drawing and clear the line, so other text can be written."""
+        self.stop()
 
     def set(self, label: str) -> None:
         self._label = label
