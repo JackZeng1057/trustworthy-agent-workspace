@@ -10,6 +10,7 @@ from taw_py.chat_actions import list_actions, permissions
 from taw_py.chat_actions import rollback as undo
 from taw_py.chat_agents import agents
 from taw_py.chat_attach import attach, attachments
+from taw_py.chat_capsule import capsule, rerun
 from taw_py.chat_chats import delete, show_chats, switch
 from taw_py.chat_computer import computer
 from taw_py.chat_memory import forget, remember, show_memory
@@ -81,6 +82,8 @@ _COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
     "/doctor": doctor,
     "/computer": computer,
     "/agents": agents,
+    "/capsule": capsule,
+    "/rerun": rerun,
     "/clear": clear,
     "/attach": attach,
     "/attachments": attachments,
