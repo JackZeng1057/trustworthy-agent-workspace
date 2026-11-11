@@ -22,6 +22,7 @@ EventType = Literal[
     "memory.recalled",
     "memory.proposed",
     "skill.selected",
+    "request.notes",
     "skill.proposed",
     "answer.checked",
     "model.routed",

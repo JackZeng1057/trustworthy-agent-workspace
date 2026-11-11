@@ -38,6 +38,7 @@ from taw_py.domain.contract import TaskContract, Turn, make_contract, next_histo
 from taw_py.domain.events import Event
 from taw_py.domain.skills import Mode
 from taw_py.harness.graph import RunResult, resume_task, run_contract
+from taw_py.harness.policy import sent_notes
 from taw_py.runtime import Runtime, home_dir
 
 COUNTER_KEYS = ("model_calls", "tool_calls", "input_tokens", "cached_input_tokens", "output_tokens")
@@ -136,7 +137,8 @@ class ChatSession:
         for key in COUNTER_KEYS:
             self.totals[key] += result.counters.get(key, 0)
         if result.status == "completed":
-            self.history = next_history(contract, result.answer)
+            notes = sent_notes(self.runtime.deps.store.events(result.task_id))
+            self.history = next_history(contract, result.answer, notes)
             if self.streamed.strip() != result.answer.strip():  # else it is already on screen
                 self.say(f"\n{result.answer}\n")
         else:

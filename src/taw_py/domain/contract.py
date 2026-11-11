@@ -31,7 +31,13 @@ class Budget(BaseModel):
 # Earlier turns of a conversation travel as question/answer text only, never as tool
 # results, so a follow-up costs little and stays a cacheable prefix (agent.md 5.5).
 MAX_TURNS = 8
+# Past the limit the oldest turns go several at a time, not one per question: dropping one
+# would change the start of every later request, and a provider's prefix cache would miss.
+TURNS_AFTER_TRIM = 4
 MAX_ANSWER_CHARS = 6_000
+# Memory, skills and attached text sent with a question are replayed with it in follow-ups,
+# so the replay matches what the provider cached; larger notes are left out (agent.md 5.14).
+MAX_REPLAYED_NOTES = 6_000
 
 
 class Turn(BaseModel):
@@ -39,6 +45,7 @@ class Turn(BaseModel):
 
     question: str = Field(min_length=1, max_length=32_768)
     answer: str = Field(max_length=MAX_ANSWER_CHARS + 100)
+    notes: str = Field(default="", max_length=MAX_REPLAYED_NOTES)
 
 
 class TaskContract(BaseModel):
@@ -105,6 +112,12 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     if success_criteria:
         fields["success_criteria"] = success_criteria
     draft = TaskContract.model_validate(fields)
+    return draft.model_copy(update={"content_hash": _digest(draft)})
+
+
+def _digest(draft: TaskContract) -> str:
+    """Fields left at their defaults hash as they did before they existed, so stored runs
+    still verify."""
     payload = draft.model_dump(exclude={"content_hash"})
     if draft.autonomy == "observe":  # read-only contracts hash as they did before 5.6
         del payload["autonomy"]
@@ -117,8 +130,10 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     for name in ("skills", "output_checks", "check_citations", "attachments"):
         if not payload[name]:
             del payload[name]
-    digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-    return draft.model_copy(update={"content_hash": digest})
+    for turn in payload["history"]:  # turns without replayed notes hash as before 5.14
+        if not turn["notes"]:
+            del turn["notes"]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
 def reseal(contract: TaskContract) -> TaskContract:
@@ -140,9 +155,14 @@ def reseal(contract: TaskContract) -> TaskContract:
     )
 
 
-def next_history(contract: TaskContract, answer: str) -> tuple[Turn, ...]:
-    """The history a follow-up to `contract` carries: its turns plus this one, newest kept."""
+def next_history(contract: TaskContract, answer: str, notes: str = "") -> tuple[Turn, ...]:
+    """The history a follow-up to `contract` carries: its turns plus this one.
+
+    `notes` is what rode with the question (memory, skills, attached text) when it was sent.
+    """
     if len(answer) > MAX_ANSWER_CHARS:
         answer = answer[:MAX_ANSWER_CHARS] + "\n[... answer shortened]"
-    turn = Turn(question=contract.objective, answer=answer or "(no answer)")
-    return (*contract.history, turn)[-MAX_TURNS:]
+    kept = notes if len(notes) <= MAX_REPLAYED_NOTES else ""
+    turn = Turn(question=contract.objective, answer=answer or "(no answer)", notes=kept)
+    turns = (*contract.history, turn)
+    return turns if len(turns) <= MAX_TURNS else turns[-TURNS_AFTER_TRIM:]

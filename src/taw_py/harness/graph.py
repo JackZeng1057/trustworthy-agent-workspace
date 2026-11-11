@@ -25,7 +25,7 @@ from taw_py.harness.check_step import check_node, route_after_check
 from taw_py.harness.context_step import context_node
 from taw_py.harness.guidance_step import guidance
 from taw_py.harness.model_step import model_node, route_after_model
-from taw_py.harness.policy import first_messages
+from taw_py.harness.policy import first_messages, notes_event
 from taw_py.harness.routing_step import observe_task, route_task
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.harness.tool_step import tools_node
@@ -148,19 +148,23 @@ def _first_state(
         refused = ""
     notes = "\n\n".join(part for part in (render(recalled), guide.skills, files.text) if part)
     messages = first_messages(contract, has_workspace, notes, guide.rules)
+    if (sent := notes_event(notes)) is not None:
+        deps.store.append(task_id, "request.notes", sent)
     if files.images:
         messages[-1] = {**messages[-1], "images": files.images}
     state: AgentState = {
         "task_id": task_id,
         "contract": contract.model_dump(),
         "messages": messages,
-        "active_tools": [
-            *(_workspace_tools(deps, contract) if has_workspace else []),
-            *_memory_tools(deps, contract, recalled),
-            *guide.tools,
-            *([READ_ARTIFACT] if files.needs_reader else []),
-            *deps.extra_tools,
-        ],
+        "active_tools": _offered(
+            [
+                *(_workspace_tools(deps, contract) if has_workspace else []),
+                *_memory_tools(deps, contract),
+                *guide.tools,
+                *deps.extra_tools,
+            ],
+            files.needs_reader,
+        ),
         "seen_calls": [],
         "counters": empty_counters(),
         "status": "running",
@@ -187,11 +191,19 @@ def _recall(contract: TaskContract, deps: RunDeps, task_id: str) -> Recall:
     return deps.memory.recall(scopes_for(contract.workspace_root), contract.objective, task_id)
 
 
-def _memory_tools(deps: RunDeps, contract: TaskContract, recalled: Recall) -> list[str]:
+def _memory_tools(deps: RunDeps, contract: TaskContract) -> list[str]:
     if deps.memory is None or not contract.memory:
         return []
-    # The lookup tool is only worth its tokens when some notes did not come along.
-    return [PROPOSE_MEMORY, RECALL_MEMORY] if recalled.left_out else [PROPOSE_MEMORY]
+    # The lookup tool depends on whether notes exist, not on what this question recalled, so
+    # follow-ups offer the same tools and the provider's cached prefix still matches (5.14).
+    stored = deps.memory.memories(scopes_for(contract.workspace_root))
+    return [PROPOSE_MEMORY, RECALL_MEMORY] if stored else [PROPOSE_MEMORY]
+
+
+def _offered(tools: list[str], needs_reader: bool) -> list[str]:
+    """Any tool may return a shortened preview that points to `read_artifact`, so it is offered
+    from the start rather than added mid-run, which would change the request's start (5.14)."""
+    return [*tools, READ_ARTIFACT] if tools or needs_reader else []
 
 
 def _recalled_payload(recalled: Recall) -> dict[str, Any]:

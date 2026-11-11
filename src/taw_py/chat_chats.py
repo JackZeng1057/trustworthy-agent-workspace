@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from taw_py.adapters.conversations import Conversation
 from taw_py.domain.contract import TaskContract, next_history
+from taw_py.harness.policy import sent_notes
 
 if TYPE_CHECKING:
     from taw_py.chat import ChatSession
@@ -101,7 +102,7 @@ def _load(session: ChatSession, item: Conversation, show_last: bool) -> None:
         contract = TaskContract.model_validate(events[0].payload["contract"])
         answer = deps.store.answer(task_id)
         if answer is not None and _status(session, task_id) == "完成":
-            session.history = next_history(contract, answer)
+            session.history = next_history(contract, answer, sent_notes(events))
             session.pending = None
             last_question, last_answer = contract.objective, answer
         elif _status(session, task_id) == "未完成":
