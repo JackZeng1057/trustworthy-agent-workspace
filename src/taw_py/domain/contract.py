@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.domain.actions import Autonomy
+from taw_py.domain.attachments import MAX_ATTACHMENTS, Attachment
 from taw_py.domain.checks import OutputChecks
 from taw_py.domain.skills import Mode
 
@@ -65,6 +66,8 @@ class TaskContract(BaseModel):
     output_checks: OutputChecks | None = None
     # Send an answer with certainly wrong citations back once for correction (agent.md 5.11).
     check_citations: bool = False
+    # Files handed to this task directly, by content hash (agent.md 5.12).
+    attachments: tuple[Attachment, ...] = Field(default=(), max_length=MAX_ATTACHMENTS)
     content_hash: str = ""
 
 
@@ -82,6 +85,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     mode: Mode = "general",
     output_checks: OutputChecks | None = None,
     check_citations: bool = False,
+    attachments: tuple[Attachment, ...] = (),
 ) -> TaskContract:
     """Validate input and seal the contract with a hash of its content."""
     fields: dict[str, object] = {
@@ -96,6 +100,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         "mode": mode,
         "output_checks": output_checks,
         "check_citations": check_citations,
+        "attachments": attachments,
     }
     if success_criteria:
         fields["success_criteria"] = success_criteria
@@ -107,10 +112,10 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         del payload["memory"]
     if draft.model is None:  # and contracts that leave the model to the router, before 5.8
         del payload["model"]
-    defaults = (("skills", False), ("mode", "general"), ("output_checks", None),
-                ("check_citations", False))  # fmt: skip
-    for name, default in defaults:  # and before 5.10, 5.11
-        if payload[name] == default:
+    if payload["mode"] == "general":  # and before 5.10-5.12, when the newer fields are unused
+        del payload["mode"]
+    for name in ("skills", "output_checks", "check_citations", "attachments"):
+        if not payload[name]:
             del payload[name]
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return draft.model_copy(update={"content_hash": digest})
@@ -131,6 +136,7 @@ def reseal(contract: TaskContract) -> TaskContract:
         mode=contract.mode,
         output_checks=contract.output_checks,
         check_citations=contract.check_citations,
+        attachments=contract.attachments,
     )
 
 

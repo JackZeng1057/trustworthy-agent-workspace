@@ -10,6 +10,7 @@ from taw_py.domain.budget import BudgetExceeded, after_model_call, before_model_
 from taw_py.domain.context import calibrate, request_tokens
 from taw_py.domain.events import ModelAdapter
 from taw_py.domain.messages import ModelRequest, ModelResponse, assistant
+from taw_py.harness.attachment_step import with_images
 from taw_py.harness.state import AgentState, RunDeps, contract_of, model_of
 
 
@@ -21,8 +22,9 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         return {"status": "budget_exceeded", "error": str(error)}
 
     model = model_of(deps, state)
+    contract = contract_of(state)
     request = ModelRequest(
-        messages=tuple(state["messages"]),
+        messages=tuple(with_images(m, deps, contract) for m in state["messages"]),
         tools=tuple(deps.catalog.specs(state["active_tools"])),
         max_output_tokens=budget.max_output_tokens,
     )

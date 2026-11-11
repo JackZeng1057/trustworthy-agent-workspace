@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from taw_py.actions.service import ActionService
 from taw_py.adapters.action_store import SqliteActionStore
+from taw_py.adapters.attachment_store import AttachmentStore
 from taw_py.adapters.config import load_provider_config
 from taw_py.adapters.conversations import ConversationStore
 from taw_py.adapters.delta_hub import DeltaHub
@@ -87,6 +88,27 @@ class Runtime:
     mcp: McpTools | None = None
     _closers: list[Any] = field(default_factory=list)
 
+    # Whether models come from the provider settings (False: adapters handed in, e.g. tests).
+    configured: bool = True
+
+    def reload_models(self) -> None:
+        """Re-read the provider settings and swap the models in (agent.md 5.13)."""
+        if not self.configured:
+            raise ValueError("This server runs on models handed in by code, not on settings")
+        self.fabric.adopt(from_config(load_provider_config(), self.fabric.store))
+        self.deps = replace(self.deps, model=self.fabric.adapter(self.fabric.default_model))
+
+    def reload_mcp(self) -> None:
+        """Reconnect MCP servers from the config file; their tools are replaced (agent.md 5.13)."""
+        if self.mcp:
+            self.deps.catalog.unregister(self.mcp.names)
+            self.mcp.close()
+            self._closers.remove(self.mcp.close)
+        self.mcp = load_mcp_tools(self.deps.catalog)
+        if self.mcp:
+            self._closers.append(self.mcp.close)
+        self.deps = replace(self.deps, extra_tools=self.mcp.names if self.mcp else ())
+
     def close(self) -> None:
         for close in reversed(self._closers):
             close()
@@ -129,7 +151,7 @@ def open_runtime(
                    extra_tools=mcp.names if mcp else (), actions=actions, memory=memory,
                    fabric=fabric, route_location=route_location(),
                    deltas=DeltaHub() if stream and streaming_setting() else None,
-                   skills=skills)  # fmt: skip
+                   skills=skills, attachments=AttachmentStore(home / "attachments"))  # fmt: skip
     conversations = ConversationStore(home / "taw.sqlite")
     closers: list[Any] = [store.close, checkpoints.close, conversations.close, action_store.close,
                           memory_store.close, skill_store.close, observations.close]  # fmt: skip
@@ -138,5 +160,6 @@ def open_runtime(
     if mcp:
         closers.append(mcp.close)
     return Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
+                   configured=model is None,
                    actions=actions, memory=memory, fabric=fabric, skills=skills, mcp=mcp,
                    _closers=closers)  # fmt: skip

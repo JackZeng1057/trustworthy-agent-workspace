@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from taw_py.domain.attachments import IMAGE_TOKENS
 from taw_py.domain.messages import Message, ModelRequest, ToolCall, ToolSpec, Usage
 
 CLEARED_MARKER = '{"cleared":true,'
@@ -70,7 +71,8 @@ def estimate_tokens(text: str) -> int:
 def message_tokens(message: Message) -> int:
     calls = message.get("tool_calls")
     extra = estimate_tokens(json.dumps(calls, ensure_ascii=False)) if calls else 0
-    return estimate_tokens(message.get("content", "")) + extra
+    images = len(message.get("images") or message.get("image_urls") or [])
+    return estimate_tokens(message.get("content", "")) + extra + images * IMAGE_TOKENS
 
 
 def tool_tokens(specs: Sequence[ToolSpec]) -> int:

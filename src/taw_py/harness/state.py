@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Literal, NotRequired, TypedDict
 
 from taw_py.actions.service import ActionService
+from taw_py.adapters.attachment_store import AttachmentStore
 from taw_py.adapters.delta_hub import DeltaHub
 from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.budget import Counters
@@ -72,6 +73,8 @@ class RunDeps:
     deltas: DeltaHub | None = None
     # None: no task picks or proposes skills, whatever its contract says (agent.md 5.10).
     skills: SkillService | None = None
+    # None: tasks cannot carry attachments (agent.md 5.12).
+    attachments: AttachmentStore | None = None
 
 
 def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:

@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from taw_py.adapters.provider_file import read_overlay
+
 DEFAULT_CONFIG = Path.home() / ".taw" / "config.env"
 DEFAULT_CONTEXT_LIMIT = 128_000
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -38,6 +40,7 @@ class ProviderConfig:
     models: tuple[str, ...] = ()
     context_limits: dict[str, int] = field(default_factory=dict)
     without_tools: frozenset[str] = frozenset()
+    with_images: frozenset[str] = frozenset()
     priced: frozenset[str] = frozenset()
 
     def __repr__(self) -> str:  # keep the key out of tracebacks and logs
@@ -76,12 +79,20 @@ def _limits(text: str) -> tuple[int, dict[str, int]]:
     return DEFAULT_CONTEXT_LIMIT, {name.strip(): int(value) for name, value in pairs}
 
 
-def load_provider_config(path: Path | None = None) -> ProviderConfig:
-    """Process environment wins over the file, key by key."""
+def load_provider_config(
+    path: Path | None = None, overlay: dict[str, str] | None = None
+) -> ProviderConfig:
+    """Process environment wins, then TAW-Py's own settings, then TAW's file, key by key.
+
+    `overlay`: TAW-Py's settings to use instead of `~/.taw-py/provider.env` (to check a
+    change before saving it). An explicit `path` alone reads only that file.
+    """
     file_values = _read_env_file(path or Path(os.environ.get("TAW_CONFIG_PATH", DEFAULT_CONFIG)))
+    if overlay is None:
+        overlay = {} if path else read_overlay()
 
     def get(name: str, default: str = "") -> str:
-        return os.environ.get(name) or file_values.get(name) or default
+        return os.environ.get(name) or overlay.get(name) or file_values.get(name) or default
 
     def need(name: str, default: str = "") -> str:
         value = get(name, default)
@@ -110,5 +121,6 @@ def load_provider_config(path: Path | None = None) -> ProviderConfig:
         models=models or ((default,) if default else ()),
         context_limits=limits,
         without_tools=frozenset(_names(get("TAW_MODELS_WITHOUT_TOOLS"))),
+        with_images=frozenset(_names(get("TAW_MODELS_WITH_IMAGES"))),
         priced=frozenset(item.split("=", 1)[0].strip() for item in _names(get("TAW_MODEL_PRICES"))),
     )

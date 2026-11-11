@@ -14,6 +14,7 @@ from taw_py.domain.actions import Autonomy
 from taw_py.domain.contract import Turn, make_contract
 from taw_py.domain.events import Event
 from taw_py.domain.skills import Mode
+from taw_py.web.attachment_routes import AttachmentRef, resolve
 from taw_py.web.model_routes import known_model
 
 if TYPE_CHECKING:
@@ -42,6 +43,8 @@ class AskRequest(BaseModel):
     skills: bool = True
     # Send an answer with certainly wrong citations back once (agent.md 5.11).
     check_citations: bool = True
+    # Files uploaded with POST /attachments (agent.md 5.12).
+    attachments: list[AttachmentRef] = Field(default=[], max_length=4)
     mode: Mode = "general"
 
 
@@ -73,6 +76,9 @@ def _turn(runner: TaskRunner, task_id: str) -> dict[str, Any]:
     contract = events[0].payload.get("contract", {}) if events else {}
     return {
         "question": contract.get("objective", ""),
+        "attachments": [
+            {"name": a["name"], "kind": a["kind"]} for a in contract.get("attachments", [])
+        ],
         "started": events[0].at if events else 0,
         "steps": steps_of(events),
         "last": events[-1].sequence if events else 0,
@@ -135,6 +141,8 @@ def mount_conversations(
                                  history=history, autonomy=request.autonomy,
                                  memory=request.memory, skills=request.skills,
                                  mode=request.mode, check_citations=request.check_citations,
+                                 attachments=resolve(runner.runtime.deps.attachments,
+                                                     request.attachments),
                                  model=known_model(runner, request.model))  # fmt: skip
         task_id = runner.start(contract)
         store.add_task(conversation.id, task_id)

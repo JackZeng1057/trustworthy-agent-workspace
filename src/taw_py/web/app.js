@@ -8,7 +8,8 @@ import { renderSkills } from "./skills.js";
 import { focusComposer, renderChat } from "./chat.js";
 import { renderFiles } from "./files.js";
 import { closeInspector, isOpen, openInspector, refreshInspector } from "./inspector.js";
-import { renderMcp, renderProvider, renderSafety, renderTools } from "./pages.js";
+import { renderSafety, renderTools } from "./pages.js";
+import { renderMcp, renderProvider } from "./settings.js";
 import { renderSidebar } from "./sidebar.js";
 import { go, on, PAGES, parseRoute, state } from "./state.js";
 

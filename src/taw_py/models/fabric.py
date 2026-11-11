@@ -48,6 +48,18 @@ class ModelFabric:
 
     # -- registry ----------------------------------------------------------------
 
+    @property
+    def store(self) -> ObservationStore | None:
+        return self._store
+
+    def adopt(self, other: ModelFabric) -> None:
+        """Take `other`'s models in place (settings changed on the page); tasks already
+        running keep the adapter they were routed to."""
+        with self._lock:
+            self._adapters, self._profiles = dict(other._adapters), dict(other._profiles)
+            self.default_model = other.default_model
+            self._unhealthy.clear()
+
     def adapter(self, model_id: str) -> ModelAdapter:
         if model_id not in self._adapters:
             raise RoutingError(f"Model is not registered: {model_id}")

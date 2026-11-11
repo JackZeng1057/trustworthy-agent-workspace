@@ -32,6 +32,7 @@ from taw_py.chat_view import (
 )
 from taw_py.chat_view import welcome as render_welcome
 from taw_py.domain.actions import Autonomy
+from taw_py.domain.attachments import Attachment
 from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw_py.domain.events import Event
 from taw_py.domain.skills import Mode
@@ -65,6 +66,8 @@ class ChatSession:
     skills: bool = field(default_factory=default_skills)
     # Send answers with certainly wrong citations back once (agent.md 5.11).
     check_citations: bool = field(default_factory=default_citation_check)
+    # Files that go with the next question (agent.md 5.12).
+    files: list[Attachment] = field(default_factory=list)
     # What ran the latest task, and that task: for the status line and /good, /bad.
     last_model: str | None = None
     last_task: str | None = None
@@ -83,8 +86,9 @@ class ChatSession:
         contract = make_contract(
             question, workspace_root=self.workspace, history=self.history, autonomy=autonomy,
             memory=self.memory, model=self.model, skills=self.skills, mode=mode,
-            check_citations=self.check_citations,
+            check_citations=self.check_citations, attachments=tuple(self.files),
         )  # fmt: skip
+        self.files.clear()
         task_id = str(uuid.uuid4())
         deps, saver = self.runtime.deps, self.runtime.saver
         self._run(task_id, contract, lambda: run_contract(contract, deps, saver, task_id))
@@ -159,6 +163,8 @@ class ChatSession:
         facts = (f" {name} · 工作区 {place} · 上下文 {used}"
                  f" · 前文 {len(self.history)} 轮 · MCP {len(deps.extra_tools)}"
                  f" · {AUTONOMY[self.autonomy]} · 记忆{'开' if self.memory else '关'}")  # fmt: skip
+        if self.files:
+            facts += f" · 附件 {len(self.files)}"
         return [("class:bottom-toolbar.key", facts), ("", f"\n {HINT}")]
 
 

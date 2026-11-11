@@ -1,6 +1,7 @@
 // The message box: text, send button, model, and the workspace for a new conversation.
 import { button, el, folderName, icon, stored } from "./dom.js";
 import { state } from "./state.js";
+import { attachments } from "./attach.js";
 
 const MAX_HEIGHT = 240;
 
@@ -36,11 +37,12 @@ export function composer(conversation, onSend) {
     onSend(question);
   });
   const bar = el("div", "composer-bar");
-  bar.append(modelPicker(), send);
+  const files = attachments(grow);
+  bar.append(files, modelPicker(), send);
   box.append(text, bar, footer(conversation));
   box.fill = (value) => { text.value = value; grow(); text.focus(); text.setSelectionRange(value.length, value.length); };
   box.focusText = () => text.focus();
-  box.refresh = grow;
+  box.refresh = () => { files.redraw(); grow(); };
   grow();
   return box;
 }

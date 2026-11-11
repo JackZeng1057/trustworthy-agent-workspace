@@ -59,6 +59,8 @@ HELP = """/new              开始新对话（忘掉前面的问答）
 /skills undo 名字  撤销技能当前版本，回到上一版
 /instructions     看这个工作区每个任务都会带上的项目规则
 /work 任务        按改文件的方式做（带上软件工程技能）；/research 任务 查证；/docs 任务 写文档
+/attach 路径       附一个文件（文本或图片），随下一个问题发出
+/attachments      看待发送的附件；/attachments clear 清空
 /model            看有哪些模型和各自的战绩；/model 名字 固定一个；/model auto 交回自动
 /good  /bad       评价上一个回答（会影响以后自动选模型）
 /context          看上下文用了多少

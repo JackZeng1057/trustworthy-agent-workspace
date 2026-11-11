@@ -95,6 +95,9 @@ class OpenAICompatibleModel:
 
 def to_wire(message: Message) -> dict[str, Any]:
     wire: dict[str, Any] = {"role": message["role"], "content": message.get("content", "")}
+    if message.get("image_urls"):  # attached images, as OpenAI-style content parts
+        parts = [{"type": "image_url", "image_url": {"url": url}} for url in message["image_urls"]]
+        wire["content"] = [{"type": "text", "text": wire["content"]}, *parts]
     if message.get("tool_calls"):
         wire["tool_calls"] = [
             {

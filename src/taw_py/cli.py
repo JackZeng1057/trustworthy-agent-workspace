@@ -15,6 +15,7 @@ from taw_py.chat import chat
 from taw_py.chat_actions import AUTONOMY, parse_autonomy
 from taw_py.chat_models import table
 from taw_py.check_view import checked
+from taw_py.domain.attachments import Attachment, AttachmentRefused, check_set
 from taw_py.domain.checks import OutputChecks
 from taw_py.domain.contract import make_contract
 from taw_py.harness.graph import RunResult, resume_task, run_task
@@ -45,6 +46,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-chars", type=int, help="With -p: the answer's minimum length")
     parser.add_argument("--json-keys", metavar="A,B",
                         help="With -p: the answer is a JSON object with these keys")  # fmt: skip
+    parser.add_argument("--attach", action="append", default=[], metavar="FILE",
+                        help="With -p: attach a text or image file (repeatable)")  # fmt: skip
     parser.add_argument("--autonomy", default="observe", metavar="LEVEL",
                         help="With -p: observe (default), propose or execute-safe")  # fmt: skip
     return parser
@@ -75,7 +78,8 @@ def main(argv: list[str] | None = None) -> int:
                                      memory=args.memory, model=args.model,
                                      skills=args.skills, mode=args.mode,
                                      output_checks=_output_checks(args),
-                                     check_citations=args.check_citations)  # fmt: skip
+                                     check_citations=args.check_citations,
+                                     attachments=_attached(runtime, args.attach))  # fmt: skip
             result = run_task(args.prompt, runtime.deps, runtime.saver, contract=contract)
         note = _check_line(result.task_id, runtime)
     finally:
@@ -101,6 +105,18 @@ def _output_checks(args: argparse.Namespace) -> OutputChecks | None:
         return None
     keys = None if args.json_keys is None else tuple(k for k in args.json_keys.split(",") if k)
     return OutputChecks(contains=tuple(args.expect), min_chars=args.min_chars, json_keys=keys)
+
+
+def _attached(runtime: Runtime, paths: list[str]) -> tuple[Attachment, ...]:
+    store = runtime.deps.attachments
+    if not paths or store is None:
+        return ()
+    try:
+        found = tuple(store.add(Path(p).name, Path(p).expanduser().read_bytes()) for p in paths)
+        check_set(found)
+    except (AttachmentRefused, OSError) as error:
+        raise SystemExit(f"--attach: {error}") from error
+    return found
 
 
 def _check_line(task_id: str, runtime: Runtime) -> str | None:

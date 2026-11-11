@@ -5,7 +5,7 @@ with LangGraph. It ports the mechanisms TAW (TypeScript) built itself — budget
 disclosure, large-result paging, untrusted-content partitioning and the context safety net —
 and measures each against plain LangGraph.
 
-Status: M0-M7 done (TAW's distinctive mechanisms, first batch: file changes with approval, reviewed memory, model routing, streamed answers); M8 second batch in progress: skills and capability packs, citation and output checks done. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
+Status: M0-M7 done (TAW's distinctive mechanisms, first batch: file changes with approval, reviewed memory, model routing, streamed answers); M8 second batch in progress: skills and capability packs, citation and output checks, attachments and settings on the page done. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
 
 ## Run
 
@@ -41,6 +41,12 @@ then a rule score, then measured results once a model has five runs of that kind
 
 Answers are written to the terminal and the page as the model produces them; `TAW_PY_STREAM=off`
 turns that off.
+
+Attach text files or images to a question (the paperclip on the page, `/attach` in the terminal,
+`taw -p --attach FILE`); images go only to models listed in `TAW_MODELS_WITH_IMAGES`. MCP servers and
+model settings can be changed on the page ("MCP 服务", "Provider 配置"): they are written to
+`~/.taw-py/mcp.json` and `~/.taw-py/provider.env` (never to TAW's `~/.taw/config.env`) and take effect
+without a restart; `TAW_PY_WEB_CONFIG=off` turns that off.
 
 Off loopback `taw-api` requires `TAW_PY_API_TOKEN`; the page then asks for it.
 MCP servers are read from `~/.taw-py/mcp.json` (`{"servers": {"name": {"command": ..., "args": [...]}}}`).

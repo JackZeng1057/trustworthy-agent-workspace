@@ -17,7 +17,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import os
 import re
 import sys
 import threading
@@ -27,6 +26,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from taw_py.adapters.mcp_config import config_path as mcp_config_path
 from taw_py.domain.tools import ToolFailure, ToolManifest
 from taw_py.tools.catalog import RegisteredTool, ToolCatalog, ToolContext
 
@@ -126,8 +126,7 @@ def _handler(mcp: McpTools, server: str, tool: Any) -> Any:
 
 def load_mcp_tools(catalog: ToolCatalog, config_path: Path | None = None) -> McpTools | None:
     """Connect every configured server and register its tools; None when nothing is configured."""
-    default = Path(os.environ.get("TAW_PY_HOME", Path.home() / ".taw-py")) / "mcp.json"
-    path = config_path or Path(os.environ.get("TAW_PY_MCP_CONFIG", default))
+    path = config_path or mcp_config_path()
     if not path.is_file():
         return None
     try:
@@ -142,9 +141,13 @@ def load_mcp_tools(catalog: ToolCatalog, config_path: Path | None = None) -> Mcp
         params = StdioServerParameters(command=spec["command"], args=spec.get("args", []),
                                        env=spec.get("env"), cwd=spec.get("cwd"))  # fmt: skip
         read_only = bool(spec.get("read_only", False))
-        tools = mcp.connect(server, params)
-        mcp.servers[server] = {"command": Path(spec["command"]).name, "read_only": read_only,
-                               "tools": [tool.name for tool in tools]}  # fmt: skip
+        summary: dict[str, Any] = {"command": Path(spec["command"]).name, "read_only": read_only}
+        try:
+            tools = mcp.connect(server, params)
+        except Exception as error:  # one broken server must not take the others down
+            mcp.servers[server] = {**summary, "tools": [], "error": str(error)[:300] or "failed"}
+            continue
+        mcp.servers[server] = {**summary, "tools": [tool.name for tool in tools]}
         for tool in tools:
             manifest = ToolManifest(
                 name=tool_name(server, tool.name),

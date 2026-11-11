@@ -50,7 +50,7 @@ class Artifact(BaseModel):
     media_type: str
     content: str
     content_hash: str
-    role: Literal["tool_result", "answer"]
+    role: Literal["tool_result", "answer", "attachment"]
 
 
 class EventStore(Protocol):

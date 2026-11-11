@@ -11,6 +11,7 @@ export const state = {
   model: null,           // model fixed for the next question; "" lets the router choose
   memory: null,          // whether the next question recalls notes and may propose new ones
   skills: null,          // whether the next question starts with fitting skills and may propose
+  files: [],             // attachments for the next question: [{name, sha256, kind, size}]
   mode: "general",       // work mode of the next question: general | work | research | docs
   autonomy: null,        // what the next question may do to files: observe | propose | execute_safe
   expanded: new Set(),   // projects showing all their conversations

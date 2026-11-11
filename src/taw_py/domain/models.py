@@ -39,6 +39,8 @@ class ModelProfile(BaseModel):
     location: Location = "cloud"
     context_limit_tokens: int = Field(default=128_000, ge=1)
     tool_calling: Support = "supported"
+    # Can read attached images (agent.md 5.12); unknown counts as no.
+    images: Support = "unsupported"
     pricing_known: bool = False
     healthy: bool = True
 
@@ -49,6 +51,7 @@ class Requirements(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     tool_calling: bool = False
+    images: bool = False
     minimum_context_tokens: int = 0
     location: Location | None = None
     preferred_model: str | None = None
@@ -140,6 +143,9 @@ def score_profile(profile: ModelProfile, needs: Requirements) -> Candidate:
         else:
             accepted = False
             reasons.append(f"tool calling is {profile.tool_calling}")
+    if needs.images and profile.images != "supported":
+        accepted = False
+        reasons.append("cannot read images")
     if needs.location and profile.location != needs.location:
         accepted = False
         reasons.append(f"requires {needs.location} execution")

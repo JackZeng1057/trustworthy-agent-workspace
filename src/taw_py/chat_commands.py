@@ -8,6 +8,7 @@ from pathlib import Path
 from taw_py.chat import ChatSession
 from taw_py.chat_actions import list_actions, permissions
 from taw_py.chat_actions import rollback as undo
+from taw_py.chat_attach import attach, attachments
 from taw_py.chat_memory import forget, remember, show_memory
 from taw_py.chat_models import choose_model, verdict
 from taw_py.chat_skills import MODES, mode_command, show_rules, show_skills
@@ -64,6 +65,8 @@ _COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
     "/models": choose_model,
     "/good": lambda session, _arg: verdict(session, True),
     "/bad": lambda session, _arg: verdict(session, False),
+    "/attach": attach,
+    "/attachments": attachments,
     "/skills": show_skills,
     "/instructions": show_rules,
     **{name: mode_command(name) for name in MODES},

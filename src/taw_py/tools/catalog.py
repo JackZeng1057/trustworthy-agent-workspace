@@ -57,6 +57,11 @@ class ToolCatalog:
             raise ValueError(f"Tool already registered: {tool.manifest.name}")
         self._tools[tool.manifest.name] = tool
 
+    def unregister(self, names: tuple[str, ...]) -> None:
+        """Drop tools (MCP servers reloaded); a running task calling one is told it is gone."""
+        for name in names:
+            self._tools.pop(name, None)
+
     def manifest(self, name: str) -> ToolManifest | None:
         tool = self._tools.get(name)
         return tool.manifest if tool else None

@@ -22,6 +22,9 @@ class Message(TypedDict, total=False):
     content: str
     tool_calls: list[ToolCall]
     tool_call_id: str
+    # Attached images (agent.md 5.12): SHA-256 references in state, data URLs when sent.
+    images: list[str]
+    image_urls: list[str]
 
 
 class Usage(BaseModel):

@@ -1,16 +1,16 @@
-// Read-only workbench pages: tools and diagnostics, MCP, capabilities and safety, provider.
+// Workbench pages: tools and diagnostics, capabilities and safety; helpers the settings pages share.
 import { api } from "./api.js";
-import { $, button, el, folderName, icon, rows, tokens } from "./dom.js";
+import { $, button, el, rows, tokens } from "./dom.js";
 import { state } from "./state.js";
 
-function page(eyebrow, title, lead, children) {
+export function page(eyebrow, title, lead, children) {
   const box = el("div", "page");
   box.append(el("div", "eyebrow", eyebrow), el("h1", "", title), el("p", "lead", lead), ...children);
   $("view").replaceChildren(box);
   return box;
 }
 
-function card(title, children, extra) {
+export function card(title, children, extra) {
   const box = el("section", "card");
   const h = el("h2", "", title);
   if (extra) h.append(extra);
@@ -18,7 +18,7 @@ function card(title, children, extra) {
   return box;
 }
 
-const yes = (flag, on, off) => {
+export const yes = (flag, on, off) => {
   const badge = el("span", `badge ${flag ? "green" : "orange"}`, flag ? on : off);
   return badge;
 };
@@ -54,32 +54,10 @@ export async function renderTools() {
   }
 }
 
-function gridOf(cards) {
+export function gridOf(cards) {
   const grid = el("div", "grid");
   grid.append(...cards);
   return grid;
-}
-
-export async function renderMcp() {
-  const status = el("div");
-  page("Model Context Protocol", "MCP 服务配置", "外部工具通过 MCP 接入；配置在本机文件里，网页只读。", [gridOf([
-    card("怎么配置", [
-      el("p", "", "编辑 ~/.taw-py/mcp.json（或用 TAW_PY_MCP_CONFIG 指定路径），然后重启 taw-api："),
-      el("pre", "sample mono", '{\n  "servers": {\n    "demo": {\n      "command": "/usr/local/bin/my-mcp",\n'
-        + '      "args": [],\n      "read_only": true\n    }\n  }\n}'),
-      el("div", "notice", "默认把 MCP 工具当成可能有副作用：不去重、不收起结果。确认只读的服务器才写 read_only。"),
-      el("div", "notice calm", "服务器只拿到最少的环境变量，看不到模型的 API Key。"),
-    ]),
-    card("连接状态", [status], button("icon-btn", icon("refresh", 14), () => renderMcp(), "刷新")),
-  ])]);
-  const { servers } = await api("/ui/mcp");
-  if (!servers.length) { status.append(el("p", "", "尚未配置 MCP 服务。")); return; }
-  for (const s of servers) {
-    status.append(rows([
-      ["服务", s.name], ["命令", s.command], ["只读", yes(s.read_only, "是", "否（按有副作用处理）")],
-      ["工具", s.tools.join("、") || "无"],
-    ]), el("hr"));
-  }
 }
 
 function fact(k, v) {
@@ -116,12 +94,6 @@ export function renderSafety() {
   ]);
 }
 
-function field(label, value) {
-  const box = el("label", "field");
-  box.append(el("span", "", label), el("output", "", value));
-  return box;
-}
-
 const KINDS = { chat: "闲聊问答", workspace_read: "读工作区", workspace_write: "改工作区" };
 
 function modelCard(model, isDefault) {
@@ -139,23 +111,7 @@ function modelCard(model, isDefault) {
     lines.length ? rows(lines) : el("p", "muted-line", "还没有运行记录。")]);
 }
 
-async function modelCards(holder) {
+export async function modelCards(holder) {
   const data = await api("/models");
   holder.replaceChildren(...data.models.map((m) => modelCard(m, m.id === data.default)));
-}
-
-export function renderProvider() {
-  const info = state.info;
-  const models = el("div", "grid");
-  modelCards(models).catch(() => models.append(el("p", "problem", "读不到模型列表。")));
-  page("Local Provider", "模型服务配置", "这里只显示当前设置；密钥不会出现在页面和接口里。", [card("当前设置", [
-    field("Base URL", info.provider.base_url || "—"),
-    field("API Key", "已配置（不显示）"),
-    field("模型", info.model),
-    field("上下文上限", `${tokens(info.context_limit)} Token`),
-    field("工作区白名单", info.workspaces.map(folderName).join("、") || "未配置（只能不带工作区提问）"),
-    el("div", "notice", "要修改，请改 ~/.taw/config.env 或环境变量 TAW_PROVIDER_BASE_URL、TAW_API_KEY、TAW_MODEL，再重启 taw-api。"
-      + "网页不读写密钥，避免能访问服务的人改掉或拿走它。"),
-  ]), el("h2", "section-title", "可用模型与战绩"),
-  el("p", "lead", "自动选模型：先按硬条件筛掉不合适的，再按规则打分；同类任务攒够 5 次记录后，实测战绩也计入。"), models]);
 }

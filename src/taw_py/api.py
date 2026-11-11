@@ -31,6 +31,8 @@ from taw_py.domain.skills import Mode
 from taw_py.harness.graph import resume_task, run_contract
 from taw_py.runtime import Runtime, open_runtime
 from taw_py.web.action_routes import mount_actions
+from taw_py.web.attachment_routes import AttachmentRef, mount_attachments, resolve
+from taw_py.web.config_routes import mount_config
 from taw_py.web.memory_routes import mount_memory
 from taw_py.web.model_routes import known_model, mount_models
 from taw_py.web.routes import mount_ui
@@ -61,6 +63,8 @@ class TaskRequest(BaseModel):
     # Exact conditions the answer must meet, and whether wrong citations are sent back (5.11).
     output_checks: OutputChecks | None = None
     check_citations: bool = False
+    # Files uploaded with POST /attachments, by name and SHA-256 (agent.md 5.12).
+    attachments: list[AttachmentRef] = Field(default=[], max_length=4)
 
 
 class TaskView(BaseModel):
@@ -192,6 +196,8 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
     mount_memory(app, runner, settings, guarded)
     mount_models(app, runner, guarded)
     mount_skills(app, runner, settings, guarded)
+    mount_attachments(app, runner, guarded)
+    mount_config(app, runner, settings, guarded)
     mount_ui(app, runner, settings, guarded)
     return app
 
@@ -210,6 +216,8 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
                                  skills=request.skills, mode=request.mode,
                                  output_checks=request.output_checks,
                                  check_citations=request.check_citations,
+                                 attachments=resolve(runner.runtime.deps.attachments,
+                                                     request.attachments),
                                  model=known_model(runner, request.model))  # fmt: skip
         task_id = runner.start(contract)
         return TaskView(task_id=task_id, status="running")

@@ -14,11 +14,13 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
 from taw_py.adapters.workspace import Workspace
+from taw_py.domain.attachments import AttachmentRefused
 from taw_py.domain.budget import empty_counters
 from taw_py.domain.contract import TaskContract, make_contract, reseal
 from taw_py.domain.memory import Recall, render, scopes_for
 from taw_py.domain.models import RoutingError
 from taw_py.harness.approval_step import approval_node
+from taw_py.harness.attachment_step import Attached, attached
 from taw_py.harness.check_step import check_node, route_after_check
 from taw_py.harness.context_step import context_node
 from taw_py.harness.guidance_step import guidance
@@ -28,7 +30,7 @@ from taw_py.harness.routing_step import observe_task, route_task
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.harness.tool_step import tools_node
 from taw_py.tools.action_tools import ACTION_TOOLS
-from taw_py.tools.builtin import SEARCH_WORKSPACE
+from taw_py.tools.builtin import READ_ARTIFACT, SEARCH_WORKSPACE
 from taw_py.tools.memory_tools import PROPOSE_MEMORY, RECALL_MEMORY
 
 WORKSPACE_TOOLS = ["list_workspace_files", "read_workspace_file", "count_lines"]
@@ -116,17 +118,47 @@ def run_contract(
     workspace = Workspace(contract.workspace_root) if contract.workspace_root else None
     task_id = task_id or str(uuid.uuid4())
     deps.store.append(task_id, "run.started", {"contract": contract.model_dump()})
+    state, recalled, refused = _first_state(contract, deps, task_id, workspace is not None)
+    if recalled.memories:
+        deps.store.append(task_id, "memory.recalled", _recalled_payload(recalled))
+    try:
+        if refused:
+            raise RoutingError(f"Attachment unavailable: {refused}")
+        decision = route_task(contract, deps, state)
+    except RoutingError as error:  # no model can take it: the task ends before any call
+        failure = {"status": "failed", "error": str(error), "counters": dict(state["counters"])}
+        deps.store.append(task_id, "run.failed", failure)
+        return _result({**state, **failure})
+    state["model_id"] = decision.selected if decision else ""
+    final = build_graph(deps, checkpointer).invoke(state, _config(task_id, contract))
+    return _result(final)
+
+
+def _first_state(
+    contract: TaskContract, deps: RunDeps, task_id: str, has_workspace: bool
+) -> tuple[AgentState, Recall, str]:
+    """The state a run starts from, what memory it recalled, and why its files are missing."""
     recalled = _recall(contract, deps, task_id)
     guide = guidance(contract, deps, task_id)
-    notes = "\n\n".join(part for part in (render(recalled), guide.skills) if part)
+    try:
+        files = attached(contract, deps, task_id)
+    except AttachmentRefused as error:  # the stored bytes are gone or changed
+        files, refused = Attached(), str(error)
+    else:
+        refused = ""
+    notes = "\n\n".join(part for part in (render(recalled), guide.skills, files.text) if part)
+    messages = first_messages(contract, has_workspace, notes, guide.rules)
+    if files.images:
+        messages[-1] = {**messages[-1], "images": files.images}
     state: AgentState = {
         "task_id": task_id,
         "contract": contract.model_dump(),
-        "messages": first_messages(contract, workspace is not None, notes, guide.rules),
+        "messages": messages,
         "active_tools": [
-            *(_workspace_tools(deps, contract) if workspace else []),
+            *(_workspace_tools(deps, contract) if has_workspace else []),
             *_memory_tools(deps, contract, recalled),
             *guide.tools,
+            *([READ_ARTIFACT] if files.needs_reader else []),
             *deps.extra_tools,
         ],
         "seen_calls": [],
@@ -138,17 +170,7 @@ def run_contract(
         "pending_actions": [],
         "model_id": "",
     }
-    if recalled.memories:
-        deps.store.append(task_id, "memory.recalled", _recalled_payload(recalled))
-    try:
-        decision = route_task(contract, deps, state)
-    except RoutingError as error:  # no model can take it: the task ends before any call
-        failure = {"status": "failed", "error": str(error), "counters": dict(state["counters"])}
-        deps.store.append(task_id, "run.failed", failure)
-        return _result({**state, **failure})
-    state["model_id"] = decision.selected if decision else ""
-    final = build_graph(deps, checkpointer).invoke(state, _config(task_id, contract))
-    return _result(final)
+    return state, recalled, refused
 
 
 def _workspace_tools(deps: RunDeps, contract: TaskContract) -> list[str]:
