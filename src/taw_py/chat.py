@@ -18,6 +18,7 @@ from typing import TextIO
 from prompt_toolkit.formatted_text import StyleAndTextTuples
 
 from taw_py.chat_actions import AUTONOMY, default_autonomy, review
+from taw_py.chat_chats import record
 from taw_py.chat_input import HINT, make_reader
 from taw_py.chat_memory import default_memory, review_memory
 from taw_py.chat_models import AUTO
@@ -68,6 +69,9 @@ class ChatSession:
     check_citations: bool = field(default_factory=default_citation_check)
     # Files that go with the next question (agent.md 5.12).
     files: list[Attachment] = field(default_factory=list)
+    # The saved conversation questions go into, shared with the page; and the latest /chats list.
+    conversation_id: str | None = None
+    listed: list[str] = field(default_factory=list)
     # What ran the latest task, and that task: for the status line and /good, /bad.
     last_model: str | None = None
     last_task: str | None = None
@@ -90,6 +94,7 @@ class ChatSession:
         )  # fmt: skip
         self.files.clear()
         task_id = str(uuid.uuid4())
+        record(self, task_id, question)
         deps, saver = self.runtime.deps, self.runtime.saver
         self._run(task_id, contract, lambda: run_contract(contract, deps, saver, task_id))
 

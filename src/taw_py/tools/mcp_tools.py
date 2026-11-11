@@ -64,10 +64,13 @@ class McpTools:
 
     async def _serve(self, server: str, params: Any, ready: Future[list[Any]]) -> None:
         from mcp import Client  # noqa: PLC0415  (optional extra)
+        from mcp.client.stdio import stdio_client  # noqa: PLC0415
 
         queue: asyncio.Queue[Any] = asyncio.Queue()
         try:
-            async with Client(params) as client:
+            # The SDK's default `errlog` is whatever sys.stderr was when it was first imported,
+            # which may since have been closed; hand it today's.
+            async with Client(stdio_client(params, errlog=sys.stderr)) as client:
                 ready.set_result(list((await client.list_tools()).tools))
                 self._queues[server] = queue
                 while (job := await queue.get()) is not None:

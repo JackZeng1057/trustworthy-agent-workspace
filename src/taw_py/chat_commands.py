@@ -9,14 +9,16 @@ from taw_py.chat import ChatSession
 from taw_py.chat_actions import list_actions, permissions
 from taw_py.chat_actions import rollback as undo
 from taw_py.chat_attach import attach, attachments
+from taw_py.chat_chats import delete, show_chats, switch
 from taw_py.chat_memory import forget, remember, show_memory
 from taw_py.chat_models import choose_model, verdict
 from taw_py.chat_skills import MODES, mode_command, show_rules, show_skills
+from taw_py.chat_tools import clear, doctor, files, mcp, tools
 from taw_py.chat_view import HELP, context_panel, tokens
 
 
 def _new(session: ChatSession, _arg: str) -> None:
-    session.history, session.pending = (), None
+    session.history, session.pending, session.conversation_id = (), None, None
     session.say("已开始新对话。", "dim")
 
 
@@ -26,6 +28,7 @@ def _context(session: ChatSession, _arg: str) -> None:
 
 
 def _switch_workspace(session: ChatSession, arg: str) -> None:
+    session.conversation_id = None  # the next question starts a new saved conversation
     if arg in {"", "off"}:
         session.workspace = None
         session.say("现在不使用工作区（只靠模型和外部工具回答）。", "dim")
@@ -65,6 +68,16 @@ _COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
     "/models": choose_model,
     "/good": lambda session, _arg: verdict(session, True),
     "/bad": lambda session, _arg: verdict(session, False),
+    "/chats": show_chats,
+    "/history": show_chats,
+    "/switch": switch,
+    "/continue": lambda session, arg: switch(session, arg, show_last=True),
+    "/delete": delete,
+    "/files": files,
+    "/tools": tools,
+    "/mcp": mcp,
+    "/doctor": doctor,
+    "/clear": clear,
     "/attach": attach,
     "/attachments": attachments,
     "/skills": show_skills,

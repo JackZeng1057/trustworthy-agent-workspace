@@ -47,6 +47,8 @@ def pad(text: str, columns: int) -> str:
 
 
 HELP = """/new              开始新对话（忘掉前面的问答）
+/chats            看保存的对话（终端和网页共用）；/history 同
+/switch 序号      载入对话；/continue [序号] 载入并显示上一问；/delete 序号 --yes 从列表删除
 /workspace 路径    换工作区；/workspace off 不用工作区
 /resume           继续上一个被打断的任务
 /permissions 档位  文件权限：observe 只读 / propose 修改需批准 / execute-safe
@@ -63,8 +65,10 @@ HELP = """/new              开始新对话（忘掉前面的问答）
 /attachments      看待发送的附件；/attachments clear 清空
 /model            看有哪些模型和各自的战绩；/model 名字 固定一个；/model auto 交回自动
 /good  /bad       评价上一个回答（会影响以后自动选模型）
+/files [关键字]   看工作区文件；/tools 工具目录；/mcp 看或增删 MCP 服务；/doctor 环境诊断
 /context          看上下文用了多少
 /status           看本次会话的用量
+/clear            清屏
 /help             显示这些命令
 /exit             退出"""
 
