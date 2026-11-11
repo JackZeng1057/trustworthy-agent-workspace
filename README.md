@@ -5,7 +5,7 @@ with LangGraph. It ports the mechanisms TAW (TypeScript) built itself — budget
 disclosure, large-result paging, untrusted-content partitioning and the context safety net —
 and measures each against plain LangGraph.
 
-Status: M0-M7 done (TAW's distinctive mechanisms, first batch: file changes with approval, reviewed memory, model routing, streamed answers); M8 second batch in progress: skills and capability packs done. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
+Status: M0-M7 done (TAW's distinctive mechanisms, first batch: file changes with approval, reviewed memory, model routing, streamed answers); M8 second batch in progress: skills and capability packs, citation and output checks done. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
 
 ## Run
 
@@ -29,6 +29,11 @@ approved, and `SKILL.md` files in the workspace (`.agent/skills/<name>/SKILL.md`
 `AGENTS.md` and `.agent/rules/*.md` are followed in every task there. New skills are proposals
 until you approve them, and undoing a revision brings the previous one back (`/skills`,
 `/instructions`, `/work`, `/research`, `/docs`; the "技能" page; `taw -p --skills --mode work`).
+
+Before a task finishes its answer is checked: required text, length or JSON keys
+(`taw -p --expect ... --min-chars ... --json-keys a,b`; `"output_checks"` in `POST /tasks`), and every
+`path:start-end` citation against the file and what the task read. A failed check goes back to the
+model once (`--check-citations`; on by default in the terminal and on the page).
 
 List several models in `TAW_MODELS` and each task is routed to one: hard requirements first,
 then a rule score, then measured results once a model has five runs of that kind (`/model`,

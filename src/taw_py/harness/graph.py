@@ -19,6 +19,7 @@ from taw_py.domain.contract import TaskContract, make_contract, reseal
 from taw_py.domain.memory import Recall, render, scopes_for
 from taw_py.domain.models import RoutingError
 from taw_py.harness.approval_step import approval_node
+from taw_py.harness.check_step import check_node, route_after_check
 from taw_py.harness.context_step import context_node
 from taw_py.harness.guidance_step import guidance
 from taw_py.harness.model_step import model_node, route_after_model
@@ -48,9 +49,13 @@ def build_graph(deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> Compil
     graph.add_node("tools", partial(tools_node, deps=deps))
     graph.add_node("approval", partial(approval_node, deps=deps))
     graph.add_node("context", partial(context_node, deps=deps))
+    graph.add_node("check", partial(check_node, deps=deps))
     graph.add_node("finish", partial(_finish_node, deps=deps))
     graph.add_edge(START, "model")
-    graph.add_conditional_edges("model", route_after_model, {"tools": "tools", "finish": "finish"})
+    graph.add_conditional_edges(
+        "model", route_after_model, {"tools": "tools", "check": "check", "finish": "finish"}
+    )
+    graph.add_conditional_edges("check", route_after_check, {"model": "model", "finish": "finish"})
     graph.add_edge("tools", "approval")
     graph.add_edge("approval", "context")
     graph.add_edge("context", "model")

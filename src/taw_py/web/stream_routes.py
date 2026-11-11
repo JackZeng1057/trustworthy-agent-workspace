@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi import Path as PathParam
 from fastapi.responses import StreamingResponse
 
-from taw_py.web.conversation_routes import UUID, steps_of
+from taw_py.web.conversation_routes import UUID, latest_check, steps_of
 
 if TYPE_CHECKING:
     from taw_py.api import TaskRunner
@@ -45,9 +45,13 @@ def feed(runner: TaskRunner, task_id: str, after: int) -> Iterator[str]:
         piece, sent = text[sent:], len(text)
         running = view is not None and view.status == "running"
         if first or events or piece or reset or not running:
+            task: dict[str, Any] = (
+                view.model_dump() if view else {"task_id": task_id, "status": "missing"}
+            )
+            if view and not running:  # the finished answer's check line (agent.md 5.11)
+                task["check"] = latest_check(store.events(task_id))
             body: dict[str, Any] = {
-                "last": after, "steps": steps_of(events),
-                "task": view.model_dump() if view else {"task_id": task_id, "status": "missing"},
+                "last": after, "steps": steps_of(events), "task": task,
                 "draft": {"call": call, "reset": reset, "text": piece},
             }  # fmt: skip
             yield f"data: {json.dumps(body, ensure_ascii=False)}\n\n"

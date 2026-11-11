@@ -7,7 +7,7 @@ persist it; collaborators that cannot be serialized live in `RunDeps`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from taw_py.actions.service import ActionService
 from taw_py.adapters.delta_hub import DeltaHub
@@ -44,6 +44,9 @@ class AgentState(TypedDict):
     pending_actions: list[dict[str, str]]
     # The model routed for this task at its start; a resumed task keeps it (agent.md 5.8).
     model_id: str
+    # Answers sent back by the check node, and whether the latest one was (agent.md 5.11).
+    corrections: NotRequired[int]
+    check_retry: NotRequired[bool]
 
 
 @dataclass(frozen=True)

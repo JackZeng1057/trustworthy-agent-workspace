@@ -18,7 +18,7 @@ from taw_py import __version__
 from taw_py.adapters.workspace import TEXT_EXTENSIONS, Workspace
 from taw_py.domain.events import Event
 from taw_py.domain.tools import ToolFailure
-from taw_py.web.conversation_routes import UUID, steps_of
+from taw_py.web.conversation_routes import UUID, latest_check, steps_of
 
 if TYPE_CHECKING:
     from taw_py.api import ApiSettings, TaskRunner
@@ -120,8 +120,11 @@ def mount_workbench(
         if view is None:
             raise HTTPException(404, "Unknown task")
         events = store.events(task_id, after)
+        task = view.model_dump()
+        if view.status != "running":  # the finished answer's check line (agent.md 5.11)
+            task["check"] = latest_check(store.events(task_id))
         return {"last": events[-1].sequence if events else after, "steps": steps_of(events),
-                "task": view.model_dump()}  # fmt: skip
+                "task": task}  # fmt: skip
 
     @app.get("/ui/tasks/{task_id}/inspect", dependencies=guarded)
     def details(task_id: str = TASK) -> dict[str, Any]:

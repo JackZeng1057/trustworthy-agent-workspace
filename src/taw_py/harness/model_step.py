@@ -97,4 +97,4 @@ def route_after_model(state: AgentState) -> str:
     if state["status"] != "running":
         return "finish"
     last = state["messages"][-1] if state["messages"] else {}
-    return "tools" if last.get("role") == "assistant" and last.get("tool_calls") else "finish"
+    return "tools" if last.get("role") == "assistant" and last.get("tool_calls") else "check"

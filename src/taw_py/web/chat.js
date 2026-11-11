@@ -160,6 +160,11 @@ function settle(item, task, node, gen) {
 
 function fill(item, answer, foot, node, gen) {
   if (item.status === "completed") answer.append(renderMarkdown(item.answer || ""));
+  if (item.check && item.status !== "running") { // output and citation checks (agent.md 5.11)
+    const line = el("p", `check-line ${item.check.kind}`, item.check.text);
+    line.title = "自动核对：输出条件逐字检查；引用的文件、行号、原文和本次是否读过";
+    answer.append(line);
+  }
   else if (item.status === "awaiting_approval") awaitDecision(item, answer, node, gen);
   else if (item.status === "interrupted") answer.append(el("p", "problem", "任务被中断了（比如服务重启）。进度已保存，可以从断点继续。"));
   else answer.append(el("p", "problem", item.error || "失败了，没有给出原因。"));

@@ -22,6 +22,11 @@ MODES: dict[str, Mode] = {"/work": "work", "/research": "research", "/docs": "do
 _USAGE = "用法：/skills on|off [包名] · /skills yes|no 编号 · /skills undo 名字"
 
 
+def default_citation_check() -> bool:
+    """`TAW_PY_CHECK_CITATIONS=off`: citations are still checked, but never sent back."""
+    return os.environ.get("TAW_PY_CHECK_CITATIONS", "").strip().lower() != "off"
+
+
 def default_skills() -> bool:
     """`TAW_PY_SKILLS=off` turns skills off for conversations; they are on otherwise."""
     return os.environ.get("TAW_PY_SKILLS", "").strip().lower() != "off"

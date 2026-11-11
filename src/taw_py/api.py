@@ -25,6 +25,7 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.domain.actions import Autonomy
+from taw_py.domain.checks import OutputChecks
 from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw_py.domain.skills import Mode
 from taw_py.harness.graph import resume_task, run_contract
@@ -57,6 +58,9 @@ class TaskRequest(BaseModel):
     # Start with the skills that fit, allow proposing new ones (agent.md 5.10); off unless asked.
     skills: bool = False
     mode: Mode = "general"
+    # Exact conditions the answer must meet, and whether wrong citations are sent back (5.11).
+    output_checks: OutputChecks | None = None
+    check_citations: bool = False
 
 
 class TaskView(BaseModel):
@@ -204,6 +208,8 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
         contract = make_contract(request.objective, workspace_root=root, history=history,
                                  autonomy=request.autonomy, memory=request.memory,
                                  skills=request.skills, mode=request.mode,
+                                 output_checks=request.output_checks,
+                                 check_citations=request.check_citations,
                                  model=known_model(runner, request.model))  # fmt: skip
         task_id = runner.start(contract)
         return TaskView(task_id=task_id, status="running")

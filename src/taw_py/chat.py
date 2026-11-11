@@ -22,7 +22,7 @@ from taw_py.chat_input import HINT, make_reader
 from taw_py.chat_memory import default_memory, review_memory
 from taw_py.chat_models import AUTO
 from taw_py.chat_run import watched
-from taw_py.chat_skills import default_skills, review_skills
+from taw_py.chat_skills import default_citation_check, default_skills, review_skills
 from taw_py.chat_view import (
     Spinner,
     paint,
@@ -63,6 +63,8 @@ class ChatSession:
     model: str | None = None
     # Start tasks with the skills that fit and let the agent propose new ones (agent.md 5.10).
     skills: bool = field(default_factory=default_skills)
+    # Send answers with certainly wrong citations back once (agent.md 5.11).
+    check_citations: bool = field(default_factory=default_citation_check)
     # What ran the latest task, and that task: for the status line and /good, /bad.
     last_model: str | None = None
     last_task: str | None = None
@@ -81,6 +83,7 @@ class ChatSession:
         contract = make_contract(
             question, workspace_root=self.workspace, history=self.history, autonomy=autonomy,
             memory=self.memory, model=self.model, skills=self.skills, mode=mode,
+            check_citations=self.check_citations,
         )  # fmt: skip
         task_id = str(uuid.uuid4())
         deps, saver = self.runtime.deps, self.runtime.saver

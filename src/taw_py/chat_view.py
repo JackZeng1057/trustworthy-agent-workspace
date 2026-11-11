@@ -15,6 +15,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from typing import Any, TextIO
 
+from taw_py.check_view import checked
 from taw_py.domain.events import Event
 
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -131,6 +132,8 @@ def _noted(event: Event) -> tuple[str, str] | None:
         return "compacted", f"收起了 {len(payload['cleared'])} 个旧的工具结果，给新内容腾地方"
     if event.type == "memory.recalled":
         return "memory", f"带上了 {len(payload.get('memory_ids', []))} 条你批准过的记忆"
+    if event.type == "answer.checked":
+        return checked(payload)
     if event.type == "skill.selected":
         return "memory", _skills_line(payload)
     if event.type == "action.resolved":

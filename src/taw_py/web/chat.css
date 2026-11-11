@@ -190,3 +190,8 @@
 .draft { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; margin-top: 10px; }
 .draft::after { content: "▍"; color: var(--faint); animation: pulse 1.1s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .draft::after { animation: none; } }
+.check-line { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.check-line::before { content: "✓ "; color: var(--green, #2f8f5b); }
+.check-line.memory::before { content: "· "; color: var(--muted); }
+.check-line.failed { color: var(--red, #c0392b); }
+.check-line.failed::before { content: "! "; color: inherit; }

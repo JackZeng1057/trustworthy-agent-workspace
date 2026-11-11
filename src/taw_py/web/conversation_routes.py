@@ -9,6 +9,7 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.chat_view import step
+from taw_py.check_view import checked
 from taw_py.domain.actions import Autonomy
 from taw_py.domain.contract import Turn, make_contract
 from taw_py.domain.events import Event
@@ -39,6 +40,8 @@ class AskRequest(BaseModel):
     model: str | None = Field(default=None, max_length=200)
     # Start with the skills that fit and let the agent propose new ones (agent.md 5.10).
     skills: bool = True
+    # Send an answer with certainly wrong citations back once (agent.md 5.11).
+    check_citations: bool = True
     mode: Mode = "general"
 
 
@@ -73,8 +76,18 @@ def _turn(runner: TaskRunner, task_id: str) -> dict[str, Any]:
         "started": events[0].at if events else 0,
         "steps": steps_of(events),
         "last": events[-1].sequence if events else 0,
+        "check": latest_check(events),
         **(view.model_dump() if view else {"task_id": task_id, "status": "missing"}),
     }
+
+
+def latest_check(events: list[Event]) -> dict[str, str] | None:
+    """The latest answer check, for the line under the answer (agent.md 5.11)."""
+    found = [e for e in events if e.type == "answer.checked"]
+    if not found:
+        return None
+    kind, text = checked(found[-1].payload)
+    return {"kind": kind, "text": text}
 
 
 def _history(runner: TaskRunner, conversation: Conversation) -> tuple[Turn, ...]:
@@ -121,7 +134,7 @@ def mount_conversations(
         contract = make_contract(request.objective, workspace_root=conversation.workspace,
                                  history=history, autonomy=request.autonomy,
                                  memory=request.memory, skills=request.skills,
-                                 mode=request.mode,
+                                 mode=request.mode, check_citations=request.check_citations,
                                  model=known_model(runner, request.model))  # fmt: skip
         task_id = runner.start(contract)
         store.add_task(conversation.id, task_id)

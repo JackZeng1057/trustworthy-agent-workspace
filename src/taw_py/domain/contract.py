@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.domain.actions import Autonomy
+from taw_py.domain.checks import OutputChecks
 from taw_py.domain.skills import Mode
 
 ExecutionMode = Literal["completion", "bounded"]
@@ -60,6 +61,10 @@ class TaskContract(BaseModel):
     skills: bool = False
     # work / research / docs: the matching pack always comes along (agent.md 5.10).
     mode: Mode = "general"
+    # Exact conditions the final answer must meet; checked before the run finishes (agent.md 5.11).
+    output_checks: OutputChecks | None = None
+    # Send an answer with certainly wrong citations back once for correction (agent.md 5.11).
+    check_citations: bool = False
     content_hash: str = ""
 
 
@@ -75,6 +80,8 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     model: str | None = None,
     skills: bool = False,
     mode: Mode = "general",
+    output_checks: OutputChecks | None = None,
+    check_citations: bool = False,
 ) -> TaskContract:
     """Validate input and seal the contract with a hash of its content."""
     fields: dict[str, object] = {
@@ -87,6 +94,8 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         "model": model,
         "skills": skills,
         "mode": mode,
+        "output_checks": output_checks,
+        "check_citations": check_citations,
     }
     if success_criteria:
         fields["success_criteria"] = success_criteria
@@ -98,7 +107,9 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         del payload["memory"]
     if draft.model is None:  # and contracts that leave the model to the router, before 5.8
         del payload["model"]
-    for name, default in (("skills", False), ("mode", "general")):  # and before 5.10
+    defaults = (("skills", False), ("mode", "general"), ("output_checks", None),
+                ("check_citations", False))  # fmt: skip
+    for name, default in defaults:  # and before 5.10, 5.11
         if payload[name] == default:
             del payload[name]
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -118,6 +129,8 @@ def reseal(contract: TaskContract) -> TaskContract:
         model=contract.model,
         skills=contract.skills,
         mode=contract.mode,
+        output_checks=contract.output_checks,
+        check_citations=contract.check_citations,
     )
 
 

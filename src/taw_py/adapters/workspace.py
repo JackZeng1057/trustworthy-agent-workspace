@@ -53,6 +53,10 @@ class Workspace:
             raise ToolFailure(f"Not a supported text file: {relative_path}")
         return path.read_text(encoding="utf-8", errors="replace").splitlines()
 
+    def lines(self, relative_path: str) -> list[str]:
+        """Every line of a text file in the workspace (for checking citations)."""
+        return self._text_lines(relative_path)
+
     def count_lines(self, relative_path: str, needle: str, ignore_case: bool) -> dict[str, object]:
         """Lines containing `needle` as a literal substring: an exact count, not a reading."""
         lines = self._text_lines(relative_path)
