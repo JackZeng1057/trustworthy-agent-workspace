@@ -10,6 +10,8 @@ export const state = {
   waiting: false,        // the open conversation is waiting for the person to approve a change
   model: null,           // model fixed for the next question; "" lets the router choose
   memory: null,          // whether the next question recalls notes and may propose new ones
+  skills: null,          // whether the next question starts with fitting skills and may propose
+  mode: "general",       // work mode of the next question: general | work | research | docs
   autonomy: null,        // what the next question may do to files: observe | propose | execute_safe
   expanded: new Set(),   // projects showing all their conversations
   online: true,
@@ -32,6 +34,7 @@ export const PAGES = {
   files: "项目文件",
   actions: "文件操作",
   memory: "记忆",
+  skills: "技能",
   mcp: "MCP 服务",
   safety: "能力与安全",
   provider: "Provider 配置",

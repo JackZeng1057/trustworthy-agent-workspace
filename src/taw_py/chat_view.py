@@ -54,6 +54,10 @@ HELP = """/new              开始新对话（忘掉前面的问答）
 /memory           看记住了什么；/memory on|off 开关；/memory yes|no 编号 决定待定的
 /remember 文本     记住一句话（前面可加 全局、做法|知识|经历）
 /forget 编号       忘掉一条记忆
+/skills           看技能；/skills on|off [包名] 开关；/skills yes|no 编号 决定待定的
+/skills undo 名字  撤销技能当前版本，回到上一版
+/instructions     看这个工作区每个任务都会带上的项目规则
+/work 任务        按改文件的方式做（带上软件工程技能）；/research 任务 查证；/docs 任务 写文档
 /model            看有哪些模型和各自的战绩；/model 名字 固定一个；/model auto 交回自动
 /good  /bad       评价上一个回答（会影响以后自动选模型）
 /context          看上下文用了多少
@@ -78,6 +82,7 @@ _LABELS: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "propose_file_edit": lambda a: f"提议修改 {a.get('path', '')}",
     "propose_memory": lambda a: f"提议记住：{str(a.get('content', ''))[:60]}",
     "recall_memory": lambda a: f"查找记忆「{a.get('query', '')}」",
+    "propose_skill": lambda a: f"提议技能「{a.get('name', '')}」：{str(a.get('title', ''))[:40]}",
 }
 
 
@@ -126,11 +131,26 @@ def _noted(event: Event) -> tuple[str, str] | None:
         return "compacted", f"收起了 {len(payload['cleared'])} 个旧的工具结果，给新内容腾地方"
     if event.type == "memory.recalled":
         return "memory", f"带上了 {len(payload.get('memory_ids', []))} 条你批准过的记忆"
+    if event.type == "skill.selected":
+        return "memory", _skills_line(payload)
     if event.type == "action.resolved":
         status = str(payload.get("status", ""))
         kind = "tool" if status == "verified" else "failed"
         return kind, f"{_RESOLVED.get(status, status)}：{payload.get('path', '')}"
     return None
+
+
+def _skills_line(payload: Mapping[str, Any]) -> str:
+    parts = []
+    names = [str(s.get("name", "")) for s in payload.get("skills", [])]
+    if names:
+        parts.append(f"带上技能：{'、'.join(names)}")
+    if payload.get("rules"):
+        parts.append(f"按项目规则（{'、'.join(payload['rules'])}）")
+    mode = {"work": "改文件", "research": "查证", "docs": "写文档"}.get(str(payload.get("mode")))
+    if mode:
+        parts.insert(0, f"{mode}模式")
+    return "；".join(parts)
 
 
 def step_line(event: Event) -> str | None:

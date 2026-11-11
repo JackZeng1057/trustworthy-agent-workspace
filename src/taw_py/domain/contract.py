@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.domain.actions import Autonomy
+from taw_py.domain.skills import Mode
 
 ExecutionMode = Literal["completion", "bounded"]
 
@@ -55,6 +56,10 @@ class TaskContract(BaseModel):
     memory: bool = False
     # The model the person picked; None lets the router choose (agent.md 5.8).
     model: str | None = Field(default=None, max_length=200)
+    # Start with the skills that fit the request and let the task propose new ones (agent.md 5.10).
+    skills: bool = False
+    # work / research / docs: the matching pack always comes along (agent.md 5.10).
+    mode: Mode = "general"
     content_hash: str = ""
 
 
@@ -68,6 +73,8 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     autonomy: Autonomy = "observe",
     memory: bool = False,
     model: str | None = None,
+    skills: bool = False,
+    mode: Mode = "general",
 ) -> TaskContract:
     """Validate input and seal the contract with a hash of its content."""
     fields: dict[str, object] = {
@@ -78,6 +85,8 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         "autonomy": autonomy,
         "memory": memory,
         "model": model,
+        "skills": skills,
+        "mode": mode,
     }
     if success_criteria:
         fields["success_criteria"] = success_criteria
@@ -89,6 +98,9 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         del payload["memory"]
     if draft.model is None:  # and contracts that leave the model to the router, before 5.8
         del payload["model"]
+    for name, default in (("skills", False), ("mode", "general")):  # and before 5.10
+        if payload[name] == default:
+            del payload[name]
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return draft.model_copy(update={"content_hash": digest})
 
@@ -104,6 +116,8 @@ def reseal(contract: TaskContract) -> TaskContract:
         autonomy=contract.autonomy,
         memory=contract.memory,
         model=contract.model,
+        skills=contract.skills,
+        mode=contract.mode,
     )
 
 

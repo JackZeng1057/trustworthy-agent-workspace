@@ -20,6 +20,7 @@ from taw_py.domain.memory import Recall, render, scopes_for
 from taw_py.domain.models import RoutingError
 from taw_py.harness.approval_step import approval_node
 from taw_py.harness.context_step import context_node
+from taw_py.harness.guidance_step import guidance
 from taw_py.harness.model_step import model_node, route_after_model
 from taw_py.harness.policy import first_messages
 from taw_py.harness.routing_step import observe_task, route_task
@@ -109,14 +110,18 @@ def run_contract(
     """Run to the end. `task_id` lets a caller (the API) hand the id out before the run."""
     workspace = Workspace(contract.workspace_root) if contract.workspace_root else None
     task_id = task_id or str(uuid.uuid4())
+    deps.store.append(task_id, "run.started", {"contract": contract.model_dump()})
     recalled = _recall(contract, deps, task_id)
+    guide = guidance(contract, deps, task_id)
+    notes = "\n\n".join(part for part in (render(recalled), guide.skills) if part)
     state: AgentState = {
         "task_id": task_id,
         "contract": contract.model_dump(),
-        "messages": first_messages(contract, workspace is not None, render(recalled)),
+        "messages": first_messages(contract, workspace is not None, notes, guide.rules),
         "active_tools": [
             *(_workspace_tools(deps, contract) if workspace else []),
             *_memory_tools(deps, contract, recalled),
+            *guide.tools,
             *deps.extra_tools,
         ],
         "seen_calls": [],
@@ -128,7 +133,6 @@ def run_contract(
         "pending_actions": [],
         "model_id": "",
     }
-    deps.store.append(task_id, "run.started", {"contract": state["contract"]})
     if recalled.memories:
         deps.store.append(task_id, "memory.recalled", _recalled_payload(recalled))
     try:

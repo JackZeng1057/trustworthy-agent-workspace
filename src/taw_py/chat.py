@@ -22,6 +22,7 @@ from taw_py.chat_input import HINT, make_reader
 from taw_py.chat_memory import default_memory, review_memory
 from taw_py.chat_models import AUTO
 from taw_py.chat_run import watched
+from taw_py.chat_skills import default_skills, review_skills
 from taw_py.chat_view import (
     Spinner,
     paint,
@@ -33,6 +34,7 @@ from taw_py.chat_view import welcome as render_welcome
 from taw_py.domain.actions import Autonomy
 from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw_py.domain.events import Event
+from taw_py.domain.skills import Mode
 from taw_py.harness.graph import RunResult, resume_task, run_contract
 from taw_py.runtime import Runtime, home_dir
 
@@ -59,6 +61,8 @@ class ChatSession:
     memory: bool = field(default_factory=default_memory)
     # The model the person fixed with /model; None lets the router choose (agent.md 5.8).
     model: str | None = None
+    # Start tasks with the skills that fit and let the agent propose new ones (agent.md 5.10).
+    skills: bool = field(default_factory=default_skills)
     # What ran the latest task, and that task: for the status line and /good, /bad.
     last_model: str | None = None
     last_task: str | None = None
@@ -72,11 +76,11 @@ class ChatSession:
     def say(self, text: str, tone: str | None = None) -> None:
         print(paint(text, tone, self.color) if tone else text, file=self.out, flush=True)
 
-    def ask(self, question: str) -> None:
+    def ask(self, question: str, mode: Mode = "general") -> None:
         autonomy: Autonomy = self.autonomy if self.workspace else "observe"
         contract = make_contract(
             question, workspace_root=self.workspace, history=self.history, autonomy=autonomy,
-            memory=self.memory, model=self.model,
+            memory=self.memory, model=self.model, skills=self.skills, mode=mode,
         )  # fmt: skip
         task_id = str(uuid.uuid4())
         deps, saver = self.runtime.deps, self.runtime.saver
@@ -112,6 +116,7 @@ class ChatSession:
             work = again
         self._finish(contract, result, seconds)
         review_memory(self, task_id)
+        review_skills(self, task_id)
 
     def _finish(self, contract: TaskContract, result: RunResult, seconds: float) -> None:
         self.pending, self.last_task = None, result.task_id

@@ -21,6 +21,7 @@ from taw_py.domain.models import Location
 from taw_py.memory.service import MemoryService
 from taw_py.models.fabric import ModelFabric
 from taw_py.retrieval.service import Retrieval
+from taw_py.skills.service import SkillService
 from taw_py.tools.catalog import ToolCatalog
 
 RunStatus = Literal["running", "completed", "failed", "budget_exceeded"]
@@ -66,6 +67,8 @@ class RunDeps:
     route_location: Location | None = None
     # None: answers arrive whole. Otherwise text is published here as it is generated.
     deltas: DeltaHub | None = None
+    # None: no task picks or proposes skills, whatever its contract says (agent.md 5.10).
+    skills: SkillService | None = None
 
 
 def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:

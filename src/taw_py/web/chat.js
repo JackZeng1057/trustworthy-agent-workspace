@@ -5,6 +5,7 @@ import { $, button, el, folderName, icon, percent, STATUS, tokens } from "./dom.
 import { composer } from "./composer.js";
 import { renderMarkdown } from "./markdown.js";
 import { memoryCards } from "./memory.js";
+import { skillCards } from "./skills.js";
 import { emit, go, state } from "./state.js";
 import { followStream } from "./stream.js";
 import { traceCard } from "./trace.js";
@@ -81,7 +82,8 @@ async function ask(question, inner) {
     const body = state.current
       ? { objective: question, conversation_id: state.current.id }
       : { objective: question, workspace: state.workspace || null };
-    Object.assign(body, { autonomy: state.autonomy, memory: state.memory, model: state.model || null });
+    Object.assign(body, { autonomy: state.autonomy, memory: state.memory, model: state.model || null,
+      skills: state.skills, mode: state.mode });
     const created = await post("/ui/conversations/ask", body);
     emit("refresh-conversations");
     if (!state.current) { go("chat", created.conversation_id); return; }
@@ -163,6 +165,9 @@ function fill(item, answer, foot, node, gen) {
   else answer.append(el("p", "problem", item.error || "失败了，没有给出原因。"));
   if (item.steps.some((s) => s.text.startsWith("提议记住"))) { // notes waiting for a yes or no
     memoryCards(item.task_id).then((cards) => { answer.append(cards); scrollDown(); }, () => {});
+  }
+  if (item.steps.some((s) => s.text.startsWith("提议技能"))) { // skills waiting for a yes or no
+    skillCards(item.task_id).then((cards) => { answer.append(cards); scrollDown(); }, () => {});
   }
   if (item.status === "interrupted") {
     const again = button("ghost warn", [icon("history", 13), "从断点继续"], () => resume(item, node, gen));

@@ -86,22 +86,50 @@ function footer(conversation) {
   }
   const hasWorkspace = conversation ? Boolean(conversation.workspace) : true;
   const safety = hasWorkspace ? autonomySelect() : el("span", "badge green", "只读工具");
-  const memory = el("label", "memory-toggle");
-  const box = el("input");
-  box.type = "checkbox";
-  if (state.memory === null) state.memory = stored("local", "taw-memory") !== "off";
-  box.checked = state.memory;
-  box.addEventListener("change", () => {
-    state.memory = box.checked;
-    stored("local", "taw-memory", box.checked ? "on" : "off");
-  });
-  memory.append(box, "记忆");
-  memory.title = "带上你批准过的记忆，并允许 Agent 提议记住新内容（要你同意才生效）";
+  const memory = toggle("memory", "记忆", "带上你批准过的记忆，并允许 Agent 提议记住新内容（要你同意才生效）");
+  const skills = toggle("skills", "技能", "按问题带上最合适的技能（最多 3 个），并允许 Agent 提议新技能（要你同意才生效）");
   const right = el("span", "right");
   const mcp = state.info?.mcp_tools ? `MCP ${state.info.mcp_tools} 个工具` : "未配置 MCP";
   right.append(icon("plug", 12), `${mcp} · 检索 ${state.info?.search || ""}`);
-  foot.append(place, safety, memory, right);
+  foot.append(place, safety, modeSelect(), memory, skills, right);
   return foot;
+}
+
+// A remembered on/off switch for the next question (default on).
+function toggle(key, label, title) {
+  const wrap = el("label", "memory-toggle");
+  const box = el("input");
+  box.type = "checkbox";
+  if (state[key] === null) state[key] = stored("local", `taw-${key}`) !== "off";
+  box.checked = state[key];
+  box.addEventListener("change", () => {
+    state[key] = box.checked;
+    stored("local", `taw-${key}`, box.checked ? "on" : "off");
+  });
+  wrap.append(box, label);
+  wrap.title = title;
+  return wrap;
+}
+
+const MODES = [
+  ["general", "普通", "按问题自动挑技能"],
+  ["work", "改文件", "先读相关文件再提议修改，带上软件工程技能"],
+  ["research", "查证", "多方核对、分清事实和推断、注明出处，带上研究技能"],
+  ["docs", "写文档", "先读材料，再按受众写结构化文档，带上内容技能"],
+];
+
+// The work mode for the next questions (TAW /work, /research, /docs).
+function modeSelect() {
+  const select = el("select");
+  select.setAttribute("aria-label", "工作模式");
+  for (const [value, label] of MODES) select.append(new Option(label, value));
+  select.value = state.mode;
+  select.title = MODES.find(([value]) => value === state.mode)[2];
+  select.addEventListener("change", () => {
+    state.mode = select.value;
+    select.title = MODES.find(([value]) => value === state.mode)[2];
+  });
+  return select;
 }
 
 const AUTONOMY = [

@@ -17,6 +17,7 @@ from taw_py.domain.messages import ToolSpec
 from taw_py.domain.retrieval import Searcher
 from taw_py.domain.tools import ToolFailure, ToolManifest, ToolResult
 from taw_py.memory.service import MemoryService
+from taw_py.skills.service import SkillService
 from taw_py.tools.schema import compact_schema
 
 PREVIEW_CHARS = 512
@@ -34,6 +35,8 @@ class ToolContext:
     # None: this task neither recalls nor proposes memory (agent.md 5.7).
     memory: MemoryService | None = None
     scopes: tuple[str, ...] = ()
+    # None: this task cannot propose skills (agent.md 5.10).
+    skills: SkillService | None = None
 
 
 @dataclass(frozen=True)

@@ -18,6 +18,8 @@ from taw_py.domain.contract import make_contract
 from taw_py.harness.graph import RunResult, resume_task, run_task
 from taw_py.runtime import open_runtime
 
+MODES = ("general", "work", "research", "docs")
+
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="taw", description="TAW-Py agent runtime")
@@ -30,6 +32,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", help="With -p: use this model instead of routing")
     parser.add_argument("--memory", action="store_true",
                         help="With -p: recall approved notes, allow new proposals")  # fmt: skip
+    parser.add_argument("--skills", action="store_true",
+                        help="With -p: start with fitting skills, may propose")  # fmt: skip
+    parser.add_argument("--mode", default="general", choices=MODES,
+                        help="With -p: bring that work mode's pack")  # fmt: skip
     parser.add_argument("--autonomy", default="observe", metavar="LEVEL",
                         help="With -p: observe (default), propose or execute-safe")  # fmt: skip
     return parser
@@ -57,7 +63,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             contract = make_contract(args.prompt, workspace_root=root,
                                      autonomy=autonomy if root else "observe",
-                                     memory=args.memory, model=args.model)  # fmt: skip
+                                     memory=args.memory, model=args.model,
+                                     skills=args.skills, mode=args.mode)  # fmt: skip
             result = run_task(args.prompt, runtime.deps, runtime.saver, contract=contract)
     finally:
         runtime.close()

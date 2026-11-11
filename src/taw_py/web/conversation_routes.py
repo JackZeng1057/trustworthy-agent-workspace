@@ -12,6 +12,7 @@ from taw_py.chat_view import step
 from taw_py.domain.actions import Autonomy
 from taw_py.domain.contract import Turn, make_contract
 from taw_py.domain.events import Event
+from taw_py.domain.skills import Mode
 from taw_py.web.model_routes import known_model
 
 if TYPE_CHECKING:
@@ -36,6 +37,9 @@ class AskRequest(BaseModel):
     memory: bool = True
     # A registered model to use; omitted, the router chooses (agent.md 5.8).
     model: str | None = Field(default=None, max_length=200)
+    # Start with the skills that fit and let the agent propose new ones (agent.md 5.10).
+    skills: bool = True
+    mode: Mode = "general"
 
 
 class RenameRequest(BaseModel):
@@ -116,7 +120,8 @@ def mount_conversations(
             conversation, history = store.create(title, root), ()
         contract = make_contract(request.objective, workspace_root=conversation.workspace,
                                  history=history, autonomy=request.autonomy,
-                                 memory=request.memory,
+                                 memory=request.memory, skills=request.skills,
+                                 mode=request.mode,
                                  model=known_model(runner, request.model))  # fmt: skip
         task_id = runner.start(contract)
         store.add_task(conversation.id, task_id)

@@ -26,12 +26,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.domain.actions import Autonomy
 from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history
+from taw_py.domain.skills import Mode
 from taw_py.harness.graph import resume_task, run_contract
 from taw_py.runtime import Runtime, open_runtime
 from taw_py.web.action_routes import mount_actions
 from taw_py.web.memory_routes import mount_memory
 from taw_py.web.model_routes import known_model, mount_models
 from taw_py.web.routes import mount_ui
+from taw_py.web.skill_routes import mount_skills
 
 TERMINAL = {"run.completed", "run.failed", "budget.exceeded"}
 UUID = r"^[0-9a-f-]{36}$"
@@ -52,6 +54,9 @@ class TaskRequest(BaseModel):
     memory: bool = False
     # A registered model to use; omitted, the router chooses (agent.md 5.8).
     model: str | None = Field(default=None, max_length=200)
+    # Start with the skills that fit, allow proposing new ones (agent.md 5.10); off unless asked.
+    skills: bool = False
+    mode: Mode = "general"
 
 
 class TaskView(BaseModel):
@@ -182,6 +187,7 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
     mount_actions(app, runner, settings, guarded)
     mount_memory(app, runner, settings, guarded)
     mount_models(app, runner, guarded)
+    mount_skills(app, runner, settings, guarded)
     mount_ui(app, runner, settings, guarded)
     return app
 
@@ -197,6 +203,7 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
         history = runner.history_after(request.previous_task_id) if request.previous_task_id else ()
         contract = make_contract(request.objective, workspace_root=root, history=history,
                                  autonomy=request.autonomy, memory=request.memory,
+                                 skills=request.skills, mode=request.mode,
                                  model=known_model(runner, request.model))  # fmt: skip
         task_id = runner.start(contract)
         return TaskView(task_id=task_id, status="running")

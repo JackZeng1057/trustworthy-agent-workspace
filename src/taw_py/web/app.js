@@ -4,6 +4,7 @@ import { api, Unauthorized, wireGate } from "./api.js";
 import { $, button, el, folderName, icon } from "./dom.js";
 import { renderActions } from "./actions.js";
 import { renderMemory } from "./memory.js";
+import { renderSkills } from "./skills.js";
 import { focusComposer, renderChat } from "./chat.js";
 import { renderFiles } from "./files.js";
 import { closeInspector, isOpen, openInspector, refreshInspector } from "./inspector.js";
@@ -12,7 +13,7 @@ import { renderSidebar } from "./sidebar.js";
 import { go, on, PAGES, parseRoute, state } from "./state.js";
 
 const VIEWS = { chat: renderChat, tools: renderTools, files: renderFiles, actions: renderActions,
-  memory: renderMemory, mcp: renderMcp, safety: renderSafety, provider: renderProvider };
+  memory: renderMemory, skills: renderSkills, mcp: renderMcp, safety: renderSafety, provider: renderProvider };
 const narrow = () => window.matchMedia("(max-width: 760px)").matches;
 
 async function boot() {

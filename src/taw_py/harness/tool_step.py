@@ -15,6 +15,7 @@ from taw_py.tools.action_tools import ACTION_TOOLS
 from taw_py.tools.builtin import READ_ARTIFACT
 from taw_py.tools.catalog import ToolContext
 from taw_py.tools.memory_tools import PROPOSE_MEMORY
+from taw_py.tools.skill_tools import PROPOSE_SKILL
 
 
 def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -25,6 +26,7 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         task_id=state["task_id"], artifacts=deps.store, workspace=Workspace(root) if root else None,
         searcher=searcher, actions=deps.actions, autonomy=contract.autonomy,
         memory=deps.memory if contract.memory else None, scopes=scopes_for(root),
+        skills=deps.skills if contract.skills else None,
     )  # fmt: skip
     turn = _Turn(state, deps, context)
     last = state["messages"][-1]
@@ -86,6 +88,8 @@ class _Turn:
             self.deps.store.append(self.task_id, "action.proposed", dict(result.content))
         if call["name"] == PROPOSE_MEMORY:  # waits for the person's review (agent.md 5.7)
             self.deps.store.append(self.task_id, "memory.proposed", dict(result.content))
+        if call["name"] == PROPOSE_SKILL and "proposal_id" in result.content:  # agent.md 5.10
+            self.deps.store.append(self.task_id, "skill.proposed", dict(result.content))
         self.deps.store.append(
             self.task_id, "tool.completed",
             {"tool_call_id": call["id"], "name": call["name"], "byte_size": result.byte_size,

@@ -23,6 +23,7 @@ from taw_py.adapters.delta_hub import DeltaHub
 from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
 from taw_py.adapters.memory_store import SqliteMemoryStore
 from taw_py.adapters.observation_store import SqliteObservationStore
+from taw_py.adapters.skill_store import SqliteSkillStore
 from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw_py.domain.events import ModelAdapter
@@ -31,11 +32,13 @@ from taw_py.memory.service import MemoryService
 from taw_py.models.fabric import ModelFabric
 from taw_py.models.setup import from_adapters, from_config, route_location
 from taw_py.retrieval.service import Retrieval
+from taw_py.skills.service import SkillService
 from taw_py.tools.action_tools import register_action_tools
 from taw_py.tools.builtin import register_builtin_tools
 from taw_py.tools.catalog import ToolCatalog
 from taw_py.tools.mcp_tools import McpTools, load_mcp_tools
 from taw_py.tools.memory_tools import register_memory_tools
+from taw_py.tools.skill_tools import register_skill_tools
 
 
 def home_dir() -> Path:
@@ -80,6 +83,7 @@ class Runtime:
     actions: ActionService
     memory: MemoryService
     fabric: ModelFabric
+    skills: SkillService
     mcp: McpTools | None = None
     _closers: list[Any] = field(default_factory=list)
 
@@ -109,26 +113,30 @@ def open_runtime(
     register_builtin_tools(catalog)
     register_action_tools(catalog)
     register_memory_tools(catalog)
+    register_skill_tools(catalog)
     mcp: McpTools | None = load_mcp_tools(catalog)
     store = SqliteStore(home / "taw.sqlite")
     action_store = SqliteActionStore(home / "taw.sqlite")
     actions = ActionService(action_store)
     memory_store = SqliteMemoryStore(home / "taw.sqlite")
     memory = MemoryService(memory_store)
+    skill_store = SqliteSkillStore(home / "taw.sqlite")
+    skills = SkillService(skill_store)
     checkpoints = sqlite3.connect(str(home / "checkpoints.sqlite"), check_same_thread=False)
     retrieval = retrieval_setting(home)
     deps = RunDeps(model=fabric.adapter(fabric.default_model), catalog=catalog, store=store,
                    compaction=compaction_setting(), retrieval=retrieval,
                    extra_tools=mcp.names if mcp else (), actions=actions, memory=memory,
                    fabric=fabric, route_location=route_location(),
-                   deltas=DeltaHub() if stream and streaming_setting() else None)  # fmt: skip
+                   deltas=DeltaHub() if stream and streaming_setting() else None,
+                   skills=skills)  # fmt: skip
     conversations = ConversationStore(home / "taw.sqlite")
     closers: list[Any] = [store.close, checkpoints.close, conversations.close, action_store.close,
-                          memory_store.close, observations.close]  # fmt: skip
+                          memory_store.close, skill_store.close, observations.close]  # fmt: skip
     if retrieval:
         closers.append(retrieval.close)
     if mcp:
         closers.append(mcp.close)
     return Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
-                   actions=actions, memory=memory, fabric=fabric, mcp=mcp,
+                   actions=actions, memory=memory, fabric=fabric, skills=skills, mcp=mcp,
                    _closers=closers)  # fmt: skip

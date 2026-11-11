@@ -5,7 +5,7 @@ with LangGraph. It ports the mechanisms TAW (TypeScript) built itself — budget
 disclosure, large-result paging, untrusted-content partitioning and the context safety net —
 and measures each against plain LangGraph.
 
-Status: M0-M6 done; M7 (TAW's distinctive mechanisms) first batch done: file changes with approval, reviewed memory, model routing and streamed answers. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
+Status: M0-M7 done (TAW's distinctive mechanisms, first batch: file changes with approval, reviewed memory, model routing, streamed answers); M8 second batch in progress: skills and capability packs done. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
 
 ## Run
 
@@ -23,6 +23,12 @@ decide, the write is read back and can be undone (`/actions`, `/rollback` in the
 
 Memory works the same way: the agent may suggest a note, and it takes effect only after you
 say yes (`/memory`, `/remember`, `/forget`; the "记忆" page; `taw memory ...`).
+
+Each task starts with the few skills that fit its request: five built-in packs, skills you
+approved, and `SKILL.md` files in the workspace (`.agent/skills/<name>/SKILL.md`); `AGENT.md`,
+`AGENTS.md` and `.agent/rules/*.md` are followed in every task there. New skills are proposals
+until you approve them, and undoing a revision brings the previous one back (`/skills`,
+`/instructions`, `/work`, `/research`, `/docs`; the "技能" page; `taw -p --skills --mode work`).
 
 List several models in `TAW_MODELS` and each task is routed to one: hard requirements first,
 then a rule score, then measured results once a model has five runs of that kind (`/model`,
