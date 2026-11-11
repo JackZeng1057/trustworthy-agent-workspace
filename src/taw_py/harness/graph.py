@@ -156,15 +156,13 @@ def _first_state(
         "task_id": task_id,
         "contract": contract.model_dump(),
         "messages": messages,
-        "active_tools": _offered(
-            [
-                *(_workspace_tools(deps, contract) if has_workspace else []),
-                *_memory_tools(deps, contract),
-                *guide.tools,
-                *deps.extra_tools,
-            ],
-            files.needs_reader,
-        ),
+        "active_tools": [
+            *(_workspace_tools(deps, contract) if has_workspace else []),
+            *_memory_tools(deps, contract, recalled),
+            *guide.tools,
+            *([READ_ARTIFACT] if files.needs_reader else []),
+            *deps.extra_tools,
+        ],
         "seen_calls": [],
         "counters": empty_counters(),
         "status": "running",
@@ -191,19 +189,12 @@ def _recall(contract: TaskContract, deps: RunDeps, task_id: str) -> Recall:
     return deps.memory.recall(scopes_for(contract.workspace_root), contract.objective, task_id)
 
 
-def _memory_tools(deps: RunDeps, contract: TaskContract) -> list[str]:
+def _memory_tools(deps: RunDeps, contract: TaskContract, recalled: Recall) -> list[str]:
     if deps.memory is None or not contract.memory:
         return []
-    # The lookup tool depends on whether notes exist, not on what this question recalled, so
-    # follow-ups offer the same tools and the provider's cached prefix still matches (5.14).
-    stored = deps.memory.memories(scopes_for(contract.workspace_root))
-    return [PROPOSE_MEMORY, RECALL_MEMORY] if stored else [PROPOSE_MEMORY]
-
-
-def _offered(tools: list[str], needs_reader: bool) -> list[str]:
-    """Any tool may return a shortened preview that points to `read_artifact`, so it is offered
-    from the start rather than added mid-run, which would change the request's start (5.14)."""
-    return [*tools, READ_ARTIFACT] if tools or needs_reader else []
+    # The lookup tool is only worth its tokens when some notes did not come along. Offering
+    # it always, for a stable prefix, cost more than it saved in a real trial (agent.md 9.19).
+    return [PROPOSE_MEMORY, RECALL_MEMORY] if recalled.left_out else [PROPOSE_MEMORY]
 
 
 def _recalled_payload(recalled: Recall) -> dict[str, Any]:
