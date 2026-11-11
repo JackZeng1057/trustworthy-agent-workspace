@@ -33,6 +33,7 @@ from taw_py.harness.policy import sent_notes
 from taw_py.runtime import Runtime, open_runtime
 from taw_py.web.action_routes import mount_actions
 from taw_py.web.attachment_routes import AttachmentRef, mount_attachments, resolve
+from taw_py.web.browser_routes import mount_browser
 from taw_py.web.config_routes import mount_config
 from taw_py.web.memory_routes import mount_memory
 from taw_py.web.model_routes import known_model, mount_models
@@ -200,6 +201,7 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
     mount_skills(app, runner, settings, guarded)
     mount_attachments(app, runner, guarded)
     mount_config(app, runner, settings, guarded)
+    mount_browser(app, runner, guarded)
     mount_ui(app, runner, settings, guarded)
     return app
 

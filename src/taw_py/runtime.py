@@ -18,6 +18,8 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from taw_py.actions.service import ActionService
 from taw_py.adapters.action_store import SqliteActionStore
 from taw_py.adapters.attachment_store import AttachmentStore
+from taw_py.adapters.browser_driver import Browser, choose_browser
+from taw_py.adapters.browser_store import SqliteBrowserStore
 from taw_py.adapters.config import load_provider_config, setting
 from taw_py.adapters.conversations import ConversationStore
 from taw_py.adapters.delta_hub import DeltaHub
@@ -37,6 +39,7 @@ from taw_py.models.setup import from_adapters, from_config, route_location
 from taw_py.retrieval.service import Retrieval
 from taw_py.skills.service import SkillService
 from taw_py.tools.action_tools import register_action_tools
+from taw_py.tools.browser_tool import register_browser_tool
 from taw_py.tools.builtin import register_builtin_tools
 from taw_py.tools.catalog import ToolCatalog
 from taw_py.tools.mcp_tools import McpTools, load_mcp_tools
@@ -91,6 +94,9 @@ class Runtime:
     mcp: McpTools | None = None
     # What `run_controlled_shell` runs in; unavailable means the tool is not offered (5.15).
     sandbox: Capabilities | None = None
+    # The controlled browser and its run ledger; `inspect_web_page` only when ready (5.16).
+    browser: Browser = field(default_factory=lambda: Browser(None, None, "not configured"))
+    browser_ledger: SqliteBrowserStore | None = None
     _closers: list[Any] = field(default_factory=list)
 
     # Whether models come from the provider settings (False: adapters handed in, e.g. tests).
@@ -120,6 +126,19 @@ class Runtime:
         self._closers.clear()
 
 
+def _catalog() -> tuple[ToolCatalog, Capabilities, Browser]:
+    """The built-in tools; the shell and browser tools only where they can run (5.15, 5.16)."""
+    catalog = ToolCatalog()
+    register_builtin_tools(catalog)
+    register_action_tools(catalog)
+    register_memory_tools(catalog)
+    register_skill_tools(catalog)
+    sandbox = register_shell_tool(catalog, choose_sandbox(setting))
+    browser = choose_browser(setting)
+    register_browser_tool(catalog, browser)
+    return catalog, sandbox, browser
+
+
 def open_runtime(
     home: Path | None = None,
     model: ModelAdapter | None = None,
@@ -136,12 +155,8 @@ def open_runtime(
     observations = SqliteObservationStore(home / "taw.sqlite")
     fabric = (from_adapters((model, *more_models), observations) if model
               else from_config(load_provider_config(), observations))  # fmt: skip
-    catalog = ToolCatalog()
-    register_builtin_tools(catalog)
-    register_action_tools(catalog)
-    register_memory_tools(catalog)
-    register_skill_tools(catalog)
-    sandbox = register_shell_tool(catalog, choose_sandbox(setting))
+    catalog, sandbox, browser = _catalog()
+    browser_ledger = SqliteBrowserStore(home / "taw.sqlite")
     mcp: McpTools | None = load_mcp_tools(catalog)
     store = SqliteStore(home / "taw.sqlite")
     action_store = SqliteActionStore(home / "taw.sqlite")
@@ -160,7 +175,8 @@ def open_runtime(
                    skills=skills, attachments=AttachmentStore(home / "attachments"))  # fmt: skip
     conversations = ConversationStore(home / "taw.sqlite")
     closers: list[Any] = [store.close, checkpoints.close, conversations.close, action_store.close,
-                          memory_store.close, skill_store.close, observations.close]  # fmt: skip
+                          memory_store.close, skill_store.close, observations.close,
+                          browser_ledger.close]  # fmt: skip
     if retrieval:
         closers.append(retrieval.close)
     if mcp:
@@ -168,4 +184,5 @@ def open_runtime(
     return Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
                    configured=model is None,
                    actions=actions, memory=memory, fabric=fabric, skills=skills, mcp=mcp,
-                   sandbox=sandbox, _closers=closers)  # fmt: skip
+                   sandbox=sandbox, browser=browser, browser_ledger=browser_ledger,
+                   _closers=closers)  # fmt: skip

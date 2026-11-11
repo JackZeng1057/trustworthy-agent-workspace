@@ -30,6 +30,7 @@ from taw_py.harness.routing_step import observe_task, route_task
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.harness.tool_step import tools_node
 from taw_py.tools.action_tools import ACTION_TOOLS
+from taw_py.tools.browser_tool import INSPECT_PAGE
 from taw_py.tools.builtin import READ_ARTIFACT, SEARCH_WORKSPACE
 from taw_py.tools.memory_tools import PROPOSE_MEMORY, RECALL_MEMORY
 from taw_py.tools.shell_tool import RUN_SHELL
@@ -162,6 +163,8 @@ def _first_state(
             *_memory_tools(deps, contract, recalled),
             *guide.tools,
             *([READ_ARTIFACT] if files.needs_reader else []),
+            # Registered only when an allowlist and a driver are set (5.16).
+            *([INSPECT_PAGE] if INSPECT_PAGE in deps.catalog.names() else []),
             *deps.extra_tools,
         ],
         "seen_calls": [],

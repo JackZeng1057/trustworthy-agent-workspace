@@ -66,6 +66,7 @@ HELP = """/new              开始新对话（忘掉前面的问答）
 /model            看有哪些模型和各自的战绩；/model 名字 固定一个；/model auto 交回自动
 /good  /bad       评价上一个回答（会影响以后自动选模型）
 /files [关键字]   看工作区文件；/tools 工具目录；/mcp 看或增删 MCP 服务；/doctor 环境诊断
+/computer         看受控浏览器的状态和最近执行
 /context          看上下文用了多少
 /status           看本次会话的用量
 /clear            清屏

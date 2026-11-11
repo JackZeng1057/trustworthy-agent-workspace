@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from taw_py.adapters.mcp_config import McpConfigRefused, config_path, put_server, remove_server
 from taw_py.adapters.provider_file import overlay_path, overridden, read_overlay
 from taw_py.adapters.workspace import Workspace
+from taw_py.chat_computer import browser_state
 from taw_py.domain.execution import Capabilities
 from taw_py.domain.tools import ToolFailure
 
@@ -120,6 +121,7 @@ def doctor(session: ChatSession, _arg: str) -> None:
         ),
         ("工作区", _workspace_state(session.workspace)),
         ("沙箱命令", _sandbox_state(runtime.sandbox)),
+        ("受控浏览器", browser_state(runtime.browser)),
         ("数据目录", _home_state()),
         (
             "网页改配置",
