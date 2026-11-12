@@ -6,12 +6,14 @@ cap. Reading the file, recording decisions and the choke points live elsewhere.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from taw_py.domain.contract import Budget
+from taw_py.domain.memory import TEAM_PREFIX, Classification
 
 Role = Literal["owner", "admin", "operator", "member", "auditor", "service"]
 Permission = Literal[
@@ -19,7 +21,6 @@ Permission = Literal[
     "executor:execute", "mcp:connect", "mcp:call", "memory:propose", "memory:approve",
     "memory:read", "vault:read", "pack:register", "audit:read",
 ]  # fmt: skip
-Classification = Literal["public", "internal", "confidential", "restricted"]
 Code = Literal["allowed", "unknown_member", "permission_denied", "policy_denied",
                "task_budget_exceeded"]  # fmt: skip
 PERMISSIONS: tuple[Permission, ...] = get_args(Permission)
@@ -49,6 +50,15 @@ class Member(BaseModel):
     roles: tuple[Role, ...] = Field(min_length=1, max_length=6)
     token_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     disabled: bool = False
+    # Teams whose shared notes this person sees and may write (agent.md 5.22.3).
+    teams: tuple[str, ...] = Field(default=(), max_length=64)
+
+    @field_validator("teams")
+    @classmethod
+    def _team_ids(cls, teams: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not re.fullmatch(_ID, team) for team in teams):
+            raise ValueError("team ids are letters, digits and . _ : @ -")
+        return teams
 
     @model_validator(mode="after")
     def _separated(self) -> Member:
@@ -105,6 +115,13 @@ class EnterpriseConfig(BaseModel):
         if self.local_member not in ids:
             raise ValueError("local_member must be one of the members")
         return self
+
+    def team_scope(self, team: str) -> str:
+        return f"{TEAM_PREFIX}{self.organization}/{team}"
+
+    def team_scopes(self, actor: str | None) -> tuple[str, ...]:
+        member = self.member(actor)
+        return tuple(self.team_scope(team) for team in member.teams) if member else ()
 
     def member(self, actor: str | None) -> Member | None:
         """The active member behind `alice` or `member:alice`; None for anyone else."""

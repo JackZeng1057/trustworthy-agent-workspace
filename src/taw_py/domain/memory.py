@@ -20,8 +20,11 @@ from pydantic import BaseModel, ConfigDict, Field
 MemoryKind = Literal["procedural", "semantic", "episodic"]
 ProposalStatus = Literal["proposed", "published", "rejected"]
 MemoryStatus = Literal["active", "superseded", "revoked"]
+Classification = Literal["public", "internal", "confidential", "restricted"]
 
 USER_SCOPE = "user"
+# Notes shared by a team: `team:<organization>/<team>` (agent.md 5.22.3).
+TEAM_PREFIX = "team:"
 MAX_CONTENT_CHARS = 500
 MAX_SOURCE_CHARS = 200
 # What one task may carry of memory: about 500 estimated tokens.
@@ -57,6 +60,8 @@ class MemoryDraft(BaseModel):
     # The active memory this one replaces, when it corrects or updates it.
     supersedes: str | None = None
     task_id: str | None = None
+    # Team notes only: how sensitive it is; personal and workspace notes leave it unset.
+    classification: Classification | None = None
 
 
 class MemoryProposal(BaseModel):
@@ -90,6 +95,7 @@ class Memory(BaseModel):
     approved_by: str
     created: float
     expires_at: float | None = None
+    classification: Classification | None = None
 
     def live(self, now: float) -> bool:
         return self.status == "active" and (self.expires_at is None or self.expires_at > now)
@@ -130,6 +136,41 @@ class MemoryStore(Protocol):
     def uses(self, memory_id: str) -> int: ...
 
 
+def is_team(scope: str) -> bool:
+    return scope.startswith(TEAM_PREFIX)
+
+
+class TeamGate(Protocol):
+    """Who may see, write and recall team notes (agent.md 5.22.3)."""
+
+    def access(self, actor: str, scope: str, classification: str | None) -> None:
+        """Raise unless `actor` may write or decide a note of this team and class."""
+
+    def readable(self, scope: str, classification: str | None) -> bool:
+        """Whether a stored note may still be recalled under today's policy."""
+
+    def visible(self, actor: str, scope: str) -> bool: ...
+
+    def may_approve(self, actor: str) -> bool: ...
+
+
+class NoTeams:
+    """Enterprise features off: no team notes are written, shown or recalled."""
+
+    def access(self, actor: str, scope: str, classification: str | None) -> None:
+        if is_team(scope):
+            raise MemoryRefused("invalid", "Team notes need enterprise features (enterprise.json)")
+
+    def readable(self, scope: str, classification: str | None) -> bool:
+        return not is_team(scope)
+
+    def visible(self, actor: str, scope: str) -> bool:
+        return not is_team(scope)
+
+    def may_approve(self, actor: str) -> bool:
+        return True
+
+
 def workspace_scope(root: str) -> str:
     return f"workspace:{root}"
 
@@ -142,6 +183,8 @@ def scopes_for(workspace_root: str | None) -> tuple[str, ...]:
 def draft_hash(draft: MemoryDraft) -> str:
     """What an approval is bound to: the exact text, kind, scope, source and expiry."""
     shape = draft.model_dump(exclude={"task_id"})
+    if shape["classification"] is None:  # notes without one hash as they did before 5.22.3
+        del shape["classification"]
     return hashlib.sha256(
         json.dumps(shape, sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()

@@ -17,6 +17,7 @@ from taw_py.domain.memory import (
     MemoryKind,
     MemoryProposal,
     MemoryRefused,
+    is_team,
     scopes_for,
 )
 
@@ -38,7 +39,16 @@ def kind_of(word: str) -> MemoryKind | None:
 
 
 def _where(scope: str) -> str:
+    if is_team(scope):
+        return f"团队 {scope.rsplit('/', 1)[-1]}"
     return GLOBAL if scope == USER_SCOPE else "本工作区"
+
+
+def _scopes(session: ChatSession) -> tuple[str, ...]:
+    """This workspace's and the person's own notes, and their teams' (agent.md 5.22.3)."""
+    runtime = session.runtime
+    teams = runtime.enterprise.config.team_scopes(runtime.actor) if runtime.enterprise else ()
+    return (*scopes_for(session.workspace), *teams)
 
 
 def _line(memory: Memory) -> str:
@@ -91,7 +101,7 @@ def remember(session: ChatSession, arg: str) -> None:
 
 def forget(session: ChatSession, arg: str) -> None:
     memory = session.runtime.memory
-    live = [m for m in memory.memories(scopes_for(session.workspace)) if m.status == "active"]
+    live = [m for m in memory.memories(_scopes(session)) if m.status == "active"]
     matches = [m for m in live if arg and m.id.startswith(arg)]
     if len(matches) != 1:
         session.say("没找到这个编号（或不唯一）。用 /memory 看编号。", "red")
@@ -121,7 +131,7 @@ def show_memory(session: ChatSession, arg: str) -> None:
     elif word in {"yes", "no"}:
         _decide(session, word == "yes", rest.strip())
         return
-    memory, scopes = session.runtime.memory, scopes_for(session.workspace)
+    memory, scopes = session.runtime.memory, _scopes(session)
     live = [m for m in memory.memories(scopes) if m.status == "active"]
     waiting = [p for p in memory.proposals(status="proposed") if p.draft.scope in scopes]
     session.say(f"记忆：{'开' if session.memory else '关'} · 已记住 {len(live)} 条（{HOW}）", "dim")

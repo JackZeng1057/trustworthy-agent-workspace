@@ -8,7 +8,22 @@ const KINDS = { procedural: "做法", semantic: "知识", episodic: "经历" };
 const HOW = "做法每次任务都带上；知识和经历只在和问题相关时带上。";
 const STATUS = { active: ["生效中", "green"], superseded: ["已被替换", ""], revoked: ["已忘掉", ""] };
 
-const where = (scope) => (scope === "user" ? "全局" : folderName(scope.replace(/^workspace:/, "")));
+const CLASSES = { public: "公开", internal: "内部", confidential: "机密" };
+// Team notes (agent.md 5.22.3) read "团队 finance · 内部".
+function where(scope, classification) {
+  if (scope.startsWith("team:")) return `团队 ${scope.split("/").pop()} · ${CLASSES[classification] || classification}`;
+  return scope === "user" ? "全局" : folderName(scope.replace(/^workspace:/, ""));
+}
+
+// The teams the caller belongs to, when enterprise features are on; none otherwise.
+async function myTeams() {
+  try {
+    const status = await api("/enterprise/status");
+    return status.enabled && status.you ? status.you.teams : [];
+  } catch {
+    return [];
+  }
+}
 
 function decide(proposal, approve) {
   const base = `/memory/proposals/${proposal.id}`;
@@ -19,7 +34,7 @@ function decide(proposal, approve) {
 function proposalCard(proposal, onDecided) {
   const card = el("section", "memory-card");
   const head = el("div", "memory-head");
-  head.append(el("span", "badge orange", `想记住 · ${KINDS[proposal.kind]} · ${where(proposal.scope)}`));
+  head.append(el("span", "badge orange", `想记住 · ${KINDS[proposal.kind]} · ${where(proposal.scope, proposal.classification)}`));
   const problem = el("p", "problem");
   const yes = button("primary", "记住", () => act(true));
   const no = button("ghost", "不记", () => act(false));
@@ -67,18 +82,28 @@ function addForm(refresh) {
   place.setAttribute("aria-label", "范围");
   place.append(new Option("全局（所有工作区）", ""));
   for (const root of state.info?.workspaces || []) place.append(new Option(`只在 ${folderName(root)}`, root));
+  const level = el("select");
+  level.setAttribute("aria-label", "密级");
+  for (const [value, label] of Object.entries(CLASSES)) level.append(new Option(`密级：${label}`, value));
+  level.value = "internal";
+  level.hidden = true;
+  myTeams().then((teams) => teams.forEach((team) => place.append(new Option(`团队 ${team}（成员可见）`, `team:${team}`))));
+  place.addEventListener("change", () => { level.hidden = !place.value.startsWith("team:"); });
   const problem = el("p", "problem");
   const save = button("primary", "记住", null);
   save.type = "submit";
   const bar = el("div", "memory-form-bar");
-  bar.append(kind, place, save);
+  bar.append(kind, place, level, save);
   form.append(text, bar, problem);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!text.value.trim()) return;
     problem.textContent = "";
     try {
-      await post("/memory", { kind: kind.value, content: text.value.trim(), workspace: place.value || null });
+      const team = place.value.startsWith("team:") ? place.value.slice(5) : null;
+      const body = team ? { kind: kind.value, content: text.value.trim(), team, classification: level.value }
+        : { kind: kind.value, content: text.value.trim(), workspace: place.value || null };
+      await post("/memory", body);
       refresh();
     } catch (error) {
       problem.textContent = `没有记：${error.message}`;
@@ -92,7 +117,7 @@ function memoryRow(memory, refresh) {
   const head = el("div", "action-head");
   const what = el("div", "what");
   const [label, tone] = STATUS[memory.status] || [memory.status, ""];
-  what.append(el("b", "", memory.content), el("small", "", `${KINDS[memory.kind]} · ${where(memory.scope)} · 来源 ${memory.source}`
+  what.append(el("b", "", memory.content), el("small", "", `${KINDS[memory.kind]} · ${where(memory.scope, memory.classification)} · 来源 ${memory.source}`
     + ` · ${clock(memory.created)} · 被 ${memory.uses} 个任务用过${memory.version > 1 ? ` · 第 ${memory.version} 版` : ""}`));
   head.append(what, el("span", `badge ${tone}`, label));
   if (memory.status === "active") {

@@ -50,6 +50,8 @@ against the role and the organization policy each time, with every decision reco
 `taw enterprise audit export /abs/path.jsonl` appends tasks, approvals, browser and multi-agent runs
 and permission decisions to an owner-only, hash-chained JSON Lines file (ids, hashes and statuses,
 never question text, file contents or tool output); `taw enterprise audit verify` checks the chain.
+Members can belong to teams (`"teams": ["finance"]`); `taw memory add --team finance` (or the memory
+page) shares a classified note that only that team sees and recalls, after approval by the exact text.
 
 Answers are written to the terminal and the page as the model produces them; `TAW_PY_STREAM=off`
 turns that off.

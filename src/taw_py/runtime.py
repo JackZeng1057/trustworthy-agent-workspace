@@ -38,6 +38,7 @@ from taw_py.domain.events import ModelAdapter
 from taw_py.domain.execution import Capabilities
 from taw_py.domain.orchestration import Coordinator
 from taw_py.enterprise.service import Enterprise
+from taw_py.enterprise.teams import EnterpriseTeams
 from taw_py.harness.state import RunDeps
 from taw_py.memory.service import MemoryService
 from taw_py.models.fabric import ModelFabric
@@ -228,6 +229,7 @@ def _govern(runtime: Runtime, enterprise: Enterprise) -> None:
     """Point every choke point at the gate: services, packs, MCP tool owners."""
     runtime.actions.authorize = runtime.memory.authorize = enterprise.authorize
     runtime.skills.authorize = enterprise.authorize
+    runtime.memory.teams = EnterpriseTeams(enterprise)
     # Read through each time: the file may change while the program runs.
     runtime.skills.pack_allowed = lambda pack: enterprise.config.policy.pack_allowed(pack)  # noqa: PLW0108
     enterprise.mcp_server = lambda name: runtime.mcp.owners.get(name) if runtime.mcp else None

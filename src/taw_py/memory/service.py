@@ -19,9 +19,12 @@ from taw_py.domain.memory import (
     MemoryProposal,
     MemoryRefused,
     MemoryStore,
+    NoTeams,
     Recall,
+    TeamGate,
     check_content,
     draft_hash,
+    is_team,
     relevance,
     score,
     select,
@@ -37,6 +40,8 @@ class MemoryService:
         self._lock = threading.RLock()
         # Asked before a person's decision counts (agent.md 5.22.1); off, nobody is checked.
         self.authorize: Authorize = allow_all
+        # Who may see, write and recall team notes; off, there are none (agent.md 5.22.3).
+        self.teams: TeamGate = NoTeams()
 
     def now(self) -> float:
         return self._now()
@@ -48,6 +53,8 @@ class MemoryService:
         draft = draft.model_copy(update={"content": draft.content.strip(),
                                          "source": draft.source.strip()})  # fmt: skip
         check_content(draft.content)
+        if is_team(draft.scope) and draft.classification in (None, "restricted"):
+            raise MemoryRefused("invalid", "A team note needs a classification below restricted")
         digest = draft_hash(draft)
         with self._lock:
             live = [m for m in self._store.memories((draft.scope,)) if m.live(self._now())]
@@ -64,9 +71,18 @@ class MemoryService:
             self._store.save_proposal(proposal)
         return proposal
 
+    def share(self, draft: MemoryDraft, actor: str) -> Memory | MemoryProposal:
+        """A team note a person wrote: in effect at once when they may approve, else for review."""
+        self._team(actor, draft)
+        if self.teams.may_approve(actor):
+            return self.remember(draft, actor)
+        self.authorize(actor, "memory:propose", draft.scope)
+        return self.propose(draft.model_copy(update={"confidence": 1.0}), actor)
+
     def remember(self, draft: MemoryDraft, actor: str = USER_ACTOR) -> Memory:
         """A note the person wrote themself: proposed and approved in one step."""
         self.authorize(actor, "memory:approve", "memory:new")
+        self._team(actor, draft)
         proposal = self.propose(draft.model_copy(update={"confidence": 1.0}), actor)
         return self._publish(proposal.id, proposal.proposal_hash, actor)
 
@@ -75,6 +91,7 @@ class MemoryService:
     def approve(self, proposal_id: str, proposal_hash: str, actor: str) -> Memory:
         """Publish exactly the text that was shown; the hash proves it is that text."""
         self.authorize(actor, "memory:approve", f"memory-proposal:{proposal_id}")
+        self._team(actor, self._proposal(proposal_id).draft)
         return self._publish(proposal_id, proposal_hash, actor)
 
     def _publish(self, proposal_id: str, proposal_hash: str, actor: str) -> Memory:
@@ -96,7 +113,7 @@ class MemoryService:
                 version=(replaced.version + 1) if replaced else 1,
                 content_hash=proposal.proposal_hash, supersedes=replaced.id if replaced else None,
                 proposal_id=proposal.id, approved_by=actor, created=now,
-                expires_at=draft.expires_at,
+                expires_at=draft.expires_at, classification=draft.classification,
             )  # fmt: skip
             self._store.save_memory(memory)
             self._store.save_proposal(proposal.model_copy(update={
@@ -106,6 +123,7 @@ class MemoryService:
 
     def reject(self, proposal_id: str, actor: str) -> MemoryProposal:
         self.authorize(actor, "memory:approve", f"memory-proposal:{proposal_id}")
+        self._team(actor, self._proposal(proposal_id).draft)
         with self._lock:
             proposal = self._proposal(proposal_id)
             if proposal.status == "rejected":
@@ -120,6 +138,8 @@ class MemoryService:
     def revoke(self, memory_id: str, actor: str = USER_ACTOR) -> Memory:
         """Stop a memory from being recalled; the record stays for the history."""
         self.authorize(actor, "memory:approve", f"memory:{memory_id}")
+        found = self._memory(memory_id)
+        self.teams.access(actor, found.scope, found.classification)
         with self._lock:
             memory = self._memory(memory_id)
             if memory.status != "revoked":
@@ -131,7 +151,7 @@ class MemoryService:
 
     def recall(self, scopes: tuple[str, ...], objective: str, task_id: str | None = None) -> Recall:
         """What a task starts with, within the budget; the use is recorded against the task."""
-        recalled = select(self._store.memories(scopes), objective, self._now())
+        recalled = select(self._readable(scopes), objective, self._now())
         if task_id and recalled.memories:
             self._store.record_use([m.id for m in recalled.memories], task_id, self._now())
         return recalled
@@ -139,7 +159,7 @@ class MemoryService:
     def search(self, scopes: tuple[str, ...], query: str, limit: int = 5) -> list[Memory]:
         """Live memories that share terms with `query`, best first (for `recall_memory`)."""
         wanted, now = terms(query), self._now()
-        live = [m for m in self._store.memories(scopes) if m.live(now)]
+        live = [m for m in self._readable(scopes) if m.live(now)]
         matching = [m for m in live if relevance(wanted, m) > 0]
         return sorted(matching, key=lambda m: (-score(wanted, m, now), m.id))[:limit]
 
@@ -159,6 +179,17 @@ class MemoryService:
 
     def uses(self, memory_id: str) -> int:
         return self._store.uses(memory_id)
+
+    def visible(self, actor: str, scope: str) -> bool:
+        """Whether `actor` may see notes of `scope` (team notes: members only)."""
+        return self.teams.visible(actor, scope)
+
+    def _readable(self, scopes: tuple[str, ...]) -> list[Memory]:
+        found = self._store.memories(scopes)
+        return [m for m in found if self.teams.readable(m.scope, m.classification)]
+
+    def _team(self, actor: str, draft: MemoryDraft) -> None:
+        self.teams.access(actor, draft.scope, draft.classification)
 
     def _proposal(self, proposal_id: str) -> MemoryProposal:
         proposal = self._store.get_proposal(proposal_id)

@@ -125,6 +125,7 @@ def _memory(conn: sqlite3.Connection, since: float) -> Iterator[AuditItem]:
     for p in _decided(conn, "memory_proposals", since):
         draft = p.get("draft", {})
         detail = {"kind": draft.get("kind"), "scope": draft.get("scope"),
+                  "classification": draft.get("classification"),
                   **_pick("proposal_hash", "status", "memory_id", "proposed_by")(p)}  # fmt: skip
         yield AuditItem(p["decided"], "memory", p["id"], f"memory.{p['status']}", p["id"],
                         p.get("decided_by"), detail)  # fmt: skip

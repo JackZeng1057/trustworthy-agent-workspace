@@ -140,7 +140,7 @@ class Enterprise:
         config = self.config
         member = config.member(actor)
         you = None if member is None else {
-            "id": member.id, "roles": list(member.roles),
+            "id": member.id, "roles": list(member.roles), "teams": list(member.teams),
             "permissions": sorted(member.permissions()),
         }  # fmt: skip
         active = sum(1 for m in config.members if not m.disabled)

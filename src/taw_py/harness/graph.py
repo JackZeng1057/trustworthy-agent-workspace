@@ -17,7 +17,7 @@ from taw_py.adapters.workspace import Workspace
 from taw_py.domain.attachments import AttachmentRefused
 from taw_py.domain.budget import empty_counters
 from taw_py.domain.contract import TaskContract, make_contract, reseal
-from taw_py.domain.memory import Recall, render, scopes_for
+from taw_py.domain.memory import Recall, render
 from taw_py.domain.models import RoutingError
 from taw_py.enterprise.service import EnterpriseDenied
 from taw_py.harness.approval_step import approval_node
@@ -28,7 +28,7 @@ from taw_py.harness.guidance_step import guidance
 from taw_py.harness.model_step import model_node, route_after_model
 from taw_py.harness.policy import first_messages
 from taw_py.harness.routing_step import observe_task, route_task
-from taw_py.harness.state import AgentState, RunDeps, contract_of
+from taw_py.harness.state import AgentState, RunDeps, contract_of, memory_scopes
 from taw_py.harness.tool_step import tools_node
 from taw_py.tools.action_tools import ACTION_TOOLS
 from taw_py.tools.browser_tool import INSPECT_PAGE
@@ -218,7 +218,7 @@ def _recall(contract: TaskContract, deps: RunDeps, task_id: str) -> Recall:
     """Approved notes for this task, picked once at the start (agent.md 5.7)."""
     if deps.memory is None or not contract.memory:
         return Recall()
-    return deps.memory.recall(scopes_for(contract.workspace_root), contract.objective, task_id)
+    return deps.memory.recall(memory_scopes(contract, deps), contract.objective, task_id)
 
 
 def _memory_tools(deps: RunDeps, contract: TaskContract, recalled: Recall) -> list[str]:

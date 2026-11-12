@@ -7,11 +7,10 @@ from typing import Any
 
 from taw_py.adapters.workspace import Workspace
 from taw_py.domain.budget import BudgetExceeded, Counters, before_tool_call
-from taw_py.domain.memory import scopes_for
 from taw_py.domain.messages import Message, ToolCall, tool
 from taw_py.domain.tools import ToolFailure, call_fingerprint
 from taw_py.enterprise.service import EnterpriseDenied
-from taw_py.harness.state import AgentState, RunDeps, contract_of
+from taw_py.harness.state import AgentState, RunDeps, contract_of, memory_scopes
 from taw_py.tools.action_tools import ACTION_TOOLS
 from taw_py.tools.builtin import READ_ARTIFACT
 from taw_py.tools.catalog import ToolContext
@@ -26,7 +25,7 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     context = ToolContext(
         task_id=state["task_id"], artifacts=deps.store, workspace=Workspace(root) if root else None,
         searcher=searcher, actions=deps.actions, autonomy=contract.autonomy,
-        memory=deps.memory if contract.memory else None, scopes=scopes_for(root),
+        memory=deps.memory if contract.memory else None, scopes=memory_scopes(contract, deps),
         skills=deps.skills if contract.skills else None,
     )  # fmt: skip
     turn = _Turn(state, deps, context, contract.principal)
