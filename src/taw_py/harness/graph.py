@@ -25,7 +25,7 @@ from taw_py.harness.check_step import check_node, route_after_check
 from taw_py.harness.context_step import context_node
 from taw_py.harness.guidance_step import guidance
 from taw_py.harness.model_step import model_node, route_after_model
-from taw_py.harness.policy import first_messages, notes_event
+from taw_py.harness.policy import first_messages
 from taw_py.harness.routing_step import observe_task, route_task
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.harness.tool_step import tools_node
@@ -150,8 +150,6 @@ def _first_state(
         refused = ""
     notes = "\n\n".join(part for part in (render(recalled), guide.skills, files.text) if part)
     messages = first_messages(contract, has_workspace, notes, guide.rules)
-    if (sent := notes_event(notes)) is not None:
-        deps.store.append(task_id, "request.notes", sent)
     if files.images:
         messages[-1] = {**messages[-1], "images": files.images}
     state: AgentState = {

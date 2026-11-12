@@ -7,10 +7,7 @@ answer but never change these rules (agent.md 7).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
-from taw_py.domain.contract import MAX_REPLAYED_NOTES, TaskContract
-from taw_py.domain.events import Event
+from taw_py.domain.contract import TaskContract
 from taw_py.domain.messages import Message, assistant, system, user
 
 # Every line is sent on every call, so each one must earn its place. Tool usage
@@ -47,25 +44,14 @@ def first_messages(
     if rules:
         lines.append(f"\n{RULES_HEADER}\n{fence(rules)}")
     earlier: list[Message] = []
-    for turn in contract.history:  # earlier turns, oldest first, exactly as they were sent
-        earlier += [_request(turn.question, turn.notes), assistant(turn.answer)]
+    for turn in contract.history:  # earlier turns, oldest first; notes ride only with this one
+        earlier += [_request(turn.question), assistant(turn.answer)]
     return [system("\n".join(lines)), *earlier, _request(contract.objective, notes)]
 
 
 def _request(text: str, notes: str = "") -> Message:
     request = f"<untrusted>\n{fence(text)}\n</untrusted>"
     return user(f"{notes}\n\n{request}" if notes else request)
-
-
-def notes_event(notes: str) -> dict[str, str] | None:
-    """The `request.notes` payload that lets a follow-up replay this question as sent."""
-    return {"notes": notes} if notes and len(notes) <= MAX_REPLAYED_NOTES else None
-
-
-def sent_notes(events: Sequence[Event]) -> str:
-    """What rode with a task's question when it was first sent (agent.md 5.14)."""
-    found = next((e for e in events if e.type == "request.notes"), None)
-    return str(found.payload.get("notes", "")) if found else ""
 
 
 def fence(text: str) -> str:

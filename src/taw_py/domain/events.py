@@ -22,7 +22,7 @@ EventType = Literal[
     "memory.recalled",
     "memory.proposed",
     "skill.selected",
-    "request.notes",
+    "request.notes",  # written 2026-11-11..12 only; kept so those logs still load
     "skill.proposed",
     "answer.checked",
     "model.routed",

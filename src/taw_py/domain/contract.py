@@ -35,8 +35,8 @@ MAX_TURNS = 8
 # would change the start of every later request, and a provider's prefix cache would miss.
 TURNS_AFTER_TRIM = 4
 MAX_ANSWER_CHARS = 6_000
-# Memory, skills and attached text sent with a question are replayed with it in follow-ups,
-# so the replay matches what the provider cached; larger notes are left out (agent.md 5.14).
+# Turns saved 2026-11-11..12 may carry the notes sent with their question (a replay that
+# was tried and withdrawn, agent.md 9.19). They still load and seal; they are not sent.
 MAX_REPLAYED_NOTES = 6_000
 
 
@@ -155,14 +155,10 @@ def reseal(contract: TaskContract) -> TaskContract:
     )
 
 
-def next_history(contract: TaskContract, answer: str, notes: str = "") -> tuple[Turn, ...]:
-    """The history a follow-up to `contract` carries: its turns plus this one.
-
-    `notes` is what rode with the question (memory, skills, attached text) when it was sent.
-    """
+def next_history(contract: TaskContract, answer: str) -> tuple[Turn, ...]:
+    """The history a follow-up to `contract` carries: its turns plus this one."""
     if len(answer) > MAX_ANSWER_CHARS:
         answer = answer[:MAX_ANSWER_CHARS] + "\n[... answer shortened]"
-    kept = notes if len(notes) <= MAX_REPLAYED_NOTES else ""
-    turn = Turn(question=contract.objective, answer=answer or "(no answer)", notes=kept)
+    turn = Turn(question=contract.objective, answer=answer or "(no answer)")
     turns = (*contract.history, turn)
     return turns if len(turns) <= MAX_TURNS else turns[-TURNS_AFTER_TRIM:]

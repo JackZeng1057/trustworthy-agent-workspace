@@ -29,7 +29,6 @@ from taw_py.domain.checks import OutputChecks
 from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw_py.domain.skills import Mode
 from taw_py.harness.graph import resume_task, run_contract
-from taw_py.harness.policy import sent_notes
 from taw_py.runtime import Runtime, open_runtime
 from taw_py.web.action_routes import mount_actions
 from taw_py.web.attachment_routes import AttachmentRef, mount_attachments, resolve
@@ -152,7 +151,7 @@ class TaskRunner:
                 raise HTTPException(409, "Previous task is still running")
         contract = TaskContract.model_validate(events[0].payload["contract"])
         answer = self.runtime.deps.store.answer(previous) or ""
-        return next_history(contract, answer, sent_notes(events))
+        return next_history(contract, answer)
 
     def view(self, task_id: str) -> TaskView | None:
         events = self.runtime.deps.store.events(task_id)
