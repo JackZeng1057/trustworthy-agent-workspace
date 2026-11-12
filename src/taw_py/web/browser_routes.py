@@ -15,12 +15,12 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.domain.browser import BrowserPlan, BrowserPolicy, BrowserRefused
+from taw_py.web.identity import Actor
 
 if TYPE_CHECKING:
     from taw_py.api import TaskRunner
     from taw_py.runtime import Runtime
 
-ACTOR = "user:api"
 PAGE_CHARS = 12_000
 _STATUS = {"invalid": 400, "approval": 403, "driver": 502}
 
@@ -43,8 +43,11 @@ def _policy(runtime: Runtime) -> BrowserPolicy:
     return runtime.browser.policy
 
 
-def _execute(runtime: Runtime, request: ExecuteRequest) -> dict[str, Any]:
+def _execute(runtime: Runtime, request: ExecuteRequest, who: str) -> dict[str, Any]:
     """Authorize, write the run to the ledger, run it, and record how it ended."""
+    if runtime.enterprise is not None:  # a person's plan may click and type (5.22.1)
+        runtime.enterprise.require(who, "executor:execute", "browser:plan",
+                                   runtime.enterprise.network())  # fmt: skip
     ledger = runtime.browser_ledger
     if not runtime.browser.ready or ledger is None:
         raise HTTPException(409, f"Browser is not set up: {runtime.browser.reason}")
@@ -52,7 +55,7 @@ def _execute(runtime: Runtime, request: ExecuteRequest) -> dict[str, Any]:
         evaluated = _policy(runtime).authorize(request.plan, request.plan_hash, request.nonce)
     except BrowserRefused as error:
         raise _refused(error) from error
-    execution_id = ledger.started(evaluated, ACTOR)
+    execution_id = ledger.started(evaluated, who)
     try:
         view = runtime.browser.run(request.plan)
     except BrowserRefused as error:
@@ -82,8 +85,8 @@ def mount_browser(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None:
         return {"plan_hash": plan_hash, "nonce": nonce}
 
     @app.post("/browser/plans/execute", dependencies=guarded)
-    def execute(request: ExecuteRequest) -> dict[str, Any]:
-        return _execute(runtime, request)
+    def execute(request: ExecuteRequest, who: Actor) -> dict[str, Any]:
+        return _execute(runtime, request, who)
 
     _mount_reading(app, runner, guarded)
 

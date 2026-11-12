@@ -23,7 +23,6 @@ from taw_py.domain.memory import (
 if TYPE_CHECKING:
     from taw_py.chat import ChatSession
 
-ACTOR = "user:terminal"
 KINDS: dict[MemoryKind, str] = {"procedural": "做法", "semantic": "知识", "episodic": "经历"}
 GLOBAL = "全局"
 HOW = "做法每次都带上；知识和经历只在和问题相关时带上"
@@ -63,10 +62,10 @@ def review_memory(session: ChatSession, task_id: str) -> None:
             session.say("先不决定。/memory 里能再看到它。", "dim")
             return
         if reply in YES:
-            memory.approve(proposal.id, proposal.proposal_hash, ACTOR)
+            memory.approve(proposal.id, proposal.proposal_hash, session.runtime.actor)
             session.say("已记住。", "dim")
         else:
-            memory.reject(proposal.id, ACTOR)
+            memory.reject(proposal.id, session.runtime.actor)
             session.say("没有记。", "dim")
 
 
@@ -83,7 +82,7 @@ def remember(session: ChatSession, arg: str) -> None:
     scope = USER_SCOPE if everywhere or not session.workspace else scopes_for(session.workspace)[1]
     draft = MemoryDraft(kind=kind or "procedural", scope=scope, content=text, source="user said")
     try:
-        saved = session.runtime.memory.remember(draft, ACTOR)
+        saved = session.runtime.memory.remember(draft, session.runtime.actor)
     except (MemoryRefused, ValueError) as error:
         session.say(f"没有记：{error}", "red")
         return
@@ -97,7 +96,7 @@ def forget(session: ChatSession, arg: str) -> None:
     if len(matches) != 1:
         session.say("没找到这个编号（或不唯一）。用 /memory 看编号。", "red")
         return
-    memory.revoke(matches[0].id)
+    memory.revoke(matches[0].id, session.runtime.actor)
     session.say(f"已忘掉：{matches[0].content}", "dim")
 
 
@@ -107,10 +106,10 @@ def _decide(session: ChatSession, approve: bool, prefix: str) -> None:
     if len(matches) != 1:
         session.say("没找到这条待定的记忆（或编号不唯一）。", "red")
     elif approve:
-        memory.approve(matches[0].id, matches[0].proposal_hash, ACTOR)
+        memory.approve(matches[0].id, matches[0].proposal_hash, session.runtime.actor)
         session.say("已记住。", "dim")
     else:
-        memory.reject(matches[0].id, ACTOR)
+        memory.reject(matches[0].id, session.runtime.actor)
         session.say("没有记。", "dim")
 
 

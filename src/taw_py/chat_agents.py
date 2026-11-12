@@ -55,6 +55,9 @@ def _run(session: ChatSession, given: PlanInput) -> OrchestrationResult | None:
     service = session.runtime.orchestration
     assert service is not None
     service.coordinator.plan(given)  # refuse before printing anything
+    if session.runtime.enterprise:  # each worker is then checked as a task (agent.md 5.22.1)
+        session.runtime.enterprise.require(session.runtime.actor, "task:create",
+                                           "orchestration:new")  # fmt: skip
     cancel, outcome = threading.Event(), {}
     failure: list[Exception] = []
     session.say(f"分给 {len(given.workers)} 个助手同时做（只读，共用预算 "
@@ -63,7 +66,7 @@ def _run(session: ChatSession, given: PlanInput) -> OrchestrationResult | None:
 
     def work() -> None:
         try:
-            outcome["result"] = service.run(given, cancel)[1]
+            outcome["result"] = service.run(given, cancel, session.runtime.principal)[1]
         except Exception as error:  # shown below; the ledger already has it
             failure.append(error)
 

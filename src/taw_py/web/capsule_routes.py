@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.capsules.service import file_hasher, pack, prepare_rerun
 from taw_py.domain.capsule import CapsuleRefused, changed_files, compared, verified
+from taw_py.web.identity import Actor
 
 if TYPE_CHECKING:
     from taw_py.api import ApiSettings, TaskRunner
@@ -57,7 +58,7 @@ def mount_capsules(
         return {"valid": True, "task_id": found.task_id, "changed_files": changed}
 
     @app.post("/capsules/rerun", status_code=202, dependencies=guarded)
-    def rerun(request: RerunRequest) -> dict[str, Any]:
+    def rerun(request: RerunRequest, who: Actor) -> dict[str, Any]:
         try:
             found = verified(request.capsule)
             if found.contract.workspace_root:
@@ -66,7 +67,11 @@ def mount_capsules(
             contract, changed = prepare_rerun(found, request.model, models)
         except CapsuleRefused as error:
             raise HTTPException(400, str(error)) from error
-        return {"task_id": runner.start(contract), "status": "running", "changed_files": changed}
+        return {
+            "task_id": runner.start(contract, who),
+            "status": "running",
+            "changed_files": changed,
+        }
 
     @app.get("/capsules/compare/{original}/{rerun_id}", dependencies=guarded)
     def compare(original: str = ORIGINAL, rerun_id: str = RERUN) -> dict[str, Any]:

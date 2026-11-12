@@ -19,6 +19,7 @@ from taw_py.domain.budget import empty_counters
 from taw_py.domain.contract import TaskContract, make_contract, reseal
 from taw_py.domain.memory import Recall, render, scopes_for
 from taw_py.domain.models import RoutingError
+from taw_py.enterprise.service import EnterpriseDenied
 from taw_py.harness.approval_step import approval_node
 from taw_py.harness.attachment_step import Attached, attached
 from taw_py.harness.check_step import check_node, route_after_check
@@ -120,6 +121,11 @@ def run_contract(
     workspace = Workspace(contract.workspace_root) if contract.workspace_root else None
     task_id = task_id or str(uuid.uuid4())
     deps.store.append(task_id, "run.started", {"contract": contract.model_dump()})
+    if denied := _denied(contract, deps):  # before anything is recalled or read (5.22.1)
+        failure = {"status": "failed", "error": denied, "counters": dict(empty_counters())}
+        deps.store.append(task_id, "run.failed", failure)
+        return RunResult(task_id=task_id, status="failed", answer="", error=denied,
+                         counters=failure["counters"])  # type: ignore[arg-type]  # fmt: skip
     state, recalled, refused = _first_state(contract, deps, task_id, workspace is not None)
     if recalled.memories:
         deps.store.append(task_id, "memory.recalled", _recalled_payload(recalled))
@@ -159,15 +165,19 @@ def _first_state(
         "task_id": task_id,
         "contract": contract.model_dump(),
         "messages": messages,
-        "active_tools": [
-            *(_workspace_tools(deps, contract) if has_workspace else []),
-            *_memory_tools(deps, contract, recalled),
-            *guide.tools,
-            *([READ_ARTIFACT] if files.needs_reader else []),
-            # Registered only when an allowlist and a driver are set (5.16).
-            *([INSPECT_PAGE] if INSPECT_PAGE in deps.catalog.names() else []),
-            *deps.extra_tools,
-        ],
+        "active_tools": _offered(
+            deps,
+            contract,
+            [
+                *(_workspace_tools(deps, contract) if has_workspace else []),
+                *_memory_tools(deps, contract, recalled),
+                *guide.tools,
+                *([READ_ARTIFACT] if files.needs_reader else []),
+                # Registered only when an allowlist and a driver are set (5.16).
+                *([INSPECT_PAGE] if INSPECT_PAGE in deps.catalog.names() else []),
+                *deps.extra_tools,
+            ],
+        ),
         "seen_calls": [],
         "counters": empty_counters(),
         "status": "running",
@@ -178,6 +188,21 @@ def _first_state(
         "model_id": "",
     }
     return state, recalled, refused
+
+
+def _denied(contract: TaskContract, deps: RunDeps) -> str:
+    """Why the task's creator may not start it; '' when they may or nobody checks."""
+    if deps.enterprise is None:
+        return ""
+    decision = deps.enterprise.admit(contract)
+    return "" if decision.allowed else str(EnterpriseDenied(decision))
+
+
+def _offered(deps: RunDeps, contract: TaskContract, names: list[str]) -> list[str]:
+    """Tools the creator could not call are not shown: a refused call wastes a turn."""
+    if deps.enterprise is None:
+        return names
+    return deps.enterprise.offered(contract.principal, names)
 
 
 def _workspace_tools(deps: RunDeps, contract: TaskContract) -> list[str]:
@@ -223,6 +248,8 @@ def resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[A
     contract = contract_of(snapshot.values)  # type: ignore[arg-type]
     if reseal(contract).content_hash != contract.content_hash:
         raise ValueError("Task Contract changed after the checkpoint")
+    if denied := _denied(contract, deps):  # the policy may have changed since (5.22.1)
+        raise ValueError(denied)
     if not snapshot.next:
         return _result(snapshot.values)
     routed = snapshot.values.get("model_id")

@@ -1,6 +1,7 @@
 // Workbench pages: tools and diagnostics, capabilities and safety; helpers the settings pages share.
 import { api } from "./api.js";
 import { $, button, el, rows, tokens } from "./dom.js";
+import { enterpriseCard } from "./enterprise.js";
 import { state } from "./state.js";
 
 export function page(eyebrow, title, lead, children) {
@@ -91,6 +92,7 @@ export function renderSafety() {
   page("Runtime", "能力与安全", "模型、工具和安全边界都在这里检查。", [
     card("当前使用的大模型", [facts]),
     card("安全边界", [bullets]),
+    enterpriseCard(),
   ]);
 }
 

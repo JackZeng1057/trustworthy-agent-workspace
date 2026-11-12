@@ -17,7 +17,6 @@ from taw_py.skills.project import project_rules, project_skills
 if TYPE_CHECKING:
     from taw_py.chat import ChatSession
 
-ACTOR = "user:terminal"
 MODES: dict[str, Mode] = {"/work": "work", "/research": "research", "/docs": "docs"}
 _USAGE = "用法：/skills on|off [包名] · /skills yes|no 编号 · /skills undo 名字"
 
@@ -57,10 +56,10 @@ def _settle(session: ChatSession, proposal: SkillProposal, approve: bool) -> Non
     skills = session.runtime.skills
     try:
         if approve:
-            saved = skills.approve(proposal.id, proposal.proposal_hash, ACTOR)
+            saved = skills.approve(proposal.id, proposal.proposal_hash, session.runtime.actor)
             session.say(f"已采用「{saved.name}」第 {saved.version} 版。", "dim")
         else:
-            skills.reject(proposal.id, ACTOR)
+            skills.reject(proposal.id, session.runtime.actor)
             session.say("没有采用。", "dim")
     except SkillRefused as error:
         session.say(f"没办成：{error}", "red")
@@ -77,7 +76,7 @@ def _decide(session: ChatSession, approve: bool, prefix: str) -> None:
 
 def _undo(session: ChatSession, name: str) -> None:
     try:
-        restored = session.runtime.skills.revoke(name)
+        restored = session.runtime.skills.revoke(name, session.runtime.actor)
     except SkillRefused as error:
         session.say(f"没办成：{error}", "red")
         return
@@ -90,7 +89,7 @@ def _switch(session: ChatSession, word: str, pack: str) -> None:
         session.skills = word == "on"
         return
     try:
-        session.runtime.skills.set_pack(pack, word == "on")
+        session.runtime.skills.set_pack(pack, word == "on", session.runtime.actor)
     except SkillRefused as error:
         session.say(f"没办成：{error}", "red")
 

@@ -23,6 +23,7 @@ from taw_py.domain.skills import (
     SkillRefused,
 )
 from taw_py.skills.project import project_rules, project_skills
+from taw_py.web.identity import Actor
 
 if TYPE_CHECKING:
     from taw_py.api import ApiSettings, TaskRunner
@@ -32,7 +33,6 @@ UUID = r"^[0-9a-f-]{36}$"
 PROPOSAL = PathParam(pattern=UUID)
 SKILL_NAME = PathParam(pattern=NAME)
 PACK = PathParam(pattern=r"^[a-z]{2,20}$")
-ACTOR = "user:api"
 _STATUS = {"invalid": 400, "approval": 403, "transition": 409, "not_found": 404}
 
 
@@ -114,28 +114,28 @@ def _mount_deciding(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> Non
     skills = runner.runtime.skills
 
     @app.post("/skills", status_code=201, dependencies=guarded)
-    def write(request: WriteRequest) -> dict[str, Any]:
+    def write(request: WriteRequest, who: Actor) -> dict[str, Any]:
         words = tuple(word.strip()[:40] for word in request.keywords if word.strip())
         draft = SkillDraft(name=request.name, title=request.title,
                            description=request.description, instructions=request.instructions,
                            keywords=words, reason="written by the user")  # fmt: skip
-        return _version_view(_run(lambda: skills.write(draft, ACTOR)))
+        return _version_view(_run(lambda: skills.write(draft, who)))
 
     @app.post("/skills/proposals/{proposal_id}/approve", dependencies=guarded)
-    def approve(request: ApproveRequest, proposal_id: str = PROPOSAL) -> dict[str, Any]:
-        saved = _run(lambda: skills.approve(proposal_id, request.proposal_hash, ACTOR))
+    def approve(request: ApproveRequest, who: Actor, proposal_id: str = PROPOSAL) -> dict[str, Any]:
+        saved = _run(lambda: skills.approve(proposal_id, request.proposal_hash, who))
         return _version_view(saved)
 
     @app.post("/skills/proposals/{proposal_id}/reject", dependencies=guarded)
-    def reject(proposal_id: str = PROPOSAL) -> dict[str, Any]:
-        return proposal_view(_run(lambda: skills.reject(proposal_id, ACTOR)))
+    def reject(who: Actor, proposal_id: str = PROPOSAL) -> dict[str, Any]:
+        return proposal_view(_run(lambda: skills.reject(proposal_id, who)))
 
     @app.post("/skills/{name}/revoke", dependencies=guarded)
-    def revoke(name: str = SKILL_NAME) -> dict[str, Any]:
-        restored = _run(lambda: skills.revoke(name))
+    def revoke(who: Actor, name: str = SKILL_NAME) -> dict[str, Any]:
+        restored = _run(lambda: skills.revoke(name, who))
         return {"name": name, "restored_version": restored.version if restored else None}
 
     @app.post("/skills/packs/{pack_id}", dependencies=guarded)
-    def switch(request: PackRequest, pack_id: str = PACK) -> dict[str, Any]:
-        _run(lambda: skills.set_pack(pack_id, request.enabled))
+    def switch(request: PackRequest, who: Actor, pack_id: str = PACK) -> dict[str, Any]:
+        _run(lambda: skills.set_pack(pack_id, request.enabled, who))
         return {"id": pack_id, "enabled": request.enabled}

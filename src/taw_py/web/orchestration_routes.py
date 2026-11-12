@@ -15,6 +15,7 @@ from fastapi import Path as PathParam
 
 from taw_py.domain.orchestration import OrchestrationRefused, PlanInput
 from taw_py.orchestration.service import OrchestrationService
+from taw_py.web.identity import Actor
 
 if TYPE_CHECKING:
     from taw_py.api import ApiSettings, TaskRunner
@@ -48,9 +49,13 @@ def mount_orchestration(
             raise HTTPException(400, str(error)) from error
 
     @app.post("/orchestration/executions", status_code=202, dependencies=guarded)
-    def start(given: PlanInput) -> dict[str, str]:
+    def start(given: PlanInput, who: Actor) -> dict[str, str]:
+        enterprise = runner.runtime.enterprise
+        if enterprise is not None:  # each worker is then checked as a task of `who` (5.22.1)
+            enterprise.require(who, "task:create", "orchestration:new")
         try:
-            return {"execution_id": service().start(_allowed(given, settings))}
+            principal = who if enterprise is not None else None
+            return {"execution_id": service().start(_allowed(given, settings), principal)}
         except OrchestrationRefused as error:
             raise HTTPException(400, str(error)) from error
 

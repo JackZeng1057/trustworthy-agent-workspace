@@ -12,6 +12,7 @@ import time
 import uuid
 from collections.abc import Callable
 
+from taw_py.domain.enterprise import Authorize, allow_all
 from taw_py.domain.memory import (
     Memory,
     MemoryDraft,
@@ -34,6 +35,8 @@ class MemoryService:
     def __init__(self, store: MemoryStore, now: Callable[[], float] = time.time) -> None:
         self._store, self._now = store, now
         self._lock = threading.RLock()
+        # Asked before a person's decision counts (agent.md 5.22.1); off, nobody is checked.
+        self.authorize: Authorize = allow_all
 
     def now(self) -> float:
         return self._now()
@@ -63,13 +66,18 @@ class MemoryService:
 
     def remember(self, draft: MemoryDraft, actor: str = USER_ACTOR) -> Memory:
         """A note the person wrote themself: proposed and approved in one step."""
+        self.authorize(actor, "memory:approve", "memory:new")
         proposal = self.propose(draft.model_copy(update={"confidence": 1.0}), actor)
-        return self.approve(proposal.id, proposal.proposal_hash, actor)
+        return self._publish(proposal.id, proposal.proposal_hash, actor)
 
     # -- deciding (people only) --------------------------------------------------
 
     def approve(self, proposal_id: str, proposal_hash: str, actor: str) -> Memory:
         """Publish exactly the text that was shown; the hash proves it is that text."""
+        self.authorize(actor, "memory:approve", f"memory-proposal:{proposal_id}")
+        return self._publish(proposal_id, proposal_hash, actor)
+
+    def _publish(self, proposal_id: str, proposal_hash: str, actor: str) -> Memory:
         with self._lock:
             proposal = self._proposal(proposal_id)
             if proposal.status == "published" and proposal.memory_id:
@@ -97,6 +105,7 @@ class MemoryService:
         return memory
 
     def reject(self, proposal_id: str, actor: str) -> MemoryProposal:
+        self.authorize(actor, "memory:approve", f"memory-proposal:{proposal_id}")
         with self._lock:
             proposal = self._proposal(proposal_id)
             if proposal.status == "rejected":
@@ -108,8 +117,9 @@ class MemoryService:
             self._store.save_proposal(rejected)
         return rejected
 
-    def revoke(self, memory_id: str) -> Memory:
+    def revoke(self, memory_id: str, actor: str = USER_ACTOR) -> Memory:
         """Stop a memory from being recalled; the record stays for the history."""
+        self.authorize(actor, "memory:approve", f"memory:{memory_id}")
         with self._lock:
             memory = self._memory(memory_id)
             if memory.status != "revoked":

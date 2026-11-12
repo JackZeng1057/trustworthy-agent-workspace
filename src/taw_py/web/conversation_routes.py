@@ -15,6 +15,7 @@ from taw_py.domain.contract import Turn, make_contract
 from taw_py.domain.events import Event
 from taw_py.domain.skills import Mode
 from taw_py.web.attachment_routes import AttachmentRef, resolve
+from taw_py.web.identity import Actor
 from taw_py.web.model_routes import known_model
 
 if TYPE_CHECKING:
@@ -129,7 +130,7 @@ def mount_conversations(
                 "items": [_turn(runner, t) for t in conversation.task_ids]}  # fmt: skip
 
     @app.post("/ui/conversations/ask", status_code=202, dependencies=guarded)
-    def ask(request: AskRequest) -> dict[str, str]:
+    def ask(request: AskRequest, who: Actor) -> dict[str, str]:
         if request.conversation_id:
             conversation = found(request.conversation_id)
             history = _history(runner, conversation)
@@ -144,7 +145,7 @@ def mount_conversations(
                                  attachments=resolve(runner.runtime.deps.attachments,
                                                      request.attachments),
                                  model=known_model(runner, request.model))  # fmt: skip
-        task_id = runner.start(contract)
+        task_id = runner.start(contract, who)
         store.add_task(conversation.id, task_id)
         return {"conversation_id": conversation.id, "task_id": task_id}
 

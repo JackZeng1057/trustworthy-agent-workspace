@@ -43,6 +43,11 @@ Claude models are reached through Anthropic's own protocol: install the optional
 (`uv sync --extra anthropic`) and set `TAW_MODEL_PROTOCOL=anthropic-native`; thinking blocks go back
 unchanged within a task, and `TAW_ANTHROPIC_CACHE_TTL=1h` keeps the prompt cache for an hour.
 
+For a team, put an `enterprise.json` in `~/.taw-py` (see agent.md 5.22.1): each person gets their own
+token and role, and tasks, tool calls, approvals, multi-agent runs and settings changes are checked
+against the role and the organization policy each time, with every decision recorded
+(`taw enterprise status | decide | token`). Without the file nothing changes.
+
 Answers are written to the terminal and the page as the model produces them; `TAW_PY_STREAM=off`
 turns that off.
 

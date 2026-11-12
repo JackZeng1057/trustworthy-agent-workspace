@@ -13,6 +13,7 @@ import time
 import uuid
 from collections.abc import Callable
 
+from taw_py.domain.enterprise import Authorize, allow_all
 from taw_py.domain.memory import MemoryRefused, check_content
 from taw_py.domain.skills import (
     Mode,
@@ -37,12 +38,17 @@ class SkillService:
     def __init__(self, store: SkillStore, now: Callable[[], float] = time.time) -> None:
         self._store, self._now = store, now
         self._lock = threading.RLock()
+        # Asked before a person's decision counts, and which built-in packs the organization
+        # lets tasks see (agent.md 5.22.1); off, nobody is checked and every pack may be used.
+        self.authorize: Authorize = allow_all
+        self.pack_allowed: Callable[[str], bool] = lambda _pack_id: True
 
     # -- what tasks see ----------------------------------------------------------
 
     def packs(self) -> list[tuple[Pack, bool]]:
         switches = self._store.pack_switches()
-        return [(pack, switches.get(pack.id, True)) for pack in PACKS]
+        return [(pack, switches.get(pack.id, True) and self.pack_allowed(pack.id))
+                for pack in PACKS]  # fmt: skip
 
     def catalog(self, workspace_root: str | None) -> list[Skill]:
         """Skills of the enabled packs, the active approved ones, and the workspace's own."""
@@ -94,13 +100,18 @@ class SkillService:
 
     def write(self, draft: SkillDraft, actor: str = USER_ACTOR) -> PublishedSkill:
         """A skill the person wrote themself: proposed and approved in one step."""
+        self.authorize(actor, "pack:register", f"skill:{draft.name}")
         proposal = self.propose(draft, actor)
-        return self.approve(proposal.id, proposal.proposal_hash, actor)
+        return self._publish(proposal.id, proposal.proposal_hash, actor)
 
     # -- deciding (people only) --------------------------------------------------
 
     def approve(self, proposal_id: str, proposal_hash: str, actor: str) -> PublishedSkill:
         """Publish exactly the text that was shown, over exactly the version that was shown."""
+        self.authorize(actor, "pack:register", f"skill-proposal:{proposal_id}")
+        return self._publish(proposal_id, proposal_hash, actor)
+
+    def _publish(self, proposal_id: str, proposal_hash: str, actor: str) -> PublishedSkill:
         with self._lock:
             proposal = self._proposal(proposal_id)
             if proposal.status == "published" and proposal.version:
@@ -129,6 +140,7 @@ class SkillService:
         return skill
 
     def reject(self, proposal_id: str, actor: str) -> SkillProposal:
+        self.authorize(actor, "pack:register", f"skill-proposal:{proposal_id}")
         with self._lock:
             proposal = self._proposal(proposal_id)
             if proposal.status == "rejected":
@@ -140,11 +152,12 @@ class SkillService:
             self._store.save_proposal(rejected)
         return rejected
 
-    def revoke(self, name: str) -> PublishedSkill | None:
+    def revoke(self, name: str, actor: str = USER_ACTOR) -> PublishedSkill | None:
         """Retire the active version; the newest earlier one becomes active again (rollback).
 
         Returns the version now in effect, or None when the skill is gone entirely.
         """
+        self.authorize(actor, "pack:register", f"skill:{name}")
         with self._lock:
             current = self._current(name)
             if current is None:
@@ -157,9 +170,12 @@ class SkillService:
             self._store.save_skill(restored)
         return restored
 
-    def set_pack(self, pack_id: str, enabled: bool) -> None:
+    def set_pack(self, pack_id: str, enabled: bool, actor: str = USER_ACTOR) -> None:
         if pack_id not in PACK_IDS:
             raise SkillRefused("not_found", f"No built-in pack named {pack_id}")
+        self.authorize(actor, "pack:register", f"pack:{pack_id}")
+        if enabled and not self.pack_allowed(pack_id):
+            raise SkillRefused("invalid", f"The organization policy does not allow {pack_id}")
         self._store.set_pack(pack_id, enabled, self._now())
 
     def _current(self, name: str) -> PublishedSkill | None:

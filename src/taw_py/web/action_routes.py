@@ -18,13 +18,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.actions.service import Challenge
 from taw_py.domain.actions import UNDECIDED, ActionError, ActionRecord
+from taw_py.web.identity import Actor
 
 if TYPE_CHECKING:
     from taw_py.api import ApiSettings, TaskRunner
 
 UUID = r"^[0-9a-f-]{36}$"
 ID = PathParam(pattern=UUID)
-ACTOR = "user:api"
 DIFF_CHARS = 200_000
 _STATUS = {"invalid": 400, "denied": 403, "approval": 403, "transition": 409, "stale": 409}
 
@@ -123,14 +123,14 @@ def _mount_deciding(app: FastAPI, gate: _Gate, guarded: list[Any]) -> None:
                 "nonce": issued.nonce}  # fmt: skip
 
     @app.post("/actions/{action_id}/approve", dependencies=guarded)
-    def approve(request: ApproveRequest, action_id: str = ID) -> dict[str, Any]:
+    def approve(request: ApproveRequest, who: Actor, action_id: str = ID) -> dict[str, Any]:
         sent = Challenge(action_id, request.proposal_hash, request.nonce)
-        return gate.decided(gate.run(action_id, lambda: actions.approve(sent, ACTOR)))
+        return gate.decided(gate.run(action_id, lambda: actions.approve(sent, who)))
 
     @app.post("/actions/{action_id}/reject", dependencies=guarded)
-    def reject(action_id: str = ID) -> dict[str, Any]:
-        return gate.decided(gate.run(action_id, lambda: actions.reject(action_id, ACTOR)))
+    def reject(who: Actor, action_id: str = ID) -> dict[str, Any]:
+        return gate.decided(gate.run(action_id, lambda: actions.reject(action_id, who)))
 
     @app.post("/actions/{action_id}/rollback", dependencies=guarded)
-    def rollback(action_id: str = ID) -> dict[str, Any]:
-        return public(gate.run(action_id, lambda: actions.rollback(action_id, ACTOR)))
+    def rollback(who: Actor, action_id: str = ID) -> dict[str, Any]:
+        return public(gate.run(action_id, lambda: actions.rollback(action_id, who)))

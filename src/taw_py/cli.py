@@ -11,15 +11,18 @@ import sys
 from pathlib import Path
 
 from taw_py import action_cli, memory_cli
+from taw_py.adapters.enterprise_file import EnterpriseFileError
 from taw_py.chat import chat
 from taw_py.chat_actions import AUTONOMY, parse_autonomy
 from taw_py.chat_models import table
 from taw_py.check_view import checked
+from taw_py.cli_enterprise import enterprise
 from taw_py.cli_info import INFO, Handler
 from taw_py.cli_tasks import TASKS
 from taw_py.domain.attachments import Attachment, AttachmentRefused, check_set
 from taw_py.domain.checks import OutputChecks
 from taw_py.domain.contract import make_contract
+from taw_py.enterprise.service import EnterpriseDenied
 from taw_py.harness.graph import RunResult, resume_task, run_task
 from taw_py.runtime import Runtime, open_runtime
 
@@ -40,6 +43,7 @@ USAGE = """subcommands (task, artifact and change ids may be shortened):
                 taw browser [status] · taw browser check 网址 '[动作…]'
                 taw agents [status] · taw agents run "任务甲 | 任务乙"
                 taw media inspect 文件
+  enterprise    taw enterprise status | decide 权限 [资源] | token
 """
 
 
@@ -78,7 +82,17 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
+    try:
+        return _main(sys.argv[1:] if argv is None else argv)
+    except EnterpriseFileError as error:  # fail closed, never single-person mode (5.22.1)
+        print(f"企业设置文件有问题，没有启动：{error}", file=sys.stderr)
+        return 2
+    except EnterpriseDenied as error:
+        print(f"没有权限：{error}", file=sys.stderr)
+        return 1
+
+
+def _main(argv: list[str]) -> int:
     routed = _route(argv)
     if not isinstance(routed, list):
         handler, rest = routed
@@ -101,7 +115,8 @@ def main(argv: list[str] | None = None) -> int:
                                      skills=args.skills, mode=args.mode,
                                      output_checks=_output_checks(args),
                                      check_citations=args.check_citations,
-                                     attachments=_attached(runtime, args.attach))  # fmt: skip
+                                     attachments=_attached(runtime, args.attach),
+                                     principal=runtime.principal)  # fmt: skip
             result = run_task(args.prompt, runtime.deps, runtime.saver, contract=contract)
         note = _check_line(result.task_id, runtime)
     finally:
@@ -127,6 +142,7 @@ def _route(argv: list[str]) -> tuple[Handler, list[str]] | list[str]:
         return TASKS["browser check"], rest[1:]
     simple: dict[str, Handler] = {
         **INFO, **TASKS, "action": action_cli.main, "memory": memory_cli.main,
+        "enterprise": enterprise,
         "models": lambda more: _models() if more in ([], ["list"]) else _bad("taw models [list]"),
         "help": lambda _more: _bad(""),
     }  # fmt: skip

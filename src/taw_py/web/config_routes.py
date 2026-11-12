@@ -27,6 +27,7 @@ from taw_py.adapters.mcp_config import (
     remove_server,
 )
 from taw_py.adapters.provider_file import overlay_path, overridden, read_overlay, write_overlay
+from taw_py.web.identity import requiring
 
 if TYPE_CHECKING:
     from taw_py.api import ApiSettings, TaskRunner
@@ -60,12 +61,13 @@ class ProviderRequest(BaseModel):
     with_documents: list[str] | None = Field(default=None, max_length=20)
 
 
-def _gate(settings: ApiSettings) -> Any:
+def _gate(settings: ApiSettings, runner: TaskRunner) -> Any:
     def check(host: str = Header(default=""), origin: str | None = Header(default=None)) -> None:
         if os.environ.get("TAW_PY_WEB_CONFIG", "").strip().lower() == "off":
             raise HTTPException(403, "Changing settings from the page is turned off")
         name = urlsplit(f"//{host}").hostname or ""
-        if settings.token is None and name not in LOOPBACK_HOSTS:
+        tokens = settings.token is not None or runner.runtime.enterprise is not None
+        if not tokens and name not in LOOPBACK_HOSTS:
             raise HTTPException(403, "Without an access token, settings change only on localhost")
         if origin is not None and urlsplit(origin).netloc != host:
             raise HTTPException(403, "Settings change only from this server's own page")
@@ -76,7 +78,11 @@ def _gate(settings: ApiSettings) -> Any:
 def mount_config(
     app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: list[Any]
 ) -> None:
-    changing = [*guarded, _gate(settings)]
+    changing = [
+        *guarded,
+        _gate(settings, runner),
+        requiring(runner, "organization:admin", "settings"),
+    ]  # agent.md 5.22.1
     _mount_mcp(app, runner, guarded, changing)
     _mount_provider(app, runner, guarded, changing)
 

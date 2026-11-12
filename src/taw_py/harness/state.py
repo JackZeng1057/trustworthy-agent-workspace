@@ -20,6 +20,7 @@ from taw_py.domain.contract import TaskContract
 from taw_py.domain.events import ModelAdapter
 from taw_py.domain.messages import Message
 from taw_py.domain.models import Location
+from taw_py.enterprise.service import Enterprise
 from taw_py.memory.service import MemoryService
 from taw_py.models.fabric import ModelFabric
 from taw_py.retrieval.service import Retrieval
@@ -79,6 +80,9 @@ class RunDeps:
     # Asked before every model call; a non-empty answer ends the run as failed with that
     # reason (a multi-agent worker's time limit or cancellation, agent.md 5.17).
     stop: Callable[[], str] | None = None
+    # None: enterprise features are off. Otherwise every task and guarded tool call is
+    # checked against the creator's roles and the organization policy (agent.md 5.22.1).
+    enterprise: Enterprise | None = None
 
 
 def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:

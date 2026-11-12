@@ -100,7 +100,7 @@ def _info(runner: TaskRunner, settings: ApiSettings) -> dict[str, Any]:
         "compaction": deps.compaction is not None,
         "mcp_tools": len(deps.extra_tools),
         "workspaces": [str(root) for root in settings.workspaces],
-        "token_required": settings.token is not None,
+        "token_required": settings.token is not None or runner.runtime.enterprise is not None,
     }
 
 

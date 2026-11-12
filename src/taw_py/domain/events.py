@@ -29,6 +29,7 @@ EventType = Literal[
     "run.completed",
     "run.failed",
     "budget.exceeded",
+    "enterprise.denied",
 ]
 
 

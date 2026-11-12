@@ -15,6 +15,7 @@ from taw_py.capsules.service import load, pack, prepare_rerun, save
 from taw_py.chat_run import watched
 from taw_py.chat_view import Spinner, pad
 from taw_py.domain.capsule import CapsuleRefused, WorkCapsule, compared
+from taw_py.domain.contract import on_behalf_of
 from taw_py.harness.graph import run_contract
 from taw_py.runtime import home_dir
 
@@ -64,6 +65,7 @@ def rerun(session: ChatSession, arg: str) -> None:
     if changed:
         session.say(f"注意：这些文件在打包后变了，结果可能不同：{'、'.join(changed[:10])}", "amber")
     session.say(f"用 {model} 重跑（只读，不进对话记录）……", "dim")
+    contract = on_behalf_of(contract, session.runtime.principal)
     task_id = str(uuid.uuid4())
     deps, saver = session.runtime.deps, session.runtime.saver
     spinner = Spinner()

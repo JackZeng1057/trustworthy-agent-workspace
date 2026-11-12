@@ -18,6 +18,7 @@ from taw_py.chat_models import choose_model, verdict
 from taw_py.chat_skills import MODES, mode_command, show_rules, show_skills
 from taw_py.chat_tools import clear, doctor, files, mcp, tools
 from taw_py.chat_view import HELP, context_panel, tokens
+from taw_py.enterprise.service import EnterpriseDenied
 
 
 def _new(session: ChatSession, _arg: str) -> None:
@@ -103,5 +104,8 @@ def command(session: ChatSession, line: str) -> bool:
     if handler is None:
         session.say(f"没有这个命令：{name}。输入 /help 查看。", "red")
     else:
-        handler(session, arg.strip())
+        try:
+            handler(session, arg.strip())
+        except EnterpriseDenied as error:  # agent.md 5.22.1
+            session.say(f"没有权限：{error}", "red")
     return True

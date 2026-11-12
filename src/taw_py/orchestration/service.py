@@ -46,19 +46,24 @@ class OrchestrationService:
         self._cancels: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
 
-    def start(self, given: PlanInput) -> str:
-        """Check the plan, record it, and run it in the background; returns the execution id."""
+    def start(self, given: PlanInput, principal: str | None = None) -> str:
+        """Check the plan, record it, and run it in the background; returns the execution id.
+
+        `principal`: who started it; every worker runs as a task of theirs (agent.md 5.22.1).
+        """
         plan = self.coordinator.plan(given)
         execution_id, cancel = self._opened(plan)
-        threading.Thread(target=self._finish, args=(execution_id, plan, cancel), daemon=True,
+        threading.Thread(target=self._finish, args=(execution_id, plan, cancel, principal),
+                         daemon=True,
                          name=f"orchestration-{execution_id[:8]}").start()  # fmt: skip
         return execution_id
 
-    def run(self, given: PlanInput, cancel: threading.Event) -> tuple[str, OrchestrationResult]:
+    def run(self, given: PlanInput, cancel: threading.Event,
+            principal: str | None = None) -> tuple[str, OrchestrationResult]:  # fmt: skip
         """The same, waiting for the result (the terminal)."""
         plan = self.coordinator.plan(given)
         execution_id, _ = self._opened(plan, cancel)
-        return execution_id, self._finish(execution_id, plan, cancel)
+        return execution_id, self._finish(execution_id, plan, cancel, principal)
 
     def cancel(self, execution_id: str) -> bool:
         with self._lock:
@@ -74,10 +79,10 @@ class OrchestrationService:
             self._cancels[execution_id] = cancel
         return execution_id, cancel
 
-    def _finish(self, execution_id: str, plan: CoordinatorPlan,
-                cancel: threading.Event) -> OrchestrationResult:  # fmt: skip
+    def _finish(self, execution_id: str, plan: CoordinatorPlan, cancel: threading.Event,
+                principal: str | None = None) -> OrchestrationResult:  # fmt: skip
         try:
-            result = self.execute(plan, cancel)
+            result = self.execute(plan, cancel, principal)
         except Exception as error:
             self.ledger.finished(execution_id, "failed", None, str(error))
             raise
@@ -87,7 +92,8 @@ class OrchestrationService:
         self.ledger.finished(execution_id, result.status, result)
         return result
 
-    def execute(self, plan: CoordinatorPlan, cancel: threading.Event) -> OrchestrationResult:
+    def execute(self, plan: CoordinatorPlan, cancel: threading.Event,
+                principal: str | None = None) -> OrchestrationResult:  # fmt: skip
         plan = self.coordinator.verify(plan)
         deadline = time.monotonic() + plan.budget.max_duration_s
 
@@ -97,7 +103,7 @@ class OrchestrationService:
             return "Time budget exceeded" if time.monotonic() > deadline else ""
 
         pool = ThreadPoolExecutor(len(plan.workers), thread_name_prefix="worker")
-        futures = [pool.submit(self._worker, worker, stop) for worker in plan.workers]
+        futures = [pool.submit(self._worker, worker, stop, principal) for worker in plan.workers]
         results: list[WorkerResult] = []
         for worker, future in zip(plan.workers, futures, strict=True):
             wait = max(0.0, deadline + GRACE_S - time.monotonic())
@@ -110,7 +116,8 @@ class OrchestrationService:
         pool.shutdown(wait=False, cancel_futures=True)
         return merged(plan, results, cancel.is_set())
 
-    def _worker(self, worker: Allocation, stop: Callable[[], str]) -> WorkerResult:
+    def _worker(self, worker: Allocation, stop: Callable[[], str],
+                principal: str | None = None) -> WorkerResult:  # fmt: skip
         if reason := stop():
             return _failed(worker, reason)
         deps = _read_only(self._deps(), stop)
@@ -119,7 +126,8 @@ class OrchestrationService:
                         max_uncached_input_tokens=share.max_tokens,
                         max_output_tokens=min(4_000, share.max_tokens))  # fmt: skip
         contract = make_contract(worker.objective, workspace_root=worker.workspace, budget=budget,
-                                 success_criteria=worker.output_targets or None)  # fmt: skip
+                                 success_criteria=worker.output_targets or None,
+                                 principal=principal)  # fmt: skip
         result = run_contract(contract, deps, self._saver)
         used = uncached(result.counters) + result.counters["output_tokens"]  # type: ignore[arg-type]
         summary = result.answer[:SUMMARY_CHARS]

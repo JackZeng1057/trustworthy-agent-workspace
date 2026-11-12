@@ -75,6 +75,8 @@ class TaskContract(BaseModel):
     check_citations: bool = False
     # Files handed to this task directly, by content hash (agent.md 5.12).
     attachments: tuple[Attachment, ...] = Field(default=(), max_length=MAX_ATTACHMENTS)
+    # Who created the task, as `member:<id>`, when enterprise features are on (agent.md 5.22.1).
+    principal: str | None = Field(default=None, max_length=200)
     content_hash: str = ""
 
 
@@ -93,6 +95,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     output_checks: OutputChecks | None = None,
     check_citations: bool = False,
     attachments: tuple[Attachment, ...] = (),
+    principal: str | None = None,
 ) -> TaskContract:
     """Validate input and seal the contract with a hash of its content."""
     fields: dict[str, object] = {
@@ -108,6 +111,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         "output_checks": output_checks,
         "check_citations": check_citations,
         "attachments": attachments,
+        "principal": principal,
     }
     if success_criteria:
         fields["success_criteria"] = success_criteria
@@ -127,7 +131,7 @@ def _digest(draft: TaskContract) -> str:
         del payload["model"]
     if payload["mode"] == "general":  # and before 5.10-5.12, when the newer fields are unused
         del payload["mode"]
-    for name in ("skills", "output_checks", "check_citations", "attachments"):
+    for name in ("skills", "output_checks", "check_citations", "attachments", "principal"):
         if not payload[name]:
             del payload[name]
     for turn in payload["history"]:  # turns without replayed notes hash as before 5.14
@@ -152,7 +156,15 @@ def reseal(contract: TaskContract) -> TaskContract:
         output_checks=contract.output_checks,
         check_citations=contract.check_citations,
         attachments=contract.attachments,
+        principal=contract.principal,
     )
+
+
+def on_behalf_of(contract: TaskContract, principal: str | None) -> TaskContract:
+    """The same contract created by `principal`, sealed again (agent.md 5.22.1)."""
+    if principal == contract.principal:
+        return contract
+    return reseal(contract.model_copy(update={"principal": principal}))
 
 
 def next_history(contract: TaskContract, answer: str) -> tuple[Turn, ...]:

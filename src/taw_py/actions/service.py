@@ -37,6 +37,7 @@ from taw_py.domain.actions import (
     transition,
     unified_diff,
 )
+from taw_py.domain.enterprise import Authorize, allow_all
 
 AUTO_ACTOR = "policy:auto"
 
@@ -63,6 +64,8 @@ class ActionService:
     def __init__(self, store: ActionStore, now: Callable[[], float] = time.time) -> None:
         self._store, self._now = store, now
         self._lock = threading.RLock()
+        # Asked before a person's decision counts (agent.md 5.22.1); off, nobody is checked.
+        self.authorize: Authorize = allow_all
 
     # -- reading -----------------------------------------------------------------
 
@@ -161,6 +164,7 @@ class ActionService:
         return Challenge(action_id, record.action.proposal_hash, nonce)
 
     def approve(self, challenge: Challenge, actor: str) -> ActionRecord:
+        self.authorize(actor, "executor:execute", f"action:{challenge.action_id}")
         with self._lock:
             record = self._require(challenge.action_id)
             if record.action.status != "proposed":
@@ -175,6 +179,7 @@ class ActionService:
             return self._decide(record, "approved", actor)
 
     def reject(self, action_id: str, actor: str) -> ActionRecord:
+        self.authorize(actor, "executor:execute", f"action:{action_id}")
         with self._lock:
             record = self._require(action_id)
             if record.action.status == "rejected":
@@ -220,6 +225,7 @@ class ActionService:
 
     def rollback(self, action_id: str, actor: str) -> ActionRecord:
         """Put the earlier content back, only while the file is still what the commit wrote."""
+        self.authorize(actor, "executor:execute", f"action:{action_id}")
         with self._lock:
             record = self._require(action_id)
             action = record.action

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,8 @@ from taw_py.adapters.browser_store import SqliteBrowserStore
 from taw_py.adapters.config import load_provider_config, setting
 from taw_py.adapters.conversations import ConversationStore
 from taw_py.adapters.delta_hub import DeltaHub
+from taw_py.adapters.enterprise_file import load_enterprise
+from taw_py.adapters.enterprise_store import SqliteDecisionStore
 from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
 from taw_py.adapters.memory_store import SqliteMemoryStore
 from taw_py.adapters.observation_store import SqliteObservationStore
@@ -34,6 +37,7 @@ from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, Compacti
 from taw_py.domain.events import ModelAdapter
 from taw_py.domain.execution import Capabilities
 from taw_py.domain.orchestration import Coordinator
+from taw_py.enterprise.service import Enterprise
 from taw_py.harness.state import RunDeps
 from taw_py.memory.service import MemoryService
 from taw_py.models.fabric import ModelFabric
@@ -102,10 +106,22 @@ class Runtime:
     browser_ledger: SqliteBrowserStore | None = None
     # Bounded multi-agent runs; refused unless TAW_MULTI_AGENT_ENABLED=true (5.17).
     orchestration: OrchestrationService | None = None
+    # Roles, per-person tokens and the organization policy; None when off (5.22.1).
+    enterprise: Enterprise | None = None
     _closers: list[Any] = field(default_factory=list)
 
     # Whether models come from the provider settings (False: adapters handed in, e.g. tests).
     configured: bool = True
+
+    @property
+    def actor(self) -> str:
+        """Who the terminal acts as: the enterprise file's `local_member`, or the person here."""
+        return self.enterprise.local_actor if self.enterprise else "user:terminal"
+
+    @property
+    def principal(self) -> str | None:
+        """Who tasks started here belong to: the terminal's member, or nobody when off."""
+        return self.enterprise.local_actor if self.enterprise else None
 
     def reload_models(self) -> None:
         """Re-read the provider settings and swap the models in (agent.md 5.13)."""
@@ -120,7 +136,7 @@ class Runtime:
             self.deps.catalog.unregister(self.mcp.names)
             self.mcp.close()
             self._closers.remove(self.mcp.close)
-        self.mcp = load_mcp_tools(self.deps.catalog)
+        self.mcp = load_mcp_tools(self.deps.catalog, refuse=_refuse(self.enterprise))
         if self.mcp:
             self._closers.append(self.mcp.close)
         self.deps = replace(self.deps, extra_tools=self.mcp.names if self.mcp else ())
@@ -162,7 +178,8 @@ def open_runtime(
               else from_config(load_provider_config(), observations))  # fmt: skip
     catalog, sandbox, browser = _catalog()
     browser_ledger = SqliteBrowserStore(home / "taw.sqlite")
-    mcp: McpTools | None = load_mcp_tools(catalog)
+    enterprise = _enterprise(home)
+    mcp: McpTools | None = load_mcp_tools(catalog, refuse=_refuse(enterprise))
     store = SqliteStore(home / "taw.sqlite")
     action_store = SqliteActionStore(home / "taw.sqlite")
     actions = ActionService(action_store)
@@ -177,22 +194,42 @@ def open_runtime(
                    extra_tools=mcp.names if mcp else (), actions=actions, memory=memory,
                    fabric=fabric, route_location=route_location(),
                    deltas=DeltaHub() if stream and streaming_setting() else None,
-                   skills=skills, attachments=AttachmentStore(home / "attachments"))  # fmt: skip
+                   skills=skills, attachments=AttachmentStore(home / "attachments"),
+                   enterprise=enterprise)  # fmt: skip
     conversations = ConversationStore(home / "taw.sqlite")
     closers: list[Any] = [store.close, checkpoints.close, conversations.close, action_store.close,
                           memory_store.close, skill_store.close, observations.close,
                           browser_ledger.close]  # fmt: skip
-    if retrieval:
-        closers.append(retrieval.close)
-    if mcp:
-        closers.append(mcp.close)
+    closers += [part.close for part in (retrieval, mcp) if part]
     runtime = Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
-                   configured=model is None,
-                   actions=actions, memory=memory, fabric=fabric, skills=skills, mcp=mcp,
-                   sandbox=sandbox, browser=browser, browser_ledger=browser_ledger,
+                   configured=model is None, actions=actions, memory=memory, fabric=fabric,
+                   skills=skills, mcp=mcp, sandbox=sandbox, browser=browser,
+                   browser_ledger=browser_ledger, enterprise=enterprise,
                    _closers=closers)  # fmt: skip
     _add_orchestration(runtime, home)
+    if enterprise:
+        _govern(runtime, enterprise)
     return runtime
+
+
+def _enterprise(home: Path) -> Enterprise | None:
+    """The enterprise gate when `enterprise.json` exists; a bad file stops here (5.22.1)."""
+    file = load_enterprise(home)
+    return Enterprise(file, SqliteDecisionStore(home / "taw.sqlite")) if file else None
+
+
+def _refuse(enterprise: Enterprise | None) -> Callable[[str, dict[str, Any]], str] | None:
+    return enterprise.mcp_problem if enterprise else None
+
+
+def _govern(runtime: Runtime, enterprise: Enterprise) -> None:
+    """Point every choke point at the gate: services, packs, MCP tool owners."""
+    runtime.actions.authorize = runtime.memory.authorize = enterprise.authorize
+    runtime.skills.authorize = enterprise.authorize
+    # Read through each time: the file may change while the program runs.
+    runtime.skills.pack_allowed = lambda pack: enterprise.config.policy.pack_allowed(pack)  # noqa: PLW0108
+    enterprise.mcp_server = lambda name: runtime.mcp.owners.get(name) if runtime.mcp else None
+    runtime._closers.append(enterprise.close)
 
 
 def _add_orchestration(runtime: Runtime, home: Path) -> None:

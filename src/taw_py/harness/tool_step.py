@@ -10,6 +10,7 @@ from taw_py.domain.budget import BudgetExceeded, Counters, before_tool_call
 from taw_py.domain.memory import scopes_for
 from taw_py.domain.messages import Message, ToolCall, tool
 from taw_py.domain.tools import ToolFailure, call_fingerprint
+from taw_py.enterprise.service import EnterpriseDenied
 from taw_py.harness.state import AgentState, RunDeps, contract_of
 from taw_py.tools.action_tools import ACTION_TOOLS
 from taw_py.tools.builtin import READ_ARTIFACT
@@ -28,7 +29,7 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         memory=deps.memory if contract.memory else None, scopes=scopes_for(root),
         skills=deps.skills if contract.skills else None,
     )  # fmt: skip
-    turn = _Turn(state, deps, context)
+    turn = _Turn(state, deps, context, contract.principal)
     last = state["messages"][-1]
     for call in last.get("tool_calls", []):
         try:
@@ -42,8 +43,9 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 class _Turn:
     """Accumulates one tool round so every call gets exactly one tool message."""
 
-    def __init__(self, state: AgentState, deps: RunDeps, context: ToolContext) -> None:
-        self.deps, self.context = deps, context
+    def __init__(self, state: AgentState, deps: RunDeps, context: ToolContext,
+                 principal: str | None) -> None:  # fmt: skip
+        self.deps, self.context, self.principal = deps, context, principal
         self.task_id = state["task_id"]
         self.messages: list[Message] = list(state["messages"])
         self.active: list[str] = list(state["active_tools"])
@@ -73,6 +75,7 @@ class _Turn:
                 f"Identical call to {call['name']} was already made and returned above. "
                 "Use that result, change the arguments, or answer without it."
             )
+        self._authorize(call["name"])
         self.deps.store.append(
             self.task_id, "tool.called",
             {"tool_call_id": call["id"], "name": call["name"],
@@ -97,6 +100,14 @@ class _Turn:
              "result": result.content},
         )  # fmt: skip
         return json.dumps(result.content, ensure_ascii=False)
+
+    def _authorize(self, name: str) -> None:
+        """Checked again at the call: the policy may have changed since the task started."""
+        enterprise = self.deps.enterprise
+        decision = enterprise.tool(self.principal, name) if enterprise else None
+        if decision is not None and not decision.allowed:
+            self.deps.store.append(self.task_id, "enterprise.denied", decision.model_dump())
+            raise ToolFailure(str(EnterpriseDenied(decision)))
 
     def update(self, **extra: Any) -> dict[str, Any]:
         return {

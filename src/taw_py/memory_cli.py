@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from taw_py.chat_memory import ACTOR, KINDS, kind_of
+from taw_py.chat_memory import KINDS, kind_of
 from taw_py.domain.memory import USER_SCOPE, MemoryDraft, MemoryRefused, workspace_scope
 from taw_py.memory.service import MemoryService
 from taw_py.runtime import open_runtime
@@ -49,14 +49,14 @@ def _proposal_id(memory: MemoryService, prefix: str) -> tuple[str, str]:
     return matches[0].id, matches[0].proposal_hash
 
 
-def _run(memory: MemoryService, args: argparse.Namespace) -> None:
+def _run(memory: MemoryService, args: argparse.Namespace, actor: str) -> None:
     if args.command == "list":
         _list(memory)
     elif args.command == "approve":
-        saved = memory.approve(*_proposal_id(memory, args.id), ACTOR)
+        saved = memory.approve(*_proposal_id(memory, args.id), actor)
         print("已记住：", saved.content)
     elif args.command == "reject":
-        memory.reject(_proposal_id(memory, args.id)[0], ACTOR)
+        memory.reject(_proposal_id(memory, args.id)[0], actor)
         print("没有记。")
     elif args.command == "forget":
         matches = [
@@ -64,7 +64,7 @@ def _run(memory: MemoryService, args: argparse.Namespace) -> None:
         ]
         if len(matches) != 1:
             raise MemoryRefused("not_found", f"No single active note starts with {args.id!r}")
-        print("已忘掉：", memory.revoke(matches[0].id).content)
+        print("已忘掉：", memory.revoke(matches[0].id, actor).content)
     else:
         kind = kind_of(args.kind)
         if kind is None:
@@ -72,14 +72,14 @@ def _run(memory: MemoryService, args: argparse.Namespace) -> None:
         root = str(Path(args.workspace).resolve(strict=True)) if args.workspace else None
         scope = workspace_scope(root) if root else USER_SCOPE
         draft = MemoryDraft(kind=kind, scope=scope, content=args.text, source="user said")
-        print("已记住：", memory.remember(draft, ACTOR).content)
+        print("已记住：", memory.remember(draft, actor).content)
 
 
 def main(argv: list[str]) -> int:
     args = _parser().parse_args(argv)
     runtime = open_runtime()
     try:
-        _run(runtime.memory, args)
+        _run(runtime.memory, args, runtime.actor)
     except (MemoryRefused, ValueError, OSError) as error:
         print(f"没有执行：{error}", file=sys.stderr)
         return 1

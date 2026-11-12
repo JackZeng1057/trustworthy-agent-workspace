@@ -25,6 +25,7 @@ from taw_py.domain.memory import (
     MemoryRefused,
     workspace_scope,
 )
+from taw_py.web.identity import Actor
 
 if TYPE_CHECKING:
     from taw_py.api import ApiSettings, TaskRunner
@@ -33,7 +34,6 @@ UUID = r"^[0-9a-f-]{36}$"
 # One object per parameter name: FastAPI binds a Path object to the first name it sees.
 PROPOSAL = PathParam(pattern=UUID)
 MEMORY = PathParam(pattern=UUID)
-ACTOR = "user:api"
 PREFIX = "workspace:"
 _STATUS = {"invalid": 400, "approval": 403, "transition": 409, "not_found": 404}
 
@@ -121,30 +121,30 @@ def _mount_deciding(app: FastAPI, gate: _Gate, guarded: list[Any]) -> None:
     memory = gate.runner.runtime.memory
 
     @app.post("/memory", status_code=201, dependencies=guarded)
-    def remember(request: RememberRequest) -> dict[str, Any]:
+    def remember(request: RememberRequest, who: Actor) -> dict[str, Any]:
         root = gate.settings.workspace(request.workspace) if request.workspace else None
         expires = memory.now() + request.expires_days * 86_400 if request.expires_days else None
         scope = workspace_scope(root) if root else USER_SCOPE
         draft = MemoryDraft(kind=request.kind, scope=scope, content=request.content,
                             source="user said", expires_at=expires)  # fmt: skip
-        return gate.memory_view(gate.run(lambda: memory.remember(draft, ACTOR)))
+        return gate.memory_view(gate.run(lambda: memory.remember(draft, who)))
 
     @app.post("/memory/proposals/{proposal_id}/approve", dependencies=guarded)
-    def approve(request: ApproveRequest, proposal_id: str = PROPOSAL) -> dict[str, Any]:
+    def approve(request: ApproveRequest, who: Actor, proposal_id: str = PROPOSAL) -> dict[str, Any]:
         gate.proposal(proposal_id)
-        saved = gate.run(lambda: memory.approve(proposal_id, request.proposal_hash, ACTOR))
+        saved = gate.run(lambda: memory.approve(proposal_id, request.proposal_hash, who))
         return gate.memory_view(saved)
 
     @app.post("/memory/proposals/{proposal_id}/reject", dependencies=guarded)
-    def reject(proposal_id: str = PROPOSAL) -> dict[str, Any]:
+    def reject(who: Actor, proposal_id: str = PROPOSAL) -> dict[str, Any]:
         gate.proposal(proposal_id)
-        return proposal_view(gate.run(lambda: memory.reject(proposal_id, ACTOR)))
+        return proposal_view(gate.run(lambda: memory.reject(proposal_id, who)))
 
     @app.post("/memory/{memory_id}/revoke", dependencies=guarded)
-    def revoke(memory_id: str = MEMORY) -> dict[str, Any]:
+    def revoke(who: Actor, memory_id: str = MEMORY) -> dict[str, Any]:
         found = memory.get_memory(memory_id)
         if found is None:
             raise HTTPException(404, "Unknown memory")
         if not gate.visible(found.scope):
             raise HTTPException(403, "This note belongs to a workspace outside the allowed roots")
-        return gate.memory_view(memory.revoke(memory_id))
+        return gate.memory_view(memory.revoke(memory_id, who))

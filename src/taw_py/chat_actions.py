@@ -16,7 +16,6 @@ from taw_py.domain.actions import ActionError, ActionRecord, Autonomy
 if TYPE_CHECKING:
     from taw_py.chat import ChatSession
 
-ACTOR = "user:terminal"
 DIFF_LINES = 80
 YES = frozenset({"y", "yes", "是", "批准", "好"})
 AUTONOMY: dict[Autonomy, str] = {
@@ -78,10 +77,10 @@ def review(session: ChatSession, task_id: str) -> bool:
         except (EOFError, KeyboardInterrupt):
             return False
         if reply in YES:
-            actions.approve(actions.challenge(record.action.id), ACTOR)
+            actions.approve(actions.challenge(record.action.id), session.runtime.actor)
             session.say("已批准，正在写入并核对。", "dim")
         else:
-            actions.reject(record.action.id, ACTOR)
+            actions.reject(record.action.id, session.runtime.actor)
             session.say("已拒绝，文件没有改动。", "dim")
     return True
 
@@ -107,7 +106,7 @@ def rollback(session: ChatSession, arg: str) -> None:
         session.say("没找到这个编号（或不唯一）。用 /actions 看编号。", "red")
         return
     try:
-        actions.rollback(matches[0].action.id, ACTOR)
+        actions.rollback(matches[0].action.id, session.runtime.actor)
     except ActionError as error:
         session.say(f"没能撤销：{error}", "red")
         return

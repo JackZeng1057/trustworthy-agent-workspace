@@ -20,14 +20,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi import Path as PathParam
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.domain.actions import Autonomy
 from taw_py.domain.checks import OutputChecks
-from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history
+from taw_py.domain.contract import TaskContract, Turn, make_contract, next_history, on_behalf_of
+from taw_py.domain.enterprise import MEMBER_PREFIX
 from taw_py.domain.skills import Mode
+from taw_py.enterprise.service import EnterpriseDenied
 from taw_py.harness.graph import resume_task, run_contract
 from taw_py.runtime import Runtime, open_runtime
 from taw_py.web.action_routes import mount_actions
@@ -35,6 +38,8 @@ from taw_py.web.attachment_routes import AttachmentRef, mount_attachments, resol
 from taw_py.web.browser_routes import mount_browser
 from taw_py.web.capsule_routes import mount_capsules
 from taw_py.web.config_routes import mount_config
+from taw_py.web.enterprise_routes import mount_enterprise
+from taw_py.web.identity import API_ACTOR, Actor, requiring
 from taw_py.web.memory_routes import mount_memory
 from taw_py.web.model_routes import known_model, mount_models
 from taw_py.web.orchestration_routes import mount_orchestration
@@ -131,7 +136,10 @@ class TaskRunner:
             with self._lock:
                 self._running.discard(task_id)
 
-    def start(self, contract: TaskContract) -> str:
+    def start(self, contract: TaskContract, actor: str) -> str:
+        """Run `contract` as created by `actor` (sealed into it when enterprise is on)."""
+        if self.runtime.enterprise is not None:
+            contract = on_behalf_of(contract, actor)
         task_id = str(uuid.uuid4())
         deps, saver = self.runtime.deps, self.runtime.saver
         self.submit(task_id, lambda: run_contract(contract, deps, saver, task_id))
@@ -186,14 +194,22 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
         runner.close()
         runtime.close()
 
-    def auth(authorization: str | None = Header(default=None)) -> None:
-        if settings.token is None:
+    def auth(request: Request, authorization: str | None = Header(default=None)) -> None:
+        given = (authorization or "").removeprefix("Bearer ")
+        if runtime.enterprise is not None:  # each person's own token (agent.md 5.22.1)
+            member = runtime.enterprise.identify(given) if given else None
+            if member is None:
+                raise HTTPException(401, "Missing or unknown member token")
+            request.state.actor = MEMBER_PREFIX + member.id
             return
-        given = (authorization or "").removeprefix("Bearer ").encode()
-        if not hmac.compare_digest(given, settings.token.encode()):
+        if settings.token is not None and not hmac.compare_digest(
+            given.encode(), settings.token.encode()
+        ):
             raise HTTPException(401, "Missing or wrong bearer token")
+        request.state.actor = API_ACTOR
 
     app = FastAPI(title="TAW-Py", lifespan=lifespan)
+    app.add_exception_handler(EnterpriseDenied, _denied)
     guarded = [Depends(auth)]
     _routes(app, runner, settings, guarded)
     mount_actions(app, runner, settings, guarded)
@@ -206,7 +222,12 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
     mount_orchestration(app, runner, settings, guarded)
     mount_capsules(app, runner, settings, guarded)
     mount_ui(app, runner, settings, guarded)
+    mount_enterprise(app, runner, guarded)
     return app
+
+
+async def _denied(_request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, status_code=403)
 
 
 def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: list[Any]) -> None:
@@ -215,7 +236,7 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
         return {"status": "ok"}
 
     @app.post("/tasks", status_code=202, dependencies=guarded)
-    def create(request: TaskRequest) -> TaskView:
+    def create(request: TaskRequest, who: Actor) -> TaskView:
         root = settings.workspace(request.workspace) if request.workspace else None
         history = runner.history_after(request.previous_task_id) if request.previous_task_id else ()
         contract = make_contract(request.objective, workspace_root=root, history=history,
@@ -226,7 +247,7 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
                                  attachments=resolve(runner.runtime.deps.attachments,
                                                      request.attachments),
                                  model=known_model(runner, request.model))  # fmt: skip
-        task_id = runner.start(contract)
+        task_id = runner.start(contract, who)
         return TaskView(task_id=task_id, status="running")
 
     @app.get("/tasks/{task_id}", dependencies=guarded)
@@ -243,7 +264,9 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
             raise HTTPException(404, "Unknown task")
         return [e.model_dump() for e in found]
 
-    @app.post("/tasks/{task_id}/resume", status_code=202, dependencies=guarded)
+    resuming = [*guarded, requiring(runner, "task:create", "task:resume")]
+
+    @app.post("/tasks/{task_id}/resume", status_code=202, dependencies=resuming)
     def resume(task_id: str = TASK_ID) -> TaskView:
         if runner.view(task_id) is None:
             raise HTTPException(404, "Unknown task")
@@ -256,10 +279,12 @@ def main() -> None:
 
     settings = ApiSettings.from_env()
     host = os.environ.get("TAW_PY_API_HOST", "127.0.0.1")
-    if host not in LOOPBACK and not settings.token:
+    runtime = open_runtime(stream=True)
+    if host not in LOOPBACK and not (settings.token or runtime.enterprise):
+        runtime.close()
         raise SystemExit("Refusing to listen beyond loopback without TAW_PY_API_TOKEN")
     port = int(os.environ.get("TAW_PY_API_PORT", "8000"))
-    uvicorn.run(create_app(open_runtime(stream=True), settings), host=host, port=port)
+    uvicorn.run(create_app(runtime, settings), host=host, port=port)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ import json
 import re
 import sys
 import threading
+from collections.abc import Callable
 from concurrent.futures import Future
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,8 @@ def tool_name(server: str, tool: str) -> str:
 class McpTools:
     def __init__(self) -> None:
         self.names: tuple[str, ...] = ()
+        # Registered tool name -> the server it belongs to (enterprise checks, 5.22.1).
+        self.owners: dict[str, str] = {}
         # For people: server -> command name, read_only, tool names (never args or env).
         self.servers: dict[str, dict[str, Any]] = {}
         self._loop = asyncio.new_event_loop()
@@ -127,8 +130,15 @@ def _handler(mcp: McpTools, server: str, tool: Any) -> Any:
     return run
 
 
-def load_mcp_tools(catalog: ToolCatalog, config_path: Path | None = None) -> McpTools | None:
-    """Connect every configured server and register its tools; None when nothing is configured."""
+def load_mcp_tools(
+    catalog: ToolCatalog,
+    config_path: Path | None = None,
+    refuse: Callable[[str, dict[str, Any]], str] | None = None,
+) -> McpTools | None:
+    """Connect every configured server and register its tools; None when nothing is configured.
+
+    `refuse(server, spec)` names why a server must not start, '' when it may (5.22.1).
+    """
     path = config_path or mcp_config_path()
     if not path.is_file():
         return None
@@ -145,6 +155,9 @@ def load_mcp_tools(catalog: ToolCatalog, config_path: Path | None = None) -> Mcp
                                        env=spec.get("env"), cwd=spec.get("cwd"))  # fmt: skip
         read_only = bool(spec.get("read_only", False))
         summary: dict[str, Any] = {"command": Path(spec["command"]).name, "read_only": read_only}
+        if refuse and (problem := refuse(server, spec)):
+            mcp.servers[server] = {**summary, "tools": [], "error": f"not started: {problem}"}
+            continue
         try:
             tools = mcp.connect(server, params)
         except Exception as error:  # one broken server must not take the others down
@@ -161,5 +174,6 @@ def load_mcp_tools(catalog: ToolCatalog, config_path: Path | None = None) -> Mcp
             catalog.register(RegisteredTool(manifest, McpArgs, _handler(mcp, server, tool),
                                             parameters=tool.input_schema))  # fmt: skip
             names.append(manifest.name)
+            mcp.owners[manifest.name] = server
     mcp.names = tuple(names)
     return mcp

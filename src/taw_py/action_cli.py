@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable
 
 from taw_py.actions.service import ActionService
-from taw_py.chat_actions import ACTOR, STATUS, describe, render_diff
+from taw_py.chat_actions import STATUS, describe, render_diff
 from taw_py.domain.actions import ActionError, ActionRecord
 from taw_py.runtime import open_runtime
 
@@ -46,12 +46,12 @@ def _show(record: ActionRecord) -> None:
     print(render_diff(record.diff, sys.stdout.isatty()))
 
 
-def _approve(actions: ActionService, record: ActionRecord, assume_yes: bool) -> None:
+def _approve(actions: ActionService, record: ActionRecord, assume_yes: bool, actor: str) -> None:
     _show(record)
     if not assume_yes and input("批准这处修改吗？y 批准 / 其他取消 › ").strip().lower() not in YES:
         print("没有批准。")
         return
-    actions.approve(actions.challenge(record.action.id), ACTOR)
+    actions.approve(actions.challenge(record.action.id), actor)
     task = record.action.task_id
     print("已批准。" + (f"运行 taw --resume {task} 写入并继续任务。" if task else ""))
 
@@ -78,12 +78,12 @@ def main(argv: list[str]) -> int:
         record = _find(actions, args.action_id)
         steps: dict[str, Callable[[], object]] = {
             "show": lambda: _show(record),
-            "approve": lambda: _approve(actions, record, args.yes),
+            "approve": lambda: _approve(actions, record, args.yes, runtime.actor),
             "reject": lambda: print(
-                "已拒绝。", actions.reject(record.action.id, ACTOR).action.path
+                "已拒绝。", actions.reject(record.action.id, runtime.actor).action.path
             ),
             "rollback": lambda: print(
-                "已撤销。", actions.rollback(record.action.id, ACTOR).action.path
+                "已撤销。", actions.rollback(record.action.id, runtime.actor).action.path
             ),
         }
         steps[args.command]()

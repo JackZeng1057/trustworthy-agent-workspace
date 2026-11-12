@@ -91,6 +91,7 @@ class ChatSession:
             question, workspace_root=self.workspace, history=self.history, autonomy=autonomy,
             memory=self.memory, model=self.model, skills=self.skills, mode=mode,
             check_citations=self.check_citations, attachments=tuple(self.files),
+            principal=self.runtime.principal,
         )  # fmt: skip
         self.files.clear()
         task_id = str(uuid.uuid4())
