@@ -29,6 +29,7 @@ def route_task(contract: TaskContract, deps: RunDeps, state: AgentState) -> Rout
     needs = Requirements(
         tool_calling=bool(state["active_tools"]),
         images=any(a.kind == "image" for a in contract.attachments),
+        documents=any(a.kind == "document" for a in contract.attachments),
         minimum_context_tokens=request_tokens(first) + contract.budget.max_output_tokens,
         location=deps.route_location,
         preferred_model=contract.model,

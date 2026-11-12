@@ -41,6 +41,7 @@ class ProviderConfig:
     context_limits: dict[str, int] = field(default_factory=dict)
     without_tools: frozenset[str] = frozenset()
     with_images: frozenset[str] = frozenset()
+    with_documents: frozenset[str] = frozenset()
     priced: frozenset[str] = frozenset()
 
     def __repr__(self) -> str:  # keep the key out of tracebacks and logs
@@ -122,6 +123,7 @@ def load_provider_config(
         context_limits=limits,
         without_tools=frozenset(_names(get("TAW_MODELS_WITHOUT_TOOLS"))),
         with_images=frozenset(_names(get("TAW_MODELS_WITH_IMAGES"))),
+        with_documents=frozenset(_names(get("TAW_MODELS_WITH_DOCUMENTS"))),
         priced=frozenset(item.split("=", 1)[0].strip() for item in _names(get("TAW_MODEL_PRICES"))),
     )
 

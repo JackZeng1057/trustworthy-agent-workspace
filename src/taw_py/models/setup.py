@@ -44,6 +44,7 @@ def from_config(config: ProviderConfig, store: ObservationStore | None) -> Model
             context_limit_tokens=config.limit_for(name),
             tool_calling="unsupported" if name in config.without_tools else "supported",
             images="supported" if name in config.with_images else "unsupported",
+            documents="supported" if name in config.with_documents else "unsupported",
             pricing_known=name in config.priced,
         )  # fmt: skip
     return ModelFabric(adapters, profiles, default, store)
@@ -59,6 +60,7 @@ def from_adapters(models: tuple[ModelAdapter, ...], store: ObservationStore | No
             location=getattr(model, "location", "cloud"),
             tool_calling=getattr(model, "tool_calling", "supported"),
             images=getattr(model, "images", "unsupported"),
+            documents=getattr(model, "documents", "unsupported"),
         )
         for model in models
     }

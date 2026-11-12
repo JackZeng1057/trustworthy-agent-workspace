@@ -5,7 +5,7 @@ import { button, el, icon } from "./dom.js";
 import { state } from "./state.js";
 
 const MAX_FILES = 4;
-const ACCEPT = ".txt,.md,.log,.csv,.json,.yaml,.yml,.toml,.xml,.html,.py,.js,.ts,.sql,.ini,.png,.jpg,.jpeg,.webp";
+const ACCEPT = ".txt,.md,.log,.csv,.json,.yaml,.yml,.toml,.xml,.html,.py,.js,.ts,.sql,.ini,.png,.jpg,.jpeg,.webp,.pdf";
 
 function base64(file) {
   return new Promise((resolve, reject) => {
@@ -30,7 +30,7 @@ export function attachments(changed) {
   const chips = el("span", "chips");
   const draw = () => {
     chips.replaceChildren(...state.files.map((file, index) => {
-      const chip = el("span", "chip", `${file.kind === "image" ? "🖼" : "📄"} ${file.name}`);
+      const chip = el("span", "chip", `${{ image: "🖼", document: "📕" }[file.kind] || "📄"} ${file.name}`);
       const remove = button("chip-x", "×", () => { state.files.splice(index, 1); draw(); changed(); }, `不附 ${file.name}`);
       remove.type = "button";
       chip.append(remove);

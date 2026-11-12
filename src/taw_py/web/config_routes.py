@@ -55,6 +55,7 @@ class ProviderRequest(BaseModel):
     context_limit: int | None = Field(default=None, ge=1_000, le=10_000_000)
     without_tools: list[str] | None = Field(default=None, max_length=20)
     with_images: list[str] | None = Field(default=None, max_length=20)
+    with_documents: list[str] | None = Field(default=None, max_length=20)
 
 
 def _gate(settings: ApiSettings) -> Any:
@@ -123,7 +124,7 @@ def _provider_view(runner: TaskRunner) -> dict[str, Any]:
         "base_url": getattr(model, "base_url", ""),
         "default_model": fabric.default_model,
         "models": [p.model_dump(include={"id", "context_limit_tokens", "tool_calling", "images",
-                                         "location"}) for p in fabric.profiles()],
+                                         "documents", "location"}) for p in fabric.profiles()],
         "key_saved_here": bool(overlay.get("TAW_API_KEY")),
         "file": str(overlay_path()),
         "overridden": overridden(),
@@ -143,6 +144,8 @@ def _merged(request: ProviderRequest, current_url: str) -> dict[str, str]:
         if request.without_tools is not None else None,
         "TAW_MODELS_WITH_IMAGES": ",".join(request.with_images)
         if request.with_images is not None else None,
+        "TAW_MODELS_WITH_DOCUMENTS": ",".join(request.with_documents)
+        if request.with_documents is not None else None,
     }  # fmt: skip
     values.update({key: value.strip() for key, value in pairs.items() if value is not None})
     moved = request.base_url is not None and request.base_url.strip() != current_url

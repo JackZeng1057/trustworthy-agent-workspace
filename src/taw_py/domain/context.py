@@ -72,7 +72,8 @@ def message_tokens(message: Message) -> int:
     calls = message.get("tool_calls")
     extra = estimate_tokens(json.dumps(calls, ensure_ascii=False)) if calls else 0
     images = len(message.get("images") or message.get("image_urls") or [])
-    return estimate_tokens(message.get("content", "")) + extra + images * IMAGE_TOKENS
+    documents = message.get("document_tokens", 0)
+    return estimate_tokens(message.get("content", "")) + extra + images * IMAGE_TOKENS + documents
 
 
 def tool_tokens(specs: Sequence[ToolSpec]) -> int:

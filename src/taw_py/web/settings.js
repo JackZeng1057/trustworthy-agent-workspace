@@ -96,16 +96,18 @@ function providerForm(data, refresh) {
   const fallback = input("默认模型", data.default_model, { maxLength: 200 });
   const limit = input("上下文上限（Token）", String(data.models[0]?.context_limit_tokens || ""), { type: "number", min: 1000 });
   const images = input("能看图片的模型（逗号隔开）", data.models.filter((m) => m.images === "supported").map((m) => m.id).join(", "));
+  const documents = input("能读 PDF 的模型（逗号隔开）", data.models.filter((m) => m.documents === "supported").map((m) => m.id).join(", "));
   const problem = el("p", "problem");
   const save = button("primary", "保存并切换", null);
   save.type = "submit";
-  form.append(url, key, models, fallback, limit, images, save, problem);
+  form.append(url, key, models, fallback, limit, images, documents, save, problem);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     problem.textContent = "";
     save.disabled = true;
     const body = { base_url: url.input.value.trim(), models: split(models.input.value),
-      default_model: fallback.input.value.trim(), with_images: split(images.input.value) };
+      default_model: fallback.input.value.trim(), with_images: split(images.input.value),
+      with_documents: split(documents.input.value) };
     if (key.input.value) body.api_key = key.input.value;
     if (limit.input.value) body.context_limit = Number(limit.input.value);
     try {

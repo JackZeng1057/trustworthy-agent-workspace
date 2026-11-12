@@ -13,7 +13,7 @@ from taw_py.domain.attachments import MAX_ATTACHMENTS, AttachmentRefused, check_
 if TYPE_CHECKING:
     from taw_py.chat import ChatSession
 
-KINDS = {"text": "文本", "image": "图片"}
+KINDS = {"text": "文本", "image": "图片", "document": "PDF"}
 
 
 def attach(session: ChatSession, arg: str) -> None:

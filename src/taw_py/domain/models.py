@@ -41,6 +41,8 @@ class ModelProfile(BaseModel):
     tool_calling: Support = "supported"
     # Can read attached images (agent.md 5.12); unknown counts as no.
     images: Support = "unsupported"
+    # Can read attached PDFs (agent.md 5.20); unknown counts as no.
+    documents: Support = "unsupported"
     pricing_known: bool = False
     healthy: bool = True
 
@@ -52,6 +54,7 @@ class Requirements(BaseModel):
 
     tool_calling: bool = False
     images: bool = False
+    documents: bool = False
     minimum_context_tokens: int = 0
     location: Location | None = None
     preferred_model: str | None = None
@@ -146,6 +149,9 @@ def score_profile(profile: ModelProfile, needs: Requirements) -> Candidate:
     if needs.images and profile.images != "supported":
         accepted = False
         reasons.append("cannot read images")
+    if needs.documents and profile.documents != "supported":
+        accepted = False
+        reasons.append("cannot read documents")
     if needs.location and profile.location != needs.location:
         accepted = False
         reasons.append(f"requires {needs.location} execution")

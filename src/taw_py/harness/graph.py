@@ -152,6 +152,9 @@ def _first_state(
     messages = first_messages(contract, has_workspace, notes, guide.rules)
     if files.images:
         messages[-1] = {**messages[-1], "images": files.images}
+    if files.documents:
+        messages[-1] = {**messages[-1], "documents": files.documents,
+                        "document_tokens": files.document_tokens}  # fmt: skip
     state: AgentState = {
         "task_id": task_id,
         "contract": contract.model_dump(),

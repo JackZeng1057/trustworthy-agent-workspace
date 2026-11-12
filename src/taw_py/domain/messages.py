@@ -25,6 +25,11 @@ class Message(TypedDict, total=False):
     # Attached images (agent.md 5.12): SHA-256 references in state, data URLs when sent.
     images: list[str]
     image_urls: list[str]
+    # Attached PDFs (agent.md 5.20): references in state, (file name, data URL) when sent,
+    # and their estimated tokens for context accounting.
+    documents: list[str]
+    document_files: list[tuple[str, str]]
+    document_tokens: int
 
 
 class Usage(BaseModel):
