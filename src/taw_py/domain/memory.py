@@ -147,6 +147,11 @@ def draft_hash(draft: MemoryDraft) -> str:
     ).hexdigest()
 
 
+def looks_like_secret(text: str) -> bool:
+    """The credential patterns memory refuses; the audit export blanks them too (5.22.2)."""
+    return bool(_SECRET.search(text))
+
+
 def check_content(content: str) -> None:
     """Secrets never become memory, whoever proposes them (agent.md 7)."""
     if _SECRET.search(content):

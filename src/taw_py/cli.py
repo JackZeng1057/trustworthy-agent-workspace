@@ -44,6 +44,7 @@ USAGE = """subcommands (task, artifact and change ids may be shortened):
                 taw agents [status] · taw agents run "任务甲 | 任务乙"
                 taw media inspect 文件
   enterprise    taw enterprise status | decide 权限 [资源] | token
+                taw enterprise audit export 绝对路径 [--since 日期] | verify 路径
 """
 
 

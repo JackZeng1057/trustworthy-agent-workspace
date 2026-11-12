@@ -108,6 +108,8 @@ class Runtime:
     orchestration: OrchestrationService | None = None
     # Roles, per-person tokens and the organization policy; None when off (5.22.1).
     enterprise: Enterprise | None = None
+    # The data folder (`taw.sqlite` and friends); the audit export reads it (5.22.2).
+    home: Path | None = None
     _closers: list[Any] = field(default_factory=list)
 
     # Whether models come from the provider settings (False: adapters handed in, e.g. tests).
@@ -204,7 +206,7 @@ def open_runtime(
     runtime = Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
                    configured=model is None, actions=actions, memory=memory, fabric=fabric,
                    skills=skills, mcp=mcp, sandbox=sandbox, browser=browser,
-                   browser_ledger=browser_ledger, enterprise=enterprise,
+                   browser_ledger=browser_ledger, enterprise=enterprise, home=home,
                    _closers=closers)  # fmt: skip
     _add_orchestration(runtime, home)
     if enterprise:

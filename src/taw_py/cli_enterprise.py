@@ -12,11 +12,15 @@ import sys
 
 from taw_py.adapters.enterprise_file import enterprise_path, load_enterprise, new_token
 from taw_py.adapters.enterprise_store import SqliteDecisionStore
+from taw_py.cli_audit import audit
 from taw_py.domain.enterprise import PERMISSIONS
 from taw_py.enterprise.service import Enterprise
 from taw_py.runtime import home_dir
 
-USAGE = "taw enterprise status | decide 权限 [资源] | token"
+USAGE = (
+    "taw enterprise status | decide 权限 [资源] | token\n"
+    "       taw enterprise audit export 绝对路径 [--since 日期] | audit verify 路径"
+)
 _CODES = {"allowed": "允许", "unknown_member": "不是在册成员",
           "permission_denied": "角色没有这项权限", "policy_denied": "组织策略不允许",
           "task_budget_exceeded": "预算超过上限"}  # fmt: skip
@@ -24,6 +28,8 @@ _CODES = {"allowed": "允许", "unknown_member": "不是在册成员",
 
 def enterprise(argv: list[str]) -> int:
     command, rest = (argv[0], argv[1:]) if argv else ("status", [])
+    if command == "audit":
+        return audit(rest)
     if command == "token" and not rest:
         token, digest = new_token()
         print(f"新口令（只显示这一次，交给本人）：{token}")

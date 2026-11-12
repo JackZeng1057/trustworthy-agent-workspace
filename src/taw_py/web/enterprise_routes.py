@@ -11,14 +11,18 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from taw_py.adapters.audit_source import read_audit
+from taw_py.domain.audit import LOCAL_ORGANIZATION, chain, since_of
 from taw_py.domain.enterprise import Permission
-from taw_py.web.identity import Actor
+from taw_py.web.identity import Actor, requiring
 
 if TYPE_CHECKING:
     from taw_py.api import TaskRunner
 
+DOWNLOAD = {"Content-Disposition": 'attachment; filename="taw-audit.jsonl"'}
 OFF = {"enabled": False, "default_decision": "allow (single person)"}
 
 
@@ -30,6 +34,23 @@ class DecisionRequest(BaseModel):
 
 
 def mount_enterprise(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None:
+    auditing = [*guarded, requiring(runner, "audit:read", "audit:export")]
+
+    @app.get("/enterprise/audit", dependencies=auditing)
+    def audit(since: str | None = Query(default=None, max_length=40)) -> StreamingResponse:
+        """The audit as JSON lines, chained from the start; nothing is written here (5.22.2)."""
+        runtime = runner.runtime
+        try:
+            start = since_of(since) if since else 0.0
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        home = runtime.home
+        items = read_audit(home / "taw.sqlite", start) if home else []
+        enterprise = runtime.enterprise
+        organization = enterprise.config.organization if enterprise else LOCAL_ORGANIZATION
+        lines = (line + "\n" for line in chain(items, organization))
+        return StreamingResponse(lines, media_type="application/x-ndjson", headers=DOWNLOAD)
+
     @app.get("/enterprise/status", dependencies=guarded)
     def status(who: Actor, limit: int = Query(20, ge=0, le=200)) -> dict[str, Any]:
         enterprise = runner.runtime.enterprise
