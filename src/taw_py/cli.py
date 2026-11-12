@@ -1,6 +1,6 @@
-"""`taw` (conversation), `taw -p "question"`, `taw --resume TASK_ID` and `taw action ...`.
+"""`taw` (conversation), `taw -p "question"`, `taw --resume TASK_ID` and the subcommands.
 
-See agent.md 5.5 for the conversation and 5.6 for file changes.
+See agent.md 5.5 for the conversation, 5.6 for file changes and 5.19 for the subcommands.
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ from taw_py.chat import chat
 from taw_py.chat_actions import AUTONOMY, parse_autonomy
 from taw_py.chat_models import table
 from taw_py.check_view import checked
+from taw_py.cli_info import INFO, Handler
+from taw_py.cli_tasks import TASKS
 from taw_py.domain.attachments import Attachment, AttachmentRefused, check_set
 from taw_py.domain.checks import OutputChecks
 from taw_py.domain.contract import make_contract
@@ -22,13 +24,35 @@ from taw_py.harness.graph import RunResult, resume_task, run_task
 from taw_py.runtime import Runtime, open_runtime
 
 MODES = ("general", "work", "research", "docs")
+USAGE = """subcommands (task, artifact and change ids may be shortened):
+  conversation  taw · taw -c (continue the latest chat) · taw -p 问题 · taw --resume 任务
+  setup         taw init · taw doctor · taw config [show] · taw serve · taw version
+  tasks         taw task list [数量] | show 任务 | run 问题… | resume 任务 · taw ask 问题…
+                taw artifact show 存档
+                taw capsule pack 任务 [路径] | verify 路径 | rerun 模型 路径
+  file changes  taw action list | show | approve | reject | rollback 编号
+  models, tools taw models [list] · taw tools [list]
+                taw mcp [status] | add | add-readonly | remove
+  memory        taw memory list | add | approve | reject | forget
+  skills        taw skills [list] | yes | no | undo | on | off · taw packs [list]
+                taw instructions · taw files [筛选]
+  controlled    taw executor [status] · taw shell run [--workspace 路径] 命令 [参数…]
+                taw browser [status] · taw browser check 网址 '[动作…]'
+                taw agents [status] · taw agents run "任务甲 | 任务乙"
+                taw media inspect 文件
+"""
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="taw", description="TAW-Py agent runtime")
+    parser = argparse.ArgumentParser(
+        prog="taw", description="TAW-Py agent runtime", epilog=USAGE,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )  # fmt: skip
     group = parser.add_mutually_exclusive_group()
     group.add_argument("-p", "--prompt", help="Run one task and print the answer")
     group.add_argument("--resume", metavar="TASK_ID", help="Continue an interrupted task")
+    group.add_argument("-c", "--continue", dest="again", action="store_true",
+                       help="Open the conversation on the latest saved chat")  # fmt: skip
     parser.add_argument("--workspace", default=".", help="Workspace root (default: cwd)")
     parser.add_argument("--no-workspace", action="store_true", help="Run without file tools")
     parser.add_argument("--json", action="store_true", help="Print the result as JSON")
@@ -55,13 +79,11 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if argv[:1] == ["action"]:
-        return action_cli.main(argv[1:])
-    if argv[:1] == ["memory"]:
-        return memory_cli.main(argv[1:])
-    if argv[:1] == ["models"]:
-        return _models()
-    args = _parser().parse_args(argv)
+    routed = _route(argv)
+    if not isinstance(routed, list):
+        handler, rest = routed
+        return handler(rest)
+    args = _parser().parse_args(routed)
     autonomy = parse_autonomy(args.autonomy)
     if autonomy is None:
         raise SystemExit(f"--autonomy must be one of: {', '.join(AUTONOMY)}")
@@ -69,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     root = None if args.no_workspace else str(Path(args.workspace).resolve())
     try:
         if not args.prompt and not args.resume:
-            return chat(runtime, root)
+            return chat(runtime, root, first="/continue" if args.again else None)
         if args.resume:
             result = resume_task(args.resume, runtime.deps, runtime.saver)
         else:
@@ -88,6 +110,35 @@ def main(argv: list[str] | None = None) -> int:
     if note and not args.json:
         print(f"[{note}]", file=sys.stderr)
     return 0 if result.status == "completed" else 1
+
+
+def _route(argv: list[str]) -> tuple[Handler, list[str]] | list[str]:
+    """A subcommand's handler and its arguments, or the argv for the main parser."""
+    head, rest = (argv[0], argv[1:]) if argv else ("", [])
+    if head == "ask" or (head == "task" and rest[:1] == ["run"]):  # the words up to a flag
+        words = rest if head == "ask" else rest[1:]
+        flags_at = next((i for i, w in enumerate(words) if w.startswith("-")), len(words))
+        if not flags_at:
+            raise SystemExit("usage: taw ask 问题… [--model 模型] [--json] …")
+        return ["-p", " ".join(words[:flags_at]), *words[flags_at:]]
+    if head == "task" and rest[:1] == ["resume"]:
+        return ["--resume", *rest[1:]]
+    if head == "browser" and rest[:1] == ["check"]:
+        return TASKS["browser check"], rest[1:]
+    simple: dict[str, Handler] = {
+        **INFO, **TASKS, "action": action_cli.main, "memory": memory_cli.main,
+        "models": lambda more: _models() if more in ([], ["list"]) else _bad("taw models [list]"),
+        "help": lambda _more: _bad(""),
+    }  # fmt: skip
+    if head in simple:
+        return simple[head], rest
+    return argv
+
+
+def _bad(usage: str) -> int:
+    print(f"usage: {usage}\n" if usage else "", file=sys.stderr)
+    _parser().print_help(sys.stderr if usage else sys.stdout)
+    return 2 if usage else 0
 
 
 def _models() -> int:

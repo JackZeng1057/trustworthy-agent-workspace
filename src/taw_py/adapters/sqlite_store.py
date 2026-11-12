@@ -109,6 +109,24 @@ class SqliteStore:
         keys = ("id", "task_id", "media_type", "role", "content", "content_hash")
         return Artifact.model_validate(dict(zip(keys, row, strict=True)))
 
+    def tasks(self, limit: int = 30) -> list[str]:
+        """Task ids, newest first."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT task_id FROM events GROUP BY task_id ORDER BY MIN(rowid) DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [str(row[0]) for row in rows]
+
+    def artifacts(self, task_id: str) -> list[tuple[str, str, int]]:
+        """(id, role, characters) of a task's stored artifacts, oldest first."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, role, length(content) FROM artifacts WHERE task_id = ? ORDER BY rowid",
+                (task_id,),
+            ).fetchall()
+        return [(str(i), str(r), int(n)) for i, r, n in rows]
+
     def answer(self, task_id: str) -> str | None:
         """The task's final answer, if it finished with one."""
         with self._lock:

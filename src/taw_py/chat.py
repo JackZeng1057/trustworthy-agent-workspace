@@ -173,13 +173,21 @@ class ChatSession:
         return [("class:bottom-toolbar.key", facts), ("", f"\n {HINT}")]
 
 
-def chat(runtime: Runtime, workspace: str | None, read: Callable[[str], str] | None = None) -> int:
+def chat(
+    runtime: Runtime,
+    workspace: str | None,
+    read: Callable[[str], str] | None = None,
+    first: str | None = None,
+) -> int:
+    """The conversation loop; `first` is a slash command run before the first prompt."""
     from taw_py.chat_commands import command as run_command  # noqa: PLC0415  (needs ChatSession)
 
     session = ChatSession(runtime, workspace)
     read = read or make_reader(home_dir(), session.toolbar, lambda: session.workspace)
     session.read = read
     session.say(render_welcome(_facts(runtime, workspace), session.color))
+    if first and not run_command(session, first):
+        return 0
     prompt = "\001\033[38;5;214m\002› \001\033[0m\002" if session.color else "› "
     while True:
         try:
