@@ -8,6 +8,7 @@ and the exit code says so.
 
 from __future__ import annotations
 
+import re
 import shlex
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -29,6 +30,24 @@ Handler = Callable[[list[str]], int]
 SlashCommand = Callable[[ChatSession, str], None]
 
 
+# Hints the slash commands print, in the words the shell takes (`/mcp add` → `taw mcp add`).
+_HELPER_RUN = (
+    "/agents 子任务一 | 子任务二 [| 子任务三]",
+    'taw agents run "子任务一 | 子任务二 [| 子任务三]"',
+)
+_SHELL_WORDS = {
+    "agents": "taw agents", "mcp": "taw mcp", "skills": "taw skills", "files": "taw files",
+    "rerun": "taw capsule rerun", "workspace": "--workspace",
+}  # fmt: skip
+# A slash word on its own, not part of a path such as ~/.taw-py/mcp.json or /browser/plans.
+_SLASH = re.compile(rf"(?<![\w./~-])/({'|'.join(_SHELL_WORDS)})(?![\w./-])")
+
+
+def in_shell_words(text: str) -> str:
+    text = text.replace(*_HELPER_RUN)
+    return _SLASH.sub(lambda m: _SHELL_WORDS[m.group(1)], text)
+
+
 @dataclass
 class ShellSession(ChatSession):
     """A conversation session that only runs one command; remembers whether it failed."""
@@ -37,7 +56,7 @@ class ShellSession(ChatSession):
 
     def say(self, text: str, tone: str | None = None) -> None:
         self.failed = self.failed or tone == "red"
-        super().say(text, tone)
+        super().say(in_shell_words(text), tone)
 
 
 def split_workspace(argv: list[str]) -> tuple[list[str], str | None]:
