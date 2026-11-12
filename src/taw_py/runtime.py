@@ -27,6 +27,7 @@ from taw_py.adapters.delta_hub import DeltaHub
 from taw_py.adapters.enterprise_file import load_enterprise
 from taw_py.adapters.enterprise_store import SqliteDecisionStore
 from taw_py.adapters.fastembed_models import MODELS_DIR, load_local_models
+from taw_py.adapters.industry_store import IndustryStore
 from taw_py.adapters.memory_store import SqliteMemoryStore
 from taw_py.adapters.observation_store import SqliteObservationStore
 from taw_py.adapters.orchestration_store import SqliteOrchestrationStore
@@ -37,6 +38,7 @@ from taw_py.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, Compacti
 from taw_py.domain.events import ModelAdapter
 from taw_py.domain.execution import Capabilities
 from taw_py.domain.orchestration import Coordinator
+from taw_py.enterprise.packs import IndustryPacks
 from taw_py.enterprise.service import Enterprise
 from taw_py.enterprise.teams import EnterpriseTeams
 from taw_py.harness.state import RunDeps
@@ -111,6 +113,8 @@ class Runtime:
     enterprise: Enterprise | None = None
     # The data folder (`taw.sqlite` and friends); the audit export reads it (5.22.2).
     home: Path | None = None
+    # Registered industry packs and which are in force; None when enterprise is off (5.22.4).
+    industry: IndustryPacks | None = None
     _closers: list[Any] = field(default_factory=list)
 
     # Whether models come from the provider settings (False: adapters handed in, e.g. tests).
@@ -211,7 +215,7 @@ def open_runtime(
                    _closers=closers)  # fmt: skip
     _add_orchestration(runtime, home)
     if enterprise:
-        _govern(runtime, enterprise)
+        _govern(runtime, enterprise, home)
     return runtime
 
 
@@ -225,13 +229,16 @@ def _refuse(enterprise: Enterprise | None) -> Callable[[str, dict[str, Any]], st
     return enterprise.mcp_problem if enterprise else None
 
 
-def _govern(runtime: Runtime, enterprise: Enterprise) -> None:
+def _govern(runtime: Runtime, enterprise: Enterprise, home: Path) -> None:
     """Point every choke point at the gate: services, packs, MCP tool owners."""
     runtime.actions.authorize = runtime.memory.authorize = enterprise.authorize
     runtime.skills.authorize = enterprise.authorize
     runtime.memory.teams = EnterpriseTeams(enterprise)
     # Read through each time: the file may change while the program runs.
     runtime.skills.pack_allowed = lambda pack: enterprise.config.policy.pack_allowed(pack)  # noqa: PLW0108
+    packs = IndustryPacks(enterprise, IndustryStore(home), runtime.skills)
+    runtime.skills.extra_packs, runtime.skills.may_use = packs.in_force, packs.may_use
+    runtime.industry = packs
     enterprise.mcp_server = lambda name: runtime.mcp.owners.get(name) if runtime.mcp else None
     runtime._closers.append(enterprise.close)
 

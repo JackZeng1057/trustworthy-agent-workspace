@@ -56,7 +56,8 @@ function packRow(pack, refresh) {
   const row = el("li", "action-row");
   const head = el("div", "action-head");
   const what = el("div", "what");
-  what.append(el("b", "", `${pack.title}（${pack.id}）`),
+  const industry = pack.industry ? ` · 行业包 ${pack.industry} v${pack.version}` : "";
+  what.append(el("b", "", `${pack.title}（${pack.id}${industry}）`),
     el("small", "", `${pack.description} 技能：${pack.skills.map((s) => s.title).join("、")}`));
   const flip = button("ghost", pack.enabled ? "停用" : "启用", async () => {
     await post(`/skills/packs/${pack.id}`, { enabled: !pack.enabled });

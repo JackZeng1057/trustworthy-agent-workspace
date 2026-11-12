@@ -42,21 +42,27 @@ class SkillService:
         # lets tasks see (agent.md 5.22.1); off, nobody is checked and every pack may be used.
         self.authorize: Authorize = allow_all
         self.pack_allowed: Callable[[str], bool] = lambda _pack_id: True
+        # Industry packs in force, and whether a task's creator may use a pack (5.22.4).
+        self.extra_packs: Callable[[], tuple[Pack, ...]] = tuple
+        self.may_use: Callable[[Pack, str | None], bool] = lambda _pack, _principal: True
 
     # -- what tasks see ----------------------------------------------------------
 
     def packs(self) -> list[tuple[Pack, bool]]:
         switches = self._store.pack_switches()
         return [(pack, switches.get(pack.id, True) and self.pack_allowed(pack.id))
-                for pack in PACKS]  # fmt: skip
+                for pack in (*PACKS, *self.extra_packs())]  # fmt: skip
 
-    def catalog(self, workspace_root: str | None) -> list[Skill]:
+    def catalog(self, workspace_root: str | None, principal: str | None = None) -> list[Skill]:
         """Skills of the enabled packs, the active approved ones, and the workspace's own."""
-        builtin = [skill for pack, on in self.packs() if on for skill in pack.skills]
-        return [*builtin, *(s.as_skill() for s in self.active()), *project_skills(workspace_root)]
+        packed = [skill for pack, on in self.packs() if on and self.may_use(pack, principal)
+                  for skill in pack.skills]  # fmt: skip
+        return [*packed, *(s.as_skill() for s in self.active()), *project_skills(workspace_root)]
 
-    def select(self, workspace_root: str | None, objective: str, mode: Mode) -> Selection:
-        return select(self.catalog(workspace_root), objective, mode)
+    def select(
+        self, workspace_root: str | None, objective: str, mode: Mode, principal: str | None = None
+    ) -> Selection:
+        return select(self.catalog(workspace_root, principal), objective, mode)
 
     def active(self) -> list[PublishedSkill]:
         return [s for s in self._store.versions() if s.status == "active"]
@@ -171,8 +177,8 @@ class SkillService:
         return restored
 
     def set_pack(self, pack_id: str, enabled: bool, actor: str = USER_ACTOR) -> None:
-        if pack_id not in PACK_IDS:
-            raise SkillRefused("not_found", f"No built-in pack named {pack_id}")
+        if pack_id not in PACK_IDS and pack_id not in {p.id for p in self.extra_packs()}:
+            raise SkillRefused("not_found", f"No pack named {pack_id}")
         self.authorize(actor, "pack:register", f"pack:{pack_id}")
         if enabled and not self.pack_allowed(pack_id):
             raise SkillRefused("invalid", f"The organization policy does not allow {pack_id}")

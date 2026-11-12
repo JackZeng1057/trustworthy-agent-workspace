@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from taw_py.domain.memory import terms
 
-SkillSource = Literal["builtin", "published", "project"]
+SkillSource = Literal["builtin", "industry", "published", "project"]
 Mode = Literal["general", "work", "research", "docs"]
 ProposalStatus = Literal["proposed", "published", "rejected"]
 SkillStatus = Literal["active", "superseded", "revoked"]
@@ -30,7 +30,7 @@ MAX_INSTRUCTIONS_CHARS = 2_000
 MIN_RELEVANCE = 0.2
 # A shortened skill is only worth sending when this much of it still fits.
 MIN_SHORTENED_CHARS = 200
-_SOURCE_ORDER = {"project": 0, "published": 1, "builtin": 2}
+_SOURCE_ORDER = {"project": 0, "published": 1, "industry": 2, "builtin": 3}
 
 # Mode -> the built-in pack whose skills always come along (TAW's /work, /research, /docs).
 MODE_PACK: dict[Mode, str] = {"work": "software", "research": "research", "docs": "content"}
@@ -63,14 +63,17 @@ class Skill(BaseModel):
     instructions: str
     keywords: tuple[str, ...] = ()
     source: SkillSource
-    # The built-in pack it belongs to; None for the other sources.
+    # The built-in or industry pack it belongs to; None for the other sources.
     pack: str | None = None
     # Where it came from: the SKILL.md path, or "v<version>" for an approved skill.
     origin: str = ""
 
 
 class Pack(BaseModel):
-    """A built-in capability pack: rules of thumb plus the skills that apply them."""
+    """A capability pack: rules of thumb plus the skills that apply them.
+
+    Built in, or an industry pack an organization registered (agent.md 5.22.4).
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -78,6 +81,10 @@ class Pack(BaseModel):
     title: str
     description: str
     skills: tuple[Skill, ...]
+    industry: str | None = None
+    version: str | None = None
+    # Permissions a task's creator must all hold before its skills are offered.
+    required: tuple[str, ...] = ()
 
 
 class SkillDraft(BaseModel):

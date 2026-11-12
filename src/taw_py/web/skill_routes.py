@@ -92,7 +92,8 @@ def _mount_reading(
         root = settings.workspace(workspace) if workspace else None
         rules = project_rules(root)
         return {
-            "packs": [{**pack.model_dump(include={"id", "title", "description"}), "enabled": on,
+            "packs": [{**pack.model_dump(include={"id", "title", "description", "industry",
+                                                  "version"}), "enabled": on,
                        "skills": [s.model_dump(include={"name", "title", "description"})
                                   for s in pack.skills]}
                       for pack, on in skills.packs()],

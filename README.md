@@ -53,6 +53,9 @@ never question text, file contents or tool output); `taw enterprise audit verify
 Members can belong to teams (`"teams": ["finance"]`); `taw memory add --team finance` (or the memory
 page) shares a classified note that only that team sees and recalls, after approval by the exact text.
 With the file present, personal notes are kept per person: only their writer sees, decides and recalls them.
+Industry packs add checked skills for one industry: `taw enterprise pack new kyc --industry banking > kyc.json`
+gives a sealed starter, `pack check kyc.json --seal` checks it offline, and `pack add` registers it when the person may
+`pack:register` and the policy lists the industry in `allowed_industries` (agent.md 5.22.4).
 
 Answers are written to the terminal and the page as the model produces them; `TAW_PY_STREAM=off`
 turns that off.

@@ -13,13 +13,16 @@ import sys
 from taw_py.adapters.enterprise_file import enterprise_path, load_enterprise, new_token
 from taw_py.adapters.enterprise_store import SqliteDecisionStore
 from taw_py.cli_audit import audit
+from taw_py.cli_industry import USAGE as PACK_USAGE
+from taw_py.cli_industry import pack
 from taw_py.domain.enterprise import PERMISSIONS
 from taw_py.enterprise.service import Enterprise
 from taw_py.runtime import home_dir
 
 USAGE = (
     "taw enterprise status | decide 权限 [资源] | token\n"
-    "       taw enterprise audit export 绝对路径 [--since 日期] | audit verify 路径"
+    "       taw enterprise audit export 绝对路径 [--since 日期] | audit verify 路径\n"
+    f"       {PACK_USAGE}"
 )
 _CODES = {"allowed": "允许", "unknown_member": "不是在册成员",
           "permission_denied": "角色没有这项权限", "policy_denied": "组织策略不允许",
@@ -30,6 +33,8 @@ def enterprise(argv: list[str]) -> int:
     command, rest = (argv[0], argv[1:]) if argv else ("status", [])
     if command == "audit":
         return audit(rest)
+    if command == "pack":
+        return pack(rest)
     if command == "token" and not rest:
         token, digest = new_token()
         print(f"新口令（只显示这一次，交给本人）：{token}")
@@ -63,6 +68,7 @@ def _status(gate: Enterprise) -> int:
     )
     print(f"MCP 服务    {servers}")
     print(f"能力包      {packs}")
+    print(f"行业        {'、'.join(policy['allowed_industries']) or '无（不用行业包）'}")
     print(f"联网        {'允许' if policy['external_network'] else '不允许'}")
     print(f"数据密级    最高到 {policy['allowed_data_classifications'][-1]}")
     print(f"任务上限    {json.dumps(policy['max_task_budget'], ensure_ascii=False)}")

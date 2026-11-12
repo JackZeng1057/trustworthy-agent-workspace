@@ -87,6 +87,8 @@ class Policy(BaseModel):
     allowed_mcp_servers: tuple[str, ...] = Field(default=(), max_length=64)
     # None: every built-in pack; a list keeps the others away from tasks.
     allowed_packs: tuple[str, ...] | None = Field(default=None, max_length=128)
+    # Industries whose packs may be registered and used; none by default (agent.md 5.22.4).
+    allowed_industries: tuple[str, ...] = Field(default=(), max_length=64)
     allowed_data_classifications: tuple[Classification, ...] = Field(
         default=("public", "internal", "confidential"), min_length=1)  # fmt: skip
     external_network: bool = False
