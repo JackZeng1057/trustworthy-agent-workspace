@@ -24,7 +24,10 @@ LOCAL_PROTOCOLS = {
     "ollama": "http://127.0.0.1:11434/v1",
     "lmstudio": "http://127.0.0.1:1234/v1",
 }
-_ALIASES = {"ollama-native": "ollama", "lmstudio-native": "lmstudio", "": "openai-compatible"}
+_ALIASES = {"ollama-native": "ollama", "lmstudio-native": "lmstudio", "": "openai-compatible",
+            "anthropic": "anthropic-native"}  # fmt: skip
+# Cloud protocols other than OpenAI-compatible, and their default base URLs (agent.md 5.21).
+CLOUD_PROTOCOLS = {"anthropic-native": "https://api.anthropic.com"}
 LOCAL_KEY = "local-runtime"
 
 
@@ -42,6 +45,8 @@ class ProviderConfig:
     without_tools: frozenset[str] = frozenset()
     with_images: frozenset[str] = frozenset()
     with_documents: frozenset[str] = frozenset()
+    # How long Anthropic keeps the prompt cache: "5m" or "1h" (agent.md 5.21).
+    cache_ttl: str = "5m"
     priced: frozenset[str] = frozenset()
 
     def __repr__(self) -> str:  # keep the key out of tracebacks and logs
@@ -103,7 +108,7 @@ def load_provider_config(
 
     named = get("TAW_MODEL_PROTOCOL").strip().lower()
     protocol = _ALIASES.get(named, named)
-    if protocol not in {"openai-compatible", *LOCAL_PROTOCOLS}:
+    if protocol not in {"openai-compatible", *LOCAL_PROTOCOLS, *CLOUD_PROTOCOLS}:
         raise ValueError(f"Unsupported TAW_MODEL_PROTOCOL: {named} (see agent.md 5.8)")
     local = protocol in LOCAL_PROTOCOLS
     models = _names(get("TAW_MODELS"))
@@ -114,7 +119,9 @@ def load_provider_config(
         raise ValueError(f"TAW_MODEL ({default}) must be one of TAW_MODELS")
     limit, limits = _limits(get("TAW_MODEL_CONTEXT_LIMIT_TOKENS", str(DEFAULT_CONTEXT_LIMIT)))
     return ProviderConfig(
-        base_url=need("TAW_PROVIDER_BASE_URL", LOCAL_PROTOCOLS.get(protocol, "")),
+        base_url=need(
+            "TAW_PROVIDER_BASE_URL", {**LOCAL_PROTOCOLS, **CLOUD_PROTOCOLS}.get(protocol, "")
+        ),
         api_key=need("TAW_API_KEY", LOCAL_KEY if local else ""),
         model=default,
         context_limit_tokens=limit,
@@ -124,6 +131,7 @@ def load_provider_config(
         without_tools=frozenset(_names(get("TAW_MODELS_WITHOUT_TOOLS"))),
         with_images=frozenset(_names(get("TAW_MODELS_WITH_IMAGES"))),
         with_documents=frozenset(_names(get("TAW_MODELS_WITH_DOCUMENTS"))),
+        cache_ttl=get("TAW_ANTHROPIC_CACHE_TTL", "5m").strip(),
         priced=frozenset(item.split("=", 1)[0].strip() for item in _names(get("TAW_MODEL_PRICES"))),
     )
 

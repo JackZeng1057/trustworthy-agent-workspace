@@ -48,7 +48,10 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 
     _completed(state, deps, counters["model_calls"], response, timing)
     update: dict[str, Any] = {
-        "messages": [*state["messages"], assistant(response.content, list(response.tool_calls))],
+        "messages": [
+            *state["messages"],
+            assistant(response.content, list(response.tool_calls), response.provider_blocks),
+        ],
         "context_scale": calibrate(
             state.get("context_scale", 1.0), request_tokens(request), response.usage
         ),

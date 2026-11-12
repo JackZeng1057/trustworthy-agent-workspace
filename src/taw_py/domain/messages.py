@@ -30,6 +30,9 @@ class Message(TypedDict, total=False):
     documents: list[str]
     document_files: list[tuple[str, str]]
     document_tokens: int
+    # The provider's raw assistant content (Anthropic: thinking with its signature, text,
+    # tool calls), sent back unchanged within a task (agent.md 5.21).
+    provider_blocks: list[dict[str, Any]]
 
 
 class Usage(BaseModel):
@@ -70,6 +73,7 @@ class ModelResponse(BaseModel):
     tool_calls: tuple[ToolCall, ...] = ()
     usage: Usage = Usage()
     finish_reason: str = "stop"
+    provider_blocks: tuple[dict[str, Any], ...] = ()
 
 
 def system(content: str) -> Message:
@@ -80,11 +84,22 @@ def user(content: str) -> Message:
     return {"role": "user", "content": content}
 
 
-def assistant(content: str, tool_calls: list[ToolCall] | None = None) -> Message:
+def assistant(
+    content: str,
+    tool_calls: list[ToolCall] | None = None,
+    provider_blocks: tuple[dict[str, Any], ...] = (),
+) -> Message:
     message: Message = {"role": "assistant", "content": content}
     if tool_calls:
         message["tool_calls"] = tool_calls
+    if provider_blocks:
+        message["provider_blocks"] = list(provider_blocks)
     return message
+
+
+def without_provider_blocks(messages: list[Message]) -> list[Message]:
+    """The history with every kept provider block dropped (after it was edited, 5.21)."""
+    return [{k: v for k, v in m.items() if k != "provider_blocks"} for m in messages]  # type: ignore[misc]
 
 
 def tool(tool_call_id: str, content: str) -> Message:

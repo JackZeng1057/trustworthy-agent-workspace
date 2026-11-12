@@ -6,6 +6,7 @@ import os
 
 from openai import OpenAI
 
+from taw_py.adapters.anthropic_native import AnthropicModel
 from taw_py.adapters.config import ProviderConfig
 from taw_py.adapters.openai_compatible import OpenAICompatibleModel
 from taw_py.domain.events import ModelAdapter
@@ -34,20 +35,27 @@ def from_config(config: ProviderConfig, store: ObservationStore | None) -> Model
     location: Location = "local" if config.local else "cloud"
     adapters: dict[str, ModelAdapter] = {}
     profiles: dict[str, ModelProfile] = {}
+    native = config.protocol == "anthropic-native"  # reads images and PDFs (agent.md 5.21)
     for name in models:
-        adapters[name] = OpenAICompatibleModel(
-            base_url=config.base_url, api_key=config.api_key, model=name,
-            context_limit_tokens=config.limit_for(name),
-        )  # fmt: skip
+        adapters[name] = _adapter(config, name)
         profiles[name] = ModelProfile(
             id=name, protocol=config.protocol, location=location,
             context_limit_tokens=config.limit_for(name),
             tool_calling="unsupported" if name in config.without_tools else "supported",
-            images="supported" if name in config.with_images else "unsupported",
-            documents="supported" if name in config.with_documents else "unsupported",
+            images="supported" if native or name in config.with_images else "unsupported",
+            documents="supported" if native or name in config.with_documents else "unsupported",
             pricing_known=name in config.priced,
         )  # fmt: skip
     return ModelFabric(adapters, profiles, default, store)
+
+
+def _adapter(config: ProviderConfig, name: str) -> ModelAdapter:
+    limit = config.limit_for(name)
+    if config.protocol == "anthropic-native":
+        return AnthropicModel(base_url=config.base_url, api_key=config.api_key, model=name,
+                              context_limit_tokens=limit, cache_ttl=config.cache_ttl)  # fmt: skip
+    return OpenAICompatibleModel(base_url=config.base_url, api_key=config.api_key, model=name,
+                                 context_limit_tokens=limit)  # fmt: skip
 
 
 def from_adapters(models: tuple[ModelAdapter, ...], store: ObservationStore | None) -> ModelFabric:

@@ -32,6 +32,9 @@ api = [
 mcp = [
     "mcp==2.3.0",
 ]
+anthropic = [
+    "anthropic==2.3.0",
+]
 
 [build-system]
 requires = ["hatchling"]

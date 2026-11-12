@@ -11,7 +11,7 @@ from typing import Any
 
 from taw_py.domain.budget import input_limit
 from taw_py.domain.context import Compaction, compact_tool_history, tool_tokens, window_tokens
-from taw_py.domain.messages import ToolCall
+from taw_py.domain.messages import ToolCall, without_provider_blocks
 from taw_py.domain.tools import ToolFailure, call_fingerprint
 from taw_py.harness.state import AgentState, RunDeps, contract_of, model_of
 
@@ -40,8 +40,11 @@ def context_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         return {}
     released = {call_fingerprint(c.tool_name, c.reread_arguments) for c in result.cleared}
     deps.store.append(state["task_id"], "context.compacted", _payload(result, window, scale))
+    # Anthropic thinking blocks are bound to the history they were made on: once a tool
+    # result is cleared they would be refused, so every one is dropped (agent.md 5.21).
+    messages = without_provider_blocks(result.messages) if result.cleared else result.messages
     return {
-        "messages": result.messages,
+        "messages": messages,
         "seen_calls": [f for f in state["seen_calls"] if f not in released],
     }
 

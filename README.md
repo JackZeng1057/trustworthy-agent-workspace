@@ -39,6 +39,10 @@ List several models in `TAW_MODELS` and each task is routed to one: hard require
 then a rule score, then measured results once a model has five runs of that kind (`/model`,
 `/good`, `/bad`; `taw models`).
 
+Claude models are reached through Anthropic's own protocol: install the optional SDK
+(`uv sync --extra anthropic`) and set `TAW_MODEL_PROTOCOL=anthropic-native`; thinking blocks go back
+unchanged within a task, and `TAW_ANTHROPIC_CACHE_TTL=1h` keeps the prompt cache for an hour.
+
 Answers are written to the terminal and the page as the model produces them; `TAW_PY_STREAM=off`
 turns that off.
 

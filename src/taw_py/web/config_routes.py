@@ -48,7 +48,9 @@ class ProviderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     base_url: str | None = Field(default=None, max_length=500)
-    protocol: str | None = Field(default=None, pattern=r"^(openai-compatible|ollama|lmstudio)$")
+    protocol: str | None = Field(
+        default=None, pattern=r"^(openai-compatible|ollama|lmstudio|anthropic-native)$"
+    )
     api_key: str | None = Field(default=None, max_length=500)
     models: list[str] | None = Field(default=None, max_length=20)
     default_model: str | None = Field(default=None, max_length=200)

@@ -26,7 +26,7 @@ class OpenAICompatibleModel:
         context_limit_tokens: int = 128_000,
         timeout_s: float = 120.0,
     ) -> None:
-        if not _transport_allowed(base_url):
+        if not transport_allowed(base_url):
             raise ValueError("Remote providers must use HTTPS (plain HTTP only for loopback)")
         self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout_s)
         self._model = model
@@ -170,7 +170,7 @@ def usage_of(usage: Any) -> Usage:
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
-def _transport_allowed(base_url: str) -> bool:
+def transport_allowed(base_url: str) -> bool:
     """HTTPS anywhere; plain HTTP only to this machine, so the key never crosses a network."""
     parts = urlsplit(base_url)
     if parts.scheme == "https":
