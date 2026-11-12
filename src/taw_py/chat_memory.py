@@ -10,6 +10,7 @@ import os
 from typing import TYPE_CHECKING
 
 from taw_py.chat_actions import YES
+from taw_py.domain.enterprise import recall_scopes
 from taw_py.domain.memory import (
     USER_SCOPE,
     Memory,
@@ -17,6 +18,7 @@ from taw_py.domain.memory import (
     MemoryKind,
     MemoryProposal,
     MemoryRefused,
+    is_personal,
     is_team,
     scopes_for,
 )
@@ -41,14 +43,14 @@ def kind_of(word: str) -> MemoryKind | None:
 def _where(scope: str) -> str:
     if is_team(scope):
         return f"团队 {scope.rsplit('/', 1)[-1]}"
-    return GLOBAL if scope == USER_SCOPE else "本工作区"
+    return GLOBAL if is_personal(scope) else "本工作区"
 
 
 def _scopes(session: ChatSession) -> tuple[str, ...]:
     """This workspace's and the person's own notes, and their teams' (agent.md 5.22.3)."""
     runtime = session.runtime
-    teams = runtime.enterprise.config.team_scopes(runtime.actor) if runtime.enterprise else ()
-    return (*scopes_for(session.workspace), *teams)
+    config = runtime.enterprise.config if runtime.enterprise else None
+    return recall_scopes(config, runtime.actor, session.workspace)
 
 
 def _line(memory: Memory) -> str:
@@ -112,7 +114,9 @@ def forget(session: ChatSession, arg: str) -> None:
 
 def _decide(session: ChatSession, approve: bool, prefix: str) -> None:
     memory = session.runtime.memory
-    matches = [p for p in memory.proposals(status="proposed") if prefix and p.id.startswith(prefix)]
+    actor = session.runtime.actor
+    matches = [p for p in memory.proposals(status="proposed") if prefix
+               and p.id.startswith(prefix) and memory.visible(actor, p.draft.scope)]  # fmt: skip
     if len(matches) != 1:
         session.say("没找到这条待定的记忆（或编号不唯一）。", "red")
     elif approve:

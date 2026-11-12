@@ -13,11 +13,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from taw_py.domain.memory import (
     MAX_CONTENT_CHARS,
     MAX_SOURCE_CHARS,
-    USER_SCOPE,
+    WORKSPACE_PREFIX,
     Memory,
     MemoryDraft,
     MemoryKind,
     MemoryRefused,
+    is_personal,
 )
 from taw_py.domain.tools import ToolFailure, ToolManifest
 from taw_py.tools.catalog import RegisteredTool, ToolCatalog, ToolContext
@@ -52,8 +53,13 @@ class RecallInput(_Strict):
 
 
 def _scope(context: ToolContext, wanted: str) -> str:
-    workspace = next((s for s in context.scopes if s != USER_SCOPE), None)
-    return workspace if wanted == "workspace" and workspace else USER_SCOPE
+    """The workspace's scope, or the task creator's own (one per person with enterprise on)."""
+    workspace = next((s for s in context.scopes if s.startswith(WORKSPACE_PREFIX)), None)
+    own = next((s for s in context.scopes if is_personal(s)), None)
+    chosen = workspace if wanted == "workspace" and workspace else own
+    if chosen is None:
+        raise ToolFailure("This task cannot keep personal notes")
+    return chosen
 
 
 def _full_id(context: ToolContext, short: str | None) -> str | None:

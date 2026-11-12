@@ -61,8 +61,9 @@ def _where(scope: str, classification: str | None) -> str:
     return f"{scope}（{classification}）" if classification else scope
 
 
-def _proposal_id(memory: MemoryService, prefix: str) -> tuple[str, str]:
-    matches = [p for p in memory.proposals(status="proposed") if p.id.startswith(prefix)]
+def _proposal_id(memory: MemoryService, prefix: str, actor: str) -> tuple[str, str]:
+    matches = [p for p in memory.proposals(status="proposed")
+               if p.id.startswith(prefix) and memory.visible(actor, p.draft.scope)]  # fmt: skip
     if len(matches) != 1:
         raise MemoryRefused("not_found", f"No single waiting proposal starts with {prefix!r}")
     return matches[0].id, matches[0].proposal_hash
@@ -73,15 +74,14 @@ def _run(runtime: Runtime, args: argparse.Namespace) -> None:
     if args.command == "list":
         _list(memory, actor)
     elif args.command == "approve":
-        saved = memory.approve(*_proposal_id(memory, args.id), actor)
+        saved = memory.approve(*_proposal_id(memory, args.id, actor), actor)
         print("已记住：", saved.content)
     elif args.command == "reject":
-        memory.reject(_proposal_id(memory, args.id)[0], actor)
+        memory.reject(_proposal_id(memory, args.id, actor)[0], actor)
         print("没有记。")
     elif args.command == "forget":
-        matches = [
-            m for m in memory.memories() if m.status == "active" and m.id.startswith(args.id)
-        ]
+        matches = [m for m in memory.memories() if m.status == "active"
+                   and m.id.startswith(args.id) and memory.visible(actor, m.scope)]  # fmt: skip
         if len(matches) != 1:
             raise MemoryRefused("not_found", f"No single active note starts with {args.id!r}")
         print("已忘掉：", memory.revoke(matches[0].id, actor).content)

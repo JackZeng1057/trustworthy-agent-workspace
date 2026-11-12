@@ -13,7 +13,7 @@ from typing import Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from taw_py.domain.contract import Budget
-from taw_py.domain.memory import TEAM_PREFIX, Classification
+from taw_py.domain.memory import PERSON_PREFIX, TEAM_PREFIX, Classification, scopes_for
 
 Role = Literal["owner", "admin", "operator", "member", "auditor", "service"]
 Permission = Literal[
@@ -123,6 +123,11 @@ class EnterpriseConfig(BaseModel):
         member = self.member(actor)
         return tuple(self.team_scope(team) for team in member.teams) if member else ()
 
+    def person_scope(self, actor: str | None) -> str | None:
+        """Where an active member's own notes live; None for anyone else (5.22.3)."""
+        member = self.member(actor)
+        return f"{PERSON_PREFIX}{self.organization}/{member.id}" if member else None
+
     def member(self, actor: str | None) -> Member | None:
         """The active member behind `alice` or `member:alice`; None for anyone else."""
         name = (actor or "").removeprefix(MEMBER_PREFIX)
@@ -181,3 +186,17 @@ Authorize = Callable[[str, Permission, str], None]
 
 def allow_all(_actor: str, _permission: Permission, _resource: str) -> None:
     return None
+
+
+def recall_scopes(
+    config: EnterpriseConfig | None, actor: str | None, workspace_root: str | None
+) -> tuple[str, ...]:
+    """What `actor`'s task may recall: their own notes, the workspace's and their teams' (5.22.3).
+
+    Without enterprise features the one shared `user` scope stands for "the person".
+    """
+    shared = scopes_for(workspace_root)
+    if config is None:
+        return shared
+    own = config.person_scope(actor)
+    return (*((own,) if own else ()), *shared[1:], *config.team_scopes(actor))

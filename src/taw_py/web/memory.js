@@ -12,7 +12,8 @@ const CLASSES = { public: "公开", internal: "内部", confidential: "机密" }
 // Team notes (agent.md 5.22.3) read "团队 finance · 内部".
 function where(scope, classification) {
   if (scope.startsWith("team:")) return `团队 ${scope.split("/").pop()} · ${CLASSES[classification] || classification}`;
-  return scope === "user" ? "全局" : folderName(scope.replace(/^workspace:/, ""));
+  if (scope === "user" || scope.startsWith("person:")) return "全局"; // one per person in enterprise mode
+  return folderName(scope.replace(/^workspace:/, ""));
 }
 
 // The teams the caller belongs to, when enterprise features are on; none otherwise.

@@ -52,6 +52,7 @@ and permission decisions to an owner-only, hash-chained JSON Lines file (ids, ha
 never question text, file contents or tool output); `taw enterprise audit verify` checks the chain.
 Members can belong to teams (`"teams": ["finance"]`); `taw memory add --team finance` (or the memory
 page) shares a classified note that only that team sees and recalls, after approval by the exact text.
+With the file present, personal notes are kept per person: only their writer sees, decides and recalls them.
 
 Answers are written to the terminal and the page as the model produces them; `TAW_PY_STREAM=off`
 turns that off.

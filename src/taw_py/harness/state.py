@@ -17,8 +17,8 @@ from taw_py.adapters.sqlite_store import SqliteStore
 from taw_py.domain.budget import Counters
 from taw_py.domain.context import DEFAULT_COMPACTION, CompactionSettings
 from taw_py.domain.contract import TaskContract
+from taw_py.domain.enterprise import recall_scopes
 from taw_py.domain.events import ModelAdapter
-from taw_py.domain.memory import scopes_for
 from taw_py.domain.messages import Message
 from taw_py.domain.models import Location
 from taw_py.enterprise.service import Enterprise
@@ -93,9 +93,9 @@ def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:
 
 
 def memory_scopes(contract: TaskContract, deps: RunDeps) -> tuple[str, ...]:
-    """Personal and workspace notes, plus the creator's teams' when enterprise is on (5.22.3)."""
-    teams = deps.enterprise.config.team_scopes(contract.principal) if deps.enterprise else ()
-    return (*scopes_for(contract.workspace_root), *teams)
+    """The creator's own notes, the workspace's, and their teams' when enterprise is on (5.22.3)."""
+    config = deps.enterprise.config if deps.enterprise else None
+    return recall_scopes(config, contract.principal, contract.workspace_root)
 
 
 def contract_of(state: AgentState) -> TaskContract:

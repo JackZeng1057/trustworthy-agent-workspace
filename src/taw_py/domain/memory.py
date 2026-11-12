@@ -25,6 +25,9 @@ Classification = Literal["public", "internal", "confidential", "restricted"]
 USER_SCOPE = "user"
 # Notes shared by a team: `team:<organization>/<team>` (agent.md 5.22.3).
 TEAM_PREFIX = "team:"
+# One person's own notes when enterprise is on: `person:<organization>/<member>` (5.22.3).
+PERSON_PREFIX = "person:"
+WORKSPACE_PREFIX = "workspace:"
 MAX_CONTENT_CHARS = 500
 MAX_SOURCE_CHARS = 200
 # What one task may carry of memory: about 500 estimated tokens.
@@ -140,8 +143,16 @@ def is_team(scope: str) -> bool:
     return scope.startswith(TEAM_PREFIX)
 
 
+def is_personal(scope: str) -> bool:
+    """Notes for one person in every workspace: shared `user`, or `person:` with enterprise on."""
+    return scope == USER_SCOPE or scope.startswith(PERSON_PREFIX)
+
+
 class TeamGate(Protocol):
-    """Who may see, write and recall team notes (agent.md 5.22.3)."""
+    """Who may see, write and recall team and per-person notes (agent.md 5.22.3)."""
+
+    def own(self, actor: str) -> str:
+        """Where `actor`'s personal notes live."""
 
     def access(self, actor: str, scope: str, classification: str | None) -> None:
         """Raise unless `actor` may write or decide a note of this team and class."""
@@ -155,24 +166,28 @@ class TeamGate(Protocol):
 
 
 class NoTeams:
-    """Enterprise features off: no team notes are written, shown or recalled."""
+    """Enterprise features off: one shared `user` scope; team and per-person notes stay unused."""
+
+    def own(self, actor: str) -> str:
+        return USER_SCOPE
 
     def access(self, actor: str, scope: str, classification: str | None) -> None:
-        if is_team(scope):
-            raise MemoryRefused("invalid", "Team notes need enterprise features (enterprise.json)")
+        if is_team(scope) or scope.startswith(PERSON_PREFIX):
+            raise MemoryRefused("invalid", "Team and per-person notes need enterprise features "
+                                "(enterprise.json)")  # fmt: skip
 
     def readable(self, scope: str, classification: str | None) -> bool:
-        return not is_team(scope)
+        return not (is_team(scope) or scope.startswith(PERSON_PREFIX))
 
     def visible(self, actor: str, scope: str) -> bool:
-        return not is_team(scope)
+        return self.readable(scope, None)
 
     def may_approve(self, actor: str) -> bool:
         return True
 
 
 def workspace_scope(root: str) -> str:
-    return f"workspace:{root}"
+    return f"{WORKSPACE_PREFIX}{root}"
 
 
 def scopes_for(workspace_root: str | None) -> tuple[str, ...]:

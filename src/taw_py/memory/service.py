@@ -14,6 +14,8 @@ from collections.abc import Callable
 
 from taw_py.domain.enterprise import Authorize, allow_all
 from taw_py.domain.memory import (
+    PERSON_PREFIX,
+    USER_SCOPE,
     Memory,
     MemoryDraft,
     MemoryProposal,
@@ -55,6 +57,8 @@ class MemoryService:
         check_content(draft.content)
         if is_team(draft.scope) and draft.classification in (None, "restricted"):
             raise MemoryRefused("invalid", "A team note needs a classification below restricted")
+        if not self.teams.readable(draft.scope, draft.classification):
+            raise MemoryRefused("invalid", "No task could recall a note in this scope")
         digest = draft_hash(draft)
         with self._lock:
             live = [m for m in self._store.memories((draft.scope,)) if m.live(self._now())]
@@ -80,8 +84,13 @@ class MemoryService:
         return self.propose(draft.model_copy(update={"confidence": 1.0}), actor)
 
     def remember(self, draft: MemoryDraft, actor: str = USER_ACTOR) -> Memory:
-        """A note the person wrote themself: proposed and approved in one step."""
-        self.authorize(actor, "memory:approve", "memory:new")
+        """A note the person wrote themself: proposed and approved in one step.
+
+        A personal note goes to the writer's own scope (one per person with enterprise on).
+        """
+        if draft.scope == USER_SCOPE:
+            draft = draft.model_copy(update={"scope": self.teams.own(actor)})
+        self._may_decide(actor, draft.scope, "memory:new")
         self._team(actor, draft)
         proposal = self.propose(draft.model_copy(update={"confidence": 1.0}), actor)
         return self._publish(proposal.id, proposal.proposal_hash, actor)
@@ -90,8 +99,9 @@ class MemoryService:
 
     def approve(self, proposal_id: str, proposal_hash: str, actor: str) -> Memory:
         """Publish exactly the text that was shown; the hash proves it is that text."""
-        self.authorize(actor, "memory:approve", f"memory-proposal:{proposal_id}")
-        self._team(actor, self._proposal(proposal_id).draft)
+        draft = self._proposal(proposal_id).draft
+        self._may_decide(actor, draft.scope, f"memory-proposal:{proposal_id}")
+        self._team(actor, draft)
         return self._publish(proposal_id, proposal_hash, actor)
 
     def _publish(self, proposal_id: str, proposal_hash: str, actor: str) -> Memory:
@@ -122,8 +132,9 @@ class MemoryService:
         return memory
 
     def reject(self, proposal_id: str, actor: str) -> MemoryProposal:
-        self.authorize(actor, "memory:approve", f"memory-proposal:{proposal_id}")
-        self._team(actor, self._proposal(proposal_id).draft)
+        draft = self._proposal(proposal_id).draft
+        self._may_decide(actor, draft.scope, f"memory-proposal:{proposal_id}")
+        self._team(actor, draft)
         with self._lock:
             proposal = self._proposal(proposal_id)
             if proposal.status == "rejected":
@@ -137,8 +148,8 @@ class MemoryService:
 
     def revoke(self, memory_id: str, actor: str = USER_ACTOR) -> Memory:
         """Stop a memory from being recalled; the record stays for the history."""
-        self.authorize(actor, "memory:approve", f"memory:{memory_id}")
         found = self._memory(memory_id)
+        self._may_decide(actor, found.scope, f"memory:{memory_id}")
         self.teams.access(actor, found.scope, found.classification)
         with self._lock:
             memory = self._memory(memory_id)
@@ -187,6 +198,12 @@ class MemoryService:
     def _readable(self, scopes: tuple[str, ...]) -> list[Memory]:
         found = self._store.memories(scopes)
         return [m for m in found if self.teams.readable(m.scope, m.classification)]
+
+    def _may_decide(self, actor: str, scope: str, resource: str) -> None:
+        # One's own personal notes change only one's own tasks: proposing rights decide them
+        # (else a member's would wait forever); everything else needs approving rights (5.22.3).
+        own = scope.startswith(PERSON_PREFIX)
+        self.authorize(actor, "memory:propose" if own else "memory:approve", resource)
 
     def _team(self, actor: str, draft: MemoryDraft) -> None:
         self.teams.access(actor, draft.scope, draft.classification)

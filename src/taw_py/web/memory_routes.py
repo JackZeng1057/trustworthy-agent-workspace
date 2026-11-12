@@ -23,6 +23,7 @@ from taw_py.domain.memory import (
     MemoryKind,
     MemoryProposal,
     MemoryRefused,
+    is_personal,
     is_team,
     workspace_scope,
 )
@@ -65,10 +66,8 @@ class _Gate:
 
     def visible(self, scope: str, who: str) -> bool:
         """Own notes, notes of workspaces under the allowed roots, and the caller's teams'."""
-        if is_team(scope):
+        if is_team(scope) or is_personal(scope):  # members only; one's own notes (5.22.3)
             return self.runner.runtime.memory.visible(who, scope)
-        if scope == USER_SCOPE:
-            return True
         try:
             self.settings.workspace(scope.removeprefix(PREFIX))
         except HTTPException:
