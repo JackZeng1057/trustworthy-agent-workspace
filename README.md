@@ -1,11 +1,18 @@
-# TAW-Py
+# TAW
 
-Trustworthy Agent Workspace, Python edition: a local, model-agnostic agent runtime orchestrated
-with LangGraph. It ports the mechanisms TAW (TypeScript) built itself — budgets, tool
-disclosure, large-result paging, untrusted-content partitioning and the context safety net —
+Trustworthy Agent Workspace: a local, model-agnostic agent runtime orchestrated
+with LangGraph. It keeps its own budgets, tool disclosure, large-result paging,
+untrusted-content partitioning and context safety net rather than leaving them to the framework,
 and measures each against plain LangGraph.
 
-Status: M0-M9 done (TAW's distinctive mechanisms in three batches: file changes with approval, reviewed memory, model routing, streamed answers; skills, output checks, attachments, page settings, terminal commands; sandboxed commands, a controlled browser, bounded multi-agent runs, work capsules), plus TAW's shell subcommands. See [`agent.md`](agent.md) for scope, design, milestones and measured results.
+This Python implementation (formerly TAW-Py) replaced the TypeScript TAW 1.0 on 2026-11-13; the
+TypeScript code is kept under the `v1.0.0-ts` tag and the `ts-archive` branch. Settings are named
+`TAW_*` (the old `TAW_PY_*` names still work) and data lives in `~/.taw`.
+
+Status: M0-M10 done offline (file changes with approval, reviewed memory, model routing, streamed answers;
+skills, output checks, attachments, page settings, terminal commands; sandboxed commands, a controlled browser,
+bounded multi-agent runs, work capsules; PDF attachments, Anthropic's native protocol, enterprise roles, audit
+export, team memory, industry packs). See [`agent.md`](agent.md) for scope, design, milestones and measured results.
 
 ## Run
 
@@ -14,7 +21,7 @@ uv sync --extra api --extra mcp            # add --extra models for local embedd
 export TAW_PROVIDER_BASE_URL=https://api.deepseek.com TAW_API_KEY=... TAW_MODEL=deepseek-flash
 uv run taw --workspace path/to/docs        # terminal chat: status line, Tab completion, /help
 uv run taw -p "How long is ledger data kept?" --workspace path/to/docs   # one question, one answer
-TAW_PY_WORKSPACES=$PWD uv run taw-api      # web workspace at http://127.0.0.1:8000/, task API beside it
+TAW_WORKSPACES=$PWD uv run taw-api      # web workspace at http://127.0.0.1:8000/, task API beside it
 ```
 
 The agent can change files only through a proposal you approve: it shows the diff, you
@@ -43,7 +50,7 @@ Claude models are reached through Anthropic's own protocol: install the optional
 (`uv sync --extra anthropic`) and set `TAW_MODEL_PROTOCOL=anthropic-native`; thinking blocks go back
 unchanged within a task, and `TAW_ANTHROPIC_CACHE_TTL=1h` keeps the prompt cache for an hour.
 
-For a team, put an `enterprise.json` in `~/.taw-py` (see agent.md 5.22.1): each person gets their own
+For a team, put an `enterprise.json` in `~/.taw` (see agent.md 5.22.1): each person gets their own
 token and role, and tasks, tool calls, approvals, multi-agent runs and settings changes are checked
 against the role and the organization policy each time, with every decision recorded
 (`taw enterprise status | decide | token`). Without the file nothing changes.
@@ -57,20 +64,20 @@ Industry packs add checked skills for one industry: `taw enterprise pack new kyc
 gives a sealed starter, `pack check kyc.json --seal` checks it offline, and `pack add` registers it when the person may
 `pack:register` and the policy lists the industry in `allowed_industries` (agent.md 5.22.4).
 
-Answers are written to the terminal and the page as the model produces them; `TAW_PY_STREAM=off`
+Answers are written to the terminal and the page as the model produces them; `TAW_STREAM=off`
 turns that off.
 
 Attach text files or images to a question (the paperclip on the page, `/attach` in the terminal,
 `taw -p --attach FILE`); images go only to models listed in `TAW_MODELS_WITH_IMAGES`. MCP servers and
 model settings can be changed on the page ("MCP 服务", "Provider 配置"): they are written to
-`~/.taw-py/mcp.json` and `~/.taw-py/provider.env` (never to TAW's `~/.taw/config.env`) and take effect
-without a restart; `TAW_PY_WEB_CONFIG=off` turns that off.
+`~/.taw/mcp.json` and `~/.taw/provider.env` (never to the key file `~/.taw/config.env`) and take effect
+without a restart; `TAW_WEB_CONFIG=off` turns that off.
 
 Most terminal commands also run straight from the shell, as in TAW: `taw doctor`, `taw config show`,
 `taw task list|show`, `taw artifact show`, `taw capsule pack|verify|rerun`, `taw tools`, `taw mcp`,
 `taw skills`, `taw executor`, `taw shell run`, `taw browser check`, `taw agents`, `taw media inspect`,
 `taw serve`, `taw -c` and more; `taw --help` lists them all.
 
-Off loopback `taw-api` requires `TAW_PY_API_TOKEN`; the page then asks for it.
-MCP servers are read from `~/.taw-py/mcp.json` (`{"servers": {"name": {"command": ..., "args": [...]}}}`).
+Off loopback `taw-api` requires `TAW_API_TOKEN`; the page then asks for it.
+MCP servers are read from `~/.taw/mcp.json` (`{"servers": {"name": {"command": ..., "args": [...]}}}`).
 The container image runs the task API; see the header of the [`Dockerfile`](Dockerfile).

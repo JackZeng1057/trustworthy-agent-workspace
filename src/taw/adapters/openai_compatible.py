@@ -1,0 +1,178 @@
+"""OpenAI-compatible Model Adapter (DeepSeek and similar), agent.md 4.3 and 13.3.
+
+The official `openai` SDK sends the request; everything it returns is turned
+into domain types here, so SDK types never reach the harness.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import urlsplit
+
+from openai import OpenAI
+
+from taw.domain.messages import Message, ModelRequest, ModelResponse, ToolCall, Usage
+
+
+class OpenAICompatibleModel:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        model: str,
+        context_limit_tokens: int = 128_000,
+        timeout_s: float = 120.0,
+    ) -> None:
+        if not transport_allowed(base_url):
+            raise ValueError("Remote providers must use HTTPS (plain HTTP only for loopback)")
+        self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout_s)
+        self._model = model
+        self.base_url = base_url
+        self._context_limit = context_limit_tokens
+
+    @property
+    def model_id(self) -> str:
+        return self._model
+
+    @property
+    def context_limit_tokens(self) -> int:
+        return self._context_limit
+
+    def _arguments(self, request: ModelRequest) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {
+            "model": self._model,
+            "messages": [to_wire(message) for message in request.messages],
+            "max_tokens": request.max_output_tokens,
+        }
+        if request.tools:
+            kwargs["tools"] = [
+                {"type": "function", "function": spec.model_dump()} for spec in request.tools
+            ]
+        return kwargs
+
+    def generate_stream(
+        self, request: ModelRequest, on_text: Callable[[str], None]
+    ) -> ModelResponse:
+        """The same call, with answer text handed to `on_text` as it arrives (agent.md 5.9).
+
+        Usage comes in a final chunk (`include_usage`); the response is the same as
+        `generate` would return, so the run does not care which path produced it.
+        """
+        chunks = self._client.chat.completions.create(
+            **self._arguments(request), stream=True, stream_options={"include_usage": True}
+        )
+        text: list[str] = []
+        calls: dict[int, dict[str, str]] = {}
+        usage, finish = None, "stop"
+        for chunk in chunks:
+            usage = getattr(chunk, "usage", None) or usage
+            for choice in chunk.choices:
+                finish = choice.finish_reason or finish
+                if choice.delta.content:
+                    text.append(choice.delta.content)
+                    on_text(choice.delta.content)
+                _collect_calls(calls, choice.delta.tool_calls)
+        return ModelResponse(
+            content="".join(text),
+            tool_calls=tuple(_finished_calls(calls)),
+            usage=usage_of(usage),
+            finish_reason=finish,
+        )
+
+    def generate(self, request: ModelRequest) -> ModelResponse:
+        completion = self._client.chat.completions.create(**self._arguments(request))
+        choice = completion.choices[0]
+        return ModelResponse(
+            content=choice.message.content or "",
+            tool_calls=tuple(from_wire_calls(choice.message.tool_calls)),
+            usage=usage_of(completion.usage),
+            finish_reason=choice.finish_reason or "stop",
+        )
+
+
+def to_wire(message: Message) -> dict[str, Any]:
+    wire: dict[str, Any] = {"role": message["role"], "content": message.get("content", "")}
+    parts: list[dict[str, Any]] = [  # attached images and PDFs, as OpenAI-style content parts
+        *({"type": "image_url", "image_url": {"url": u}} for u in message.get("image_urls", [])),
+        *({"type": "file", "file": {"filename": name, "file_data": url}}
+          for name, url in message.get("document_files", [])),
+    ]  # fmt: skip
+    if parts:
+        wire["content"] = [{"type": "text", "text": wire["content"]}, *parts]
+    if message.get("tool_calls"):
+        wire["tool_calls"] = [
+            {
+                "id": call["id"],
+                "type": "function",
+                "function": {"name": call["name"], "arguments": json.dumps(call["arguments"])},
+            }
+            for call in message["tool_calls"]
+        ]
+    if message["role"] == "tool":
+        wire["tool_call_id"] = message["tool_call_id"]
+    return wire
+
+
+def from_wire_calls(calls: Any) -> list[ToolCall]:
+    result: list[ToolCall] = []
+    for call in calls or []:
+        try:
+            arguments = json.loads(call.function.arguments or "{}")
+        except json.JSONDecodeError:
+            arguments = {"_unparsed": call.function.arguments}
+        if not isinstance(arguments, dict):
+            arguments = {"_value": arguments}
+        result.append({"id": call.id, "name": call.function.name, "arguments": arguments})
+    return result
+
+
+def _collect_calls(calls: dict[int, dict[str, str]], deltas: Any) -> None:
+    """Tool calls arrive in pieces keyed by index: the id and name once, arguments in parts."""
+    for delta in deltas or []:
+        call = calls.setdefault(delta.index, {"id": "", "name": "", "arguments": ""})
+        function = delta.function
+        call["id"] = delta.id or call["id"]
+        call["name"] = (function.name if function else None) or call["name"]
+        call["arguments"] += (function.arguments if function else None) or ""
+
+
+def _finished_calls(calls: dict[int, dict[str, str]]) -> list[ToolCall]:
+    result: list[ToolCall] = []
+    for _index, call in sorted(calls.items()):
+        try:
+            arguments = json.loads(call["arguments"] or "{}")
+        except json.JSONDecodeError:
+            arguments = {"_unparsed": call["arguments"]}
+        if not isinstance(arguments, dict):
+            arguments = {"_value": arguments}
+        result.append({"id": call["id"], "name": call["name"], "arguments": arguments})
+    return result
+
+
+def usage_of(usage: Any) -> Usage:
+    """Read cached tokens from either the OpenAI field or DeepSeek's own field."""
+    if usage is None:
+        return Usage(source="estimate")
+    details = getattr(usage, "prompt_tokens_details", None)
+    cached = getattr(details, "cached_tokens", None)
+    if cached is None:
+        cached = (getattr(usage, "model_extra", None) or {}).get("prompt_cache_hit_tokens", 0)
+    return Usage(
+        input_tokens=int(usage.prompt_tokens or 0),
+        cached_input_tokens=int(cached or 0),
+        output_tokens=int(usage.completion_tokens or 0),
+    )
+
+
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def transport_allowed(base_url: str) -> bool:
+    """HTTPS anywhere; plain HTTP only to this machine, so the key never crosses a network."""
+    parts = urlsplit(base_url)
+    if parts.scheme == "https":
+        return bool(parts.hostname)
+    return parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS

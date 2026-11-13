@@ -1,0 +1,166 @@
+"""Saved conversations for the chat page: list, open, ask, rename, remove (agent.md 5.5)."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi import Path as PathParam
+from pydantic import BaseModel, ConfigDict, Field
+
+from taw.chat_view import step
+from taw.check_view import checked
+from taw.domain.actions import Autonomy
+from taw.domain.contract import Turn, make_contract
+from taw.domain.events import Event
+from taw.domain.skills import Mode
+from taw.web.attachment_routes import AttachmentRef, resolve
+from taw.web.identity import Actor
+from taw.web.model_routes import known_model
+
+if TYPE_CHECKING:
+    from taw.adapters.conversations import Conversation, ConversationStore
+    from taw.api import ApiSettings, TaskRunner
+
+UUID = r"^[0-9a-f-]{36}$"
+ID = PathParam(pattern=UUID)
+TITLE_CHARS = 40
+
+
+class AskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objective: str = Field(min_length=1, max_length=20_000)
+    # Omitted: a new conversation in `workspace`. Given: a follow-up in that one.
+    conversation_id: str | None = Field(default=None, pattern=UUID)
+    workspace: str | None = None
+    # What this question may do to workspace files (agent.md 5.6).
+    autonomy: Autonomy = "propose"
+    # Recall approved notes and let the agent propose new ones (agent.md 5.7).
+    memory: bool = True
+    # A registered model to use; omitted, the router chooses (agent.md 5.8).
+    model: str | None = Field(default=None, max_length=200)
+    # Start with the skills that fit and let the agent propose new ones (agent.md 5.10).
+    skills: bool = True
+    # Send an answer with certainly wrong citations back once (agent.md 5.11).
+    check_citations: bool = True
+    # Files uploaded with POST /attachments (agent.md 5.12).
+    attachments: list[AttachmentRef] = Field(default=[], max_length=4)
+    mode: Mode = "general"
+
+
+class RenameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+
+
+def steps_of(events: list[Event]) -> list[dict[str, Any]]:
+    """What a person sees of a run: tool steps, failures, compaction; with times."""
+    shown = []
+    for event in events:
+        found = step(event)
+        if found:
+            shown.append({"kind": found[0], "text": found[1], "at": event.at})
+    return shown
+
+
+def _summary(runner: TaskRunner, conversation: Conversation) -> dict[str, Any]:
+    last = runner.view(conversation.task_ids[-1]) if conversation.task_ids else None
+    return {**conversation.model_dump(exclude={"task_ids"}), "turns": len(conversation.task_ids),
+            "status": last.status if last else "empty"}  # fmt: skip
+
+
+def _turn(runner: TaskRunner, task_id: str) -> dict[str, Any]:
+    events = runner.runtime.deps.store.events(task_id)
+    view = runner.view(task_id)
+    contract = events[0].payload.get("contract", {}) if events else {}
+    return {
+        "question": contract.get("objective", ""),
+        "attachments": [
+            {"name": a["name"], "kind": a["kind"]} for a in contract.get("attachments", [])
+        ],
+        "started": events[0].at if events else 0,
+        "steps": steps_of(events),
+        "last": events[-1].sequence if events else 0,
+        "check": latest_check(events),
+        **(view.model_dump() if view else {"task_id": task_id, "status": "missing"}),
+    }
+
+
+def latest_check(events: list[Event]) -> dict[str, str] | None:
+    """The latest answer check, for the line under the answer (agent.md 5.11)."""
+    found = [e for e in events if e.type == "answer.checked"]
+    if not found:
+        return None
+    kind, text = checked(found[-1].payload)
+    return {"kind": kind, "text": text}
+
+
+def _history(runner: TaskRunner, conversation: Conversation) -> tuple[Turn, ...]:
+    """Everything up to the newest answered task; a running task must finish first."""
+    for task_id in reversed(conversation.task_ids):
+        view = runner.view(task_id)
+        if view and view.status in {"running", "awaiting_approval"}:
+            raise HTTPException(409, "The previous question is still running")
+        if view and view.status == "completed":
+            return runner.history_after(task_id)
+    return ()
+
+
+def mount_conversations(
+    app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: list[Any]
+) -> None:
+    store = runner.runtime.conversations
+
+    def found(conversation_id: str) -> Conversation:
+        conversation = store.get(conversation_id)
+        if conversation is None:
+            raise HTTPException(404, "Unknown conversation")
+        return conversation
+
+    @app.get("/ui/conversations", dependencies=guarded)
+    def listing() -> list[dict[str, Any]]:
+        return [_summary(runner, c) for c in store.all()]
+
+    @app.get("/ui/conversations/{conversation_id}", dependencies=guarded)
+    def read(conversation_id: str = ID) -> dict[str, Any]:
+        conversation = found(conversation_id)
+        return {**_summary(runner, conversation),
+                "items": [_turn(runner, t) for t in conversation.task_ids]}  # fmt: skip
+
+    @app.post("/ui/conversations/ask", status_code=202, dependencies=guarded)
+    def ask(request: AskRequest, who: Actor) -> dict[str, str]:
+        if request.conversation_id:
+            conversation = found(request.conversation_id)
+            history = _history(runner, conversation)
+        else:
+            root = settings.workspace(request.workspace) if request.workspace else None
+            title = " ".join(request.objective.split())[:TITLE_CHARS]
+            conversation, history = store.create(title, root), ()
+        contract = make_contract(request.objective, workspace_root=conversation.workspace,
+                                 history=history, autonomy=request.autonomy,
+                                 memory=request.memory, skills=request.skills,
+                                 mode=request.mode, check_citations=request.check_citations,
+                                 attachments=resolve(runner.runtime.deps.attachments,
+                                                     request.attachments),
+                                 model=known_model(runner, request.model))  # fmt: skip
+        task_id = runner.start(contract, who)
+        store.add_task(conversation.id, task_id)
+        return {"conversation_id": conversation.id, "task_id": task_id}
+
+    _mount_edits(app, store, guarded)
+
+
+def _mount_edits(app: FastAPI, store: ConversationStore, guarded: list[Any]) -> None:
+    @app.patch("/ui/conversations/{conversation_id}", dependencies=guarded)
+    def rename(request: RenameRequest, conversation_id: str = ID) -> dict[str, str]:
+        if not store.rename(conversation_id, request.title.strip()):
+            raise HTTPException(404, "Unknown conversation")
+        return {"status": "renamed"}
+
+    @app.delete("/ui/conversations/{conversation_id}", dependencies=guarded)
+    def remove(conversation_id: str = ID) -> dict[str, str]:
+        if not store.delete(conversation_id):
+            raise HTTPException(404, "Unknown conversation")
+        return {"status": "removed"}

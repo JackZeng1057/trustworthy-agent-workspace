@@ -1,7 +1,7 @@
 [project]
-name = "taw-py"
+name = "taw"
 version = "0.1.0.dev0"
-description = "Trustworthy Agent Workspace, Python edition: a general agent runtime orchestrated with LangGraph"
+description = "Trustworthy Agent Workspace: a general agent runtime orchestrated with LangGraph"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
@@ -18,8 +18,8 @@ dependencies = [
 ]
 
 [project.scripts]
-taw = "taw_py.cli:main"
-taw-api = "taw_py.api:main"
+taw = "taw.cli:main"
+taw-api = "taw.api:main"
 
 [project.optional-dependencies]
 models = [
@@ -41,7 +41,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/taw_py"]
+packages = ["src/taw"]
 
 [tool.ruff]
 line-length = 100
@@ -57,12 +57,12 @@ max-complexity = 10
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "ANN", "PLR"]
 # Chinese text shown to people uses full-width punctuation on purpose.
-"src/taw_py/{chat,chat_view,chat_input,chat_actions,chat_memory,chat_models,chat_commands,chat_run,chat_skills,chat_attach,chat_chats,chat_tools,chat_computer,chat_agents,chat_capsule,check_view,action_cli,memory_cli,skill_cli,cli,cli_info,cli_tasks,cli_enterprise,cli_audit,cli_industry,domain/industry}.py" = ["RUF001"]
-"src/taw_py/skills/builtin.py" = ["RUF001"]
+"src/taw/{chat,chat_view,chat_input,chat_actions,chat_memory,chat_models,chat_commands,chat_run,chat_skills,chat_attach,chat_chats,chat_tools,chat_computer,chat_agents,chat_capsule,check_view,action_cli,memory_cli,skill_cli,cli,cli_info,cli_tasks,cli_enterprise,cli_audit,cli_industry,domain/industry}.py" = ["RUF001"]
+"src/taw/skills/builtin.py" = ["RUF001"]
 # Citations are written with Chinese punctuation and dashes; the pattern must match them.
-"src/taw_py/domain/checks.py" = ["RUF001"]
+"src/taw/domain/checks.py" = ["RUF001"]
 # Reasons a file cannot be attached are shown to people as they are.
-"src/taw_py/{domain/attachments,adapters/attachment_store,adapters/mcp_config,adapters/provider_file,web/config_routes}.py" = ["RUF001"]
+"src/taw/{domain/attachments,adapters/attachment_store,adapters/mcp_config,adapters/provider_file,web/config_routes}.py" = ["RUF001"]
 
 [tool.uv]
 # Transitive releases younger than two weeks at lock time (2026-11-09) are held back.

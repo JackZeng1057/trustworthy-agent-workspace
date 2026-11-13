@@ -1,0 +1,284 @@
+"""The file action service (agent.md 5.6): propose, challenge, approve, commit, roll back.
+
+Every step is checked against the stored record, not against what a caller says:
+an approval must carry the proposal's hash and a one-time nonce issued for it,
+a commit refuses a file that changed since the proposal, and a rollback refuses
+a file that changed since the commit. The model can only propose.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+import threading
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from taw.adapters.workspace_write import atomic_write_text, read_optional_text, resolve_target
+from taw.domain.actions import (
+    MAX_TEXT_BYTES,
+    UNDECIDED,
+    ActionError,
+    ActionRecord,
+    ActionStatus,
+    ActionStore,
+    AuditEntry,
+    Autonomy,
+    FileAction,
+    apply_edit,
+    digest,
+    evaluate_policy,
+    proposal_hash,
+    text_hash,
+    transition,
+    unified_diff,
+)
+from taw.domain.enterprise import Authorize, allow_all
+
+AUTO_ACTOR = "policy:auto"
+
+
+@dataclass(frozen=True)
+class Proposal:
+    workspace_root: str
+    path: str
+    content: str
+    autonomy: Autonomy
+    task_id: str | None = None
+
+
+@dataclass(frozen=True)
+class Challenge:
+    """What a person's approval must send back; the nonce works once."""
+
+    action_id: str
+    proposal_hash: str
+    nonce: str
+
+
+class ActionService:
+    def __init__(self, store: ActionStore, now: Callable[[], float] = time.time) -> None:
+        self._store, self._now = store, now
+        self._lock = threading.RLock()
+        # Asked before a person's decision counts (agent.md 5.22.1); off, nobody is checked.
+        self.authorize: Authorize = allow_all
+
+    # -- reading -----------------------------------------------------------------
+
+    def get(self, action_id: str) -> ActionRecord | None:
+        return self._store.get(action_id)
+
+    def listing(
+        self, *, task_id: str | None = None, workspace_root: str | None = None, limit: int = 100
+    ) -> list[ActionRecord]:
+        return self._store.listing(task_id=task_id, workspace_root=workspace_root, limit=limit)
+
+    def audit_trail(self, action_id: str) -> list[AuditEntry]:
+        return self._store.audit_trail(action_id)
+
+    def undecided(self, action_ids: list[str]) -> list[str]:
+        """Those still waiting for a person."""
+        records = (self._store.get(action_id) for action_id in action_ids)
+        return [r.action.id for r in records if r and r.action.status in UNDECIDED]
+
+    def edited(self, workspace_root: str, path: str, old_text: str, new_text: str) -> str:
+        """The file's text with one exact replacement applied (for `propose_file_edit`)."""
+        before = read_optional_text(resolve_target(_root(workspace_root), path))
+        if before is None:
+            raise ActionError("invalid", f"File does not exist: {path}")
+        return apply_edit(before, old_text, new_text)
+
+    # -- proposing ---------------------------------------------------------------
+
+    def propose(self, proposal: Proposal) -> ActionRecord:
+        if len(proposal.content.encode()) > MAX_TEXT_BYTES:
+            raise ActionError("invalid", f"Proposed text exceeds {MAX_TEXT_BYTES} bytes")
+        root = _root(proposal.workspace_root)
+        before = read_optional_text(resolve_target(root, proposal.path))
+        decision = evaluate_policy(proposal.autonomy, "create" if before is None else "replace")
+        if decision.effect == "deny":
+            raise ActionError("denied", decision.reason)
+        if before == proposal.content:
+            raise ActionError("invalid", "The file already has exactly this content")
+        after_hash = digest(proposal.content)
+        key = digest(f"{proposal.task_id}:{proposal.path}:{text_hash(before)}:{after_hash}")
+        with self._lock:
+            existing = self._store.by_key(str(root), key)
+            if existing:
+                return existing
+            record = self._new_record(proposal, str(root), before, key)
+            self._store.create(record)
+            self._audit(record, "action.proposed", {"policy": decision.model_dump()})
+            if decision.effect == "allow":
+                record = self._decide(record, "approved", AUTO_ACTOR)
+        return record
+
+    def _new_record(
+        self, proposal: Proposal, root: str, before: str | None, key: str
+    ) -> ActionRecord:
+        operation = "create" if before is None else "replace"
+        decision = evaluate_policy(proposal.autonomy, operation)  # type: ignore[arg-type]
+        diff, added, removed = unified_diff(proposal.path, before, proposal.content)
+        now, action_id = self._now(), str(uuid.uuid4())
+        shape: dict[str, Any] = {
+            "id": action_id,
+            "task_id": proposal.task_id,
+            "root_identity": digest(root),
+            "path": proposal.path,
+            "operation": operation,
+            "before_hash": text_hash(before),
+            "after_hash": digest(proposal.content),
+            "diff_hash": digest(diff),
+            "risk": decision.risk,
+            "policy_version": decision.policy_version,
+            "idempotency_key": key,
+        }
+        action = FileAction.model_validate({
+            **{k: v for k, v in shape.items() if k != "root_identity"},
+            "workspace_root": root,
+            "status": "proposed",
+            "requires_approval": decision.effect != "allow",
+            "proposal_hash": proposal_hash(shape),
+            "added_lines": added,
+            "removed_lines": removed,
+            "created": now,
+            "updated": now,
+        })  # fmt: skip
+        return ActionRecord(action=action, proposed_content=proposal.content,
+                            before_content=before, diff=diff)  # fmt: skip
+
+    # -- deciding (people only) --------------------------------------------------
+
+    def challenge(self, action_id: str) -> Challenge:
+        """Issue a fresh one-time nonce for a proposal; the previous one stops working."""
+        with self._lock:
+            record = self._require(action_id)
+            if record.action.status != "proposed":
+                raise ActionError("transition", "Only a proposed action can be approved")
+            nonce = secrets.token_urlsafe(24)
+            self._store.update(record.model_copy(update={"nonce_hash": _sha(nonce)}))
+        return Challenge(action_id, record.action.proposal_hash, nonce)
+
+    def approve(self, challenge: Challenge, actor: str) -> ActionRecord:
+        self.authorize(actor, "executor:execute", f"action:{challenge.action_id}")
+        with self._lock:
+            record = self._require(challenge.action_id)
+            if record.action.status != "proposed":
+                raise ActionError("transition", f"Cannot approve from {record.action.status}")
+            bound = (
+                record.nonce_hash is not None
+                and secrets.compare_digest(record.nonce_hash, _sha(challenge.nonce))
+                and secrets.compare_digest(record.action.proposal_hash, challenge.proposal_hash)
+            )
+            if not bound:
+                raise ActionError("approval", "Approval is not bound to this proposal and nonce")
+            return self._decide(record, "approved", actor)
+
+    def reject(self, action_id: str, actor: str) -> ActionRecord:
+        self.authorize(actor, "executor:execute", f"action:{action_id}")
+        with self._lock:
+            record = self._require(action_id)
+            if record.action.status == "rejected":
+                return record
+            return self._decide(record, "rejected", actor)
+
+    def _decide(self, record: ActionRecord, to: ActionStatus, actor: str) -> ActionRecord:
+        action = transition(record.action, to, self._now())
+        updated = record.model_copy(
+            update={"action": action, "nonce_hash": None, "decided_by": actor}
+        )
+        self._store.update(updated)
+        self._audit(updated, f"action.{to}", {"actor": actor})
+        return updated
+
+    # -- applying ----------------------------------------------------------------
+
+    def commit(self, action_id: str) -> ActionRecord:
+        """Write an approved change and read it back; safe to call again after a crash."""
+        with self._lock:
+            record = self._require(action_id)
+            action = record.action
+            if action.status == "verified":
+                return record
+            if action.status != "approved":
+                raise ActionError("transition", f"Cannot commit from {action.status}")
+            target = resolve_target(_root(action.workspace_root), action.path)
+            current = text_hash(read_optional_text(target))
+            if current not in (action.before_hash, action.after_hash):
+                self._move(record, "stale", {"expected": action.before_hash, "actual": current})
+                raise ActionError("stale", "The file changed after the proposal; propose again")
+            try:
+                if current != action.after_hash:  # else a crash interrupted an earlier commit
+                    atomic_write_text(target, record.proposed_content)
+                verification = text_hash(read_optional_text(target))
+            except OSError as error:
+                self._move(record, "failed", {"error": str(error)[:500]})
+                raise ActionError("failed", f"Write failed: {error}") from error
+            if verification != action.after_hash:
+                self._move(record, "failed", {"expected": action.after_hash, "read": verification})
+                raise ActionError("failed", "The written file did not match the proposal")
+            return self._move(record, "verified", {"verification_hash": verification})
+
+    def rollback(self, action_id: str, actor: str) -> ActionRecord:
+        """Put the earlier content back, only while the file is still what the commit wrote."""
+        self.authorize(actor, "executor:execute", f"action:{action_id}")
+        with self._lock:
+            record = self._require(action_id)
+            action = record.action
+            if action.status == "rolled_back":
+                return record
+            if action.status != "verified":
+                raise ActionError("transition", f"Cannot roll back from {action.status}")
+            target = resolve_target(_root(action.workspace_root), action.path)
+            if text_hash(read_optional_text(target)) != action.after_hash:
+                raise ActionError("stale", "The file changed after it was applied; not rolled back")
+            if record.before_content is None:
+                target.unlink()
+            else:
+                atomic_write_text(target, record.before_content)
+            if text_hash(read_optional_text(target)) != action.before_hash:
+                raise ActionError("failed", "Rollback did not restore the earlier content")
+            return self._move(record, "rolled_back", {"actor": actor})
+
+    # -- shared ------------------------------------------------------------------
+
+    def _move(
+        self, record: ActionRecord, to: ActionStatus, details: dict[str, Any]
+    ) -> ActionRecord:
+        update: dict[str, Any] = {"action": transition(record.action, to, self._now())}
+        if to == "verified":
+            update["verification_hash"] = details["verification_hash"]
+        updated = record.model_copy(update=update)
+        self._store.update(updated)
+        self._audit(updated, f"action.{to}", details)
+        return updated
+
+    def _require(self, action_id: str) -> ActionRecord:
+        record = self._store.get(action_id)
+        if record is None:
+            raise ActionError("invalid", f"Unknown action: {action_id}")
+        return record
+
+    def _audit(self, record: ActionRecord, type_: str, payload: dict[str, Any]) -> None:
+        action = record.action
+        facts = {"path": action.path, "operation": action.operation,
+                 "proposal_hash": action.proposal_hash, "status": action.status}  # fmt: skip
+        self._store.audit(action.id, type_, self._now(), {**facts, **payload})
+
+
+def _root(workspace_root: str) -> Path:
+    try:
+        root = Path(workspace_root).resolve(strict=True)
+    except OSError as error:
+        raise ActionError("invalid", "Workspace does not exist") from error
+    if not root.is_dir():
+        raise ActionError("invalid", "Workspace is not a directory")
+    return root
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()

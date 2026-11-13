@@ -1,0 +1,126 @@
+"""The `check` node: output checks and citation checks before a run finishes (agent.md 5.11).
+
+The model's final answer is checked exactly. A failed output check, or (when the
+contract asks for it) a citation that is certainly wrong, sends the answer back
+once with what failed; a second failed output check fails the task. Citation
+results are recorded either way as `answer.checked`.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from taw.adapters.workspace import TEXT_EXTENSIONS, Workspace
+from taw.domain.checks import (
+    HARD_PROBLEMS,
+    CitationResult,
+    Seen,
+    check_citations,
+    check_output,
+    parse_citations,
+)
+from taw.domain.contract import TaskContract
+from taw.domain.messages import user
+from taw.domain.tools import ToolFailure
+from taw.harness.state import AgentState, RunDeps, contract_of
+
+MAX_CORRECTIONS = 1
+
+
+def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
+    contract = contract_of(state)
+    answer = state["messages"][-1].get("content", "")
+    failures = check_output(answer, contract.output_checks) if contract.output_checks else []
+    results = _citations(state, deps, contract, answer)
+    hard = [r for r in results if r.problem in HARD_PROBLEMS]
+    done = state.get("corrections", 0)
+    retry = bool(failures or (hard and contract.check_citations)) and done < MAX_CORRECTIONS
+    if contract.output_checks or results:
+        deps.store.append(
+            state["task_id"], "answer.checked", _payload(failures, results, retry, done)
+        )
+    if retry:
+        note = user(_feedback(failures, hard if contract.check_citations else []))
+        return {
+            "messages": [*state["messages"], note],
+            "corrections": done + 1,
+            "check_retry": True,
+        }
+    if failures:
+        return {"check_retry": False, "status": "failed",
+                "error": "The answer failed its output checks: " + "; ".join(failures)}  # fmt: skip
+    return {"check_retry": False}
+
+
+def route_after_check(state: AgentState) -> str:
+    return "model" if state.get("check_retry") else "finish"
+
+
+def _citations(
+    state: AgentState, deps: RunDeps, contract: TaskContract, answer: str
+) -> list[CitationResult]:
+    if not contract.workspace_root:
+        return []
+    citations = parse_citations(answer, TEXT_EXTENSIONS)
+    if not citations:
+        return []
+    workspace = Workspace(contract.workspace_root)
+
+    def lines(path: str) -> list[str] | None:
+        try:
+            return workspace.lines(path)
+        except (ToolFailure, OSError):
+            return None
+
+    return check_citations(citations, lines, seen_lines(deps, state["task_id"]))
+
+
+def seen_lines(deps: RunDeps, task_id: str) -> Seen:
+    """What the task's successful reads, searches and counts showed it, from its events."""
+    seen, calls = Seen(), {}
+    for event in deps.store.events(task_id):
+        payload = event.payload
+        if event.type == "tool.called":
+            calls[payload.get("tool_call_id")] = payload
+        elif event.type == "tool.completed" and not payload.get("failed"):
+            called = calls.get(payload.get("tool_call_id"), {})
+            _record(
+                seen, str(payload.get("name")), called.get("input") or {}, payload.get("result")
+            )
+    return seen
+
+
+def _record(seen: Seen, name: str, args: dict[str, Any], result: Any) -> None:
+    if name == "read_workspace_file" and args.get("path"):
+        seen.add(str(args["path"]), int(args.get("start_line") or 1), args.get("end_line"))
+    elif not isinstance(result, dict):
+        return
+    elif name == "search_workspace":
+        for hit in result.get("hits", []):
+            seen.add(str(hit["path"]), int(hit["start_line"]), int(hit["end_line"]))
+    elif name == "count_lines" and result.get("path"):
+        numbers = [*result.get("first_line_numbers", []), result.get("last_line_number")]
+        for number in filter(None, numbers):
+            seen.add(str(result["path"]), int(number), int(number))
+
+
+def _payload(
+    failures: list[str], results: list[CitationResult], retry: bool, done: int
+) -> dict[str, Any]:
+    return {
+        "attempt": done + 1,
+        "output_failures": failures,
+        "citations": [
+            {"label": r.citation.label, "problem": r.problem, "detail": r.detail} for r in results
+        ],
+        "retry": retry,
+    }
+
+
+def _feedback(failures: list[str], hard: list[CitationResult]) -> str:
+    lines = ["[automatic check] Your answer was not accepted:"]
+    lines += [f"- the answer {failure}" for failure in failures]
+    lines += [f"- citation {r.citation.label}: {r.detail}" for r in hard]
+    lines.append("Read what you need, then give the whole answer again. Cite only lines you have "
+                 "read, as path:start-end.")  # fmt: skip
+    return "\n".join(lines)

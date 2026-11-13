@@ -1,0 +1,186 @@
+"""Shell subcommands that run a conversation command once (agent.md 5.19).
+
+Ported from TAW's shell layer (`agent doctor`, `agent tools list`, ...). Each one
+runs the same code as its slash command in the conversation, so the two cannot
+drift: `taw doctor` prints what `/doctor` prints. A red line means it failed,
+and the exit code says so.
+"""
+
+from __future__ import annotations
+
+import re
+import shlex
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from importlib import metadata
+from pathlib import Path
+
+from taw.adapters.config import DEFAULT_CONFIG, setting
+from taw.adapters.mcp_config import config_path
+from taw.adapters.provider_file import overlay_path, overridden, read_overlay
+from taw.chat import ChatSession
+from taw.chat_agents import agents
+from taw.chat_computer import computer
+from taw.chat_skills import show_rules, show_skills
+from taw.chat_tools import doctor, files, mcp, tools
+from taw.runtime import home_dir, open_runtime
+
+Handler = Callable[[list[str]], int]
+SlashCommand = Callable[[ChatSession, str], None]
+
+
+# Hints the slash commands print, in the words the shell takes (`/mcp add` → `taw mcp add`).
+_HELPER_RUN = (
+    "/agents 子任务一 | 子任务二 [| 子任务三]",
+    'taw agents run "子任务一 | 子任务二 [| 子任务三]"',
+)
+_SHELL_WORDS = {
+    "agents": "taw agents", "mcp": "taw mcp", "skills": "taw skills", "files": "taw files",
+    "rerun": "taw capsule rerun", "workspace": "--workspace",
+}  # fmt: skip
+# A slash word on its own, not part of a path such as ~/.taw/mcp.json or /browser/plans.
+_SLASH = re.compile(rf"(?<![\w./~-])/({'|'.join(_SHELL_WORDS)})(?![\w./-])")
+
+
+def in_shell_words(text: str) -> str:
+    text = text.replace(*_HELPER_RUN)
+    return _SLASH.sub(lambda m: _SHELL_WORDS[m.group(1)], text)
+
+
+@dataclass
+class ShellSession(ChatSession):
+    """A conversation session that only runs one command; remembers whether it failed."""
+
+    failed: bool = False
+
+    def say(self, text: str, tone: str | None = None) -> None:
+        self.failed = self.failed or tone == "red"
+        super().say(in_shell_words(text), tone)
+
+
+def split_workspace(argv: list[str]) -> tuple[list[str], str | None]:
+    """Take `--workspace PATH` (default: the current folder) or `--no-workspace` out of argv."""
+    rest, root = list(argv), str(Path.cwd())
+    if "--no-workspace" in rest:
+        rest.remove("--no-workspace")
+        root = ""
+    if "--workspace" in rest:
+        at = rest.index("--workspace")
+        if at + 1 >= len(rest):
+            raise SystemExit("--workspace needs a folder")
+        root = str(Path(rest[at + 1]).expanduser().resolve())
+        del rest[at : at + 2]
+    return rest, root or None
+
+
+@contextmanager
+def shell_session(workspace: str | None) -> Iterator[ShellSession]:
+    runtime = open_runtime()
+    try:
+        yield ShellSession(runtime, workspace)
+    finally:
+        runtime.close()
+
+
+def slash(command: SlashCommand, *, drop: tuple[str, ...] = ()) -> Handler:
+    """`taw NAME args` runs `/NAME args`; words in `drop` (like `list`, `status`) are optional."""
+
+    def run(argv: list[str]) -> int:
+        words, root = split_workspace(argv)
+        if words[:1] and words[0] in drop:
+            words = words[1:]
+        with shell_session(root) as session:
+            command(session, shlex.join(words) if command is mcp else " ".join(words))
+            return 1 if session.failed else 0
+
+    return run
+
+
+def _agents(argv: list[str]) -> int:
+    """`taw agents [status]`; `taw agents run "甲 | 乙"` runs read-only helpers (costs tokens)."""
+    words, root = split_workspace(argv)
+    if words[:1] == ["run"] and len(words) > 1:
+        return slash(agents)([*words[1:], *_where(root)])
+    if words and words != ["status"]:
+        raise SystemExit('usage: taw agents [status] | taw agents run "任务甲 | 任务乙"')
+    return slash(agents)(_where(root))
+
+
+def _where(root: str | None) -> list[str]:
+    return ["--workspace", root] if root else ["--no-workspace"]
+
+
+def _executor(argv: list[str]) -> int:
+    """`taw executor [status]`: where allowlisted commands would run (agent.md 5.15)."""
+    with shell_session(None) as session:
+        found = session.runtime.sandbox
+        if found is None or not found.available:
+            print(f"沙箱：未启用（{found.reason if found else '没有检测'}）")
+            print("  设 TAW_EXECUTOR_OCI_IMAGE（固定 digest 的镜像）或在 macOS 上设 "
+                  "TAW_ALLOW_DEPRECATED_SANDBOX_EXEC=1。")  # fmt: skip
+            return 1
+        print(f"沙箱：可用 · {found.backend}\n  {found.reason}")
+    return 0
+
+
+def _config(argv: list[str]) -> int:
+    """`taw config [show]`: where each provider setting comes from. Never prints the key."""
+    if argv not in ([], ["show"]):
+        raise SystemExit("usage: taw config [show]  (the key is set on the Provider page)")
+    saved = read_overlay()
+    fixed = set(overridden())
+    print(f"设置文件：{overlay_path()}（{'有' if saved else '还没有'}）")
+    print(f"密钥文件：{DEFAULT_CONFIG}（只读，从不改写）")
+    for name in ("TAW_BASE_URL", "TAW_MODEL", "TAW_MODELS", "TAW_API_KEY"):
+        where = "环境变量" if name in fixed else "provider.env" if name in saved else "config.env"
+        value = setting(name)
+        if name == "TAW_API_KEY":  # never shown, only whether it is there
+            value = "已设置（不显示）" if value else ""
+        print(f"  {name:<13} {value or '-'}  ← {where if value else '没有设置'}")
+    print(f"MCP 配置：{config_path()}")
+    return 0
+
+
+def _init(argv: list[str]) -> int:
+    """`taw init`: create the data folder and say what is still missing."""
+    home = home_dir()
+    for name in ("attachments", "capsules"):
+        (home / name).mkdir(mode=0o700, exist_ok=True)
+    print(f"数据目录：{home}（只有你能读写）")
+    with shell_session(None) as session:
+        models = session.runtime.fabric.model_ids()
+    print(f"模型：{len(models)} 个（{'、'.join(models)}）")
+    print("下一步：taw doctor 检查环境 · taw 进入对话 · taw serve 打开网页")
+    return 0
+
+
+def _version(argv: list[str]) -> int:
+    print(f"taw {metadata.version('taw')}")
+    return 0
+
+
+def _serve(argv: list[str]) -> int:
+    """`taw serve`: the task API and web page (same as `taw-api`)."""
+    from taw.api import main as serve  # noqa: PLC0415  (api extra; only when serving)
+
+    serve()
+    return 0
+
+
+INFO: dict[str, Handler] = {
+    "doctor": slash(doctor),
+    "tools": slash(tools, drop=("list",)),
+    "mcp": slash(mcp, drop=("status",)),
+    "skills": slash(show_skills, drop=("list",)),
+    "packs": slash(show_skills, drop=("list",)),
+    "instructions": slash(show_rules),
+    "files": slash(files, drop=("list",)),
+    "browser": slash(computer, drop=("status",)),
+    "agents": _agents,
+    "executor": _executor,
+    "config": _config,
+    "init": _init,
+    "serve": _serve,
+    "version": _version,
+}

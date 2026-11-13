@@ -34,12 +34,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t taw-py .
+      - run: docker build -t taw .
       - run: |
           if docker run --rm -e TAW_PROVIDER_BASE_URL=https://example.invalid -e TAW_API_KEY=x \
-              -e TAW_MODEL=m taw-py; then echo "started without a token" && exit 1; fi
+              -e TAW_MODEL=m taw; then echo "started without a token" && exit 1; fi
       - run: |
-          docker run -d --name api -p 127.0.0.1:8000:8000 -e TAW_PY_API_TOKEN=ci \
-            -e TAW_PROVIDER_BASE_URL=https://example.invalid -e TAW_API_KEY=x -e TAW_MODEL=m taw-py
+          docker run -d --name api -p 127.0.0.1:8000:8000 -e TAW_API_TOKEN=ci \
+            -e TAW_PROVIDER_BASE_URL=https://example.invalid -e TAW_API_KEY=x -e TAW_MODEL=m taw
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/health && exit 0; sleep 1; done
           docker logs api; exit 1
