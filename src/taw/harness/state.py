@@ -51,6 +51,8 @@ class AgentState(TypedDict):
     # Answers sent back by the check node, and whether the latest one was (agent.md 5.11).
     corrections: NotRequired[int]
     check_retry: NotRequired[bool]
+    # One call with a larger output limit, after a reply cut off before any text (agent.md 9.38).
+    output_scale: NotRequired[int]
 
 
 @dataclass(frozen=True)

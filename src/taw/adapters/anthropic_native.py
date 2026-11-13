@@ -12,6 +12,7 @@ from collections.abc import Callable
 from typing import Any
 
 from taw.adapters.openai_compatible import transport_allowed
+from taw.adapters.provider_files import ANTHROPIC_FILES_BETA, DocumentUploads, uploads_documents
 from taw.domain.messages import Message, ModelRequest, ModelResponse, ToolCall, Usage
 
 DEFAULT_BASE_URL = "https://api.anthropic.com"
@@ -41,6 +42,8 @@ class AnthropicModel:
         if cache_ttl not in CACHE_TTLS:
             raise ValueError(f"TAW_ANTHROPIC_CACHE_TTL must be one of {', '.join(CACHE_TTLS)}")
         self._client = client or _client(base_url, api_key, timeout_s)
+        self._uploads = (DocumentUploads(base_url, api_key, timeout_s)
+                         if uploads_documents(base_url) else None)  # fmt: skip
         self._model = model
         self.base_url = base_url
         self._context_limit = context_limit_tokens
@@ -83,10 +86,26 @@ class AnthropicModel:
         }
         if system:
             kwargs["system"] = system
+        if self._uploads and _cite_uploaded(kwargs["messages"], self._uploads):
+            kwargs["extra_headers"] = {"anthropic-beta": ANTHROPIC_FILES_BETA}
         if request.tools:
             kwargs["tools"] = [{"name": t.name, "description": t.description,
                                 "input_schema": t.parameters} for t in request.tools]  # fmt: skip
         return kwargs
+
+
+def _cite_uploaded(messages: list[dict[str, Any]], uploads: DocumentUploads) -> bool:
+    """Swap inline PDFs for uploaded ones, cited by file id; True when any was swapped."""
+    swapped = False
+    for message in messages:
+        for block in message["content"] if isinstance(message["content"], list) else ():
+            source = block.get("source", {})
+            if block.get("type") == "document" and source.get("type") == "base64":
+                url = f"data:{source['media_type']};base64,{source['data']}"
+                file_id = uploads.file_id(block.get("title") or "document.pdf", url)
+                block["source"] = {"type": "file", "file_id": file_id}
+                swapped = True
+    return swapped
 
 
 def _client(base_url: str, api_key: str, timeout_s: float) -> Any:

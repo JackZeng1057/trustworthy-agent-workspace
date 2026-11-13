@@ -28,6 +28,7 @@ MAX_SKILLS = 3
 SKILL_BUDGET_CHARS = 3_000
 MAX_INSTRUCTIONS_CHARS = 2_000
 MIN_RELEVANCE = 0.2
+MIN_KEYWORD_HITS = 2  # for built-in skills: a lone broad word is too weak a signal (`match`)
 # A shortened skill is only worth sending when this much of it still fits.
 MIN_SHORTENED_CHARS = 200
 _SOURCE_ORDER = {"project": 0, "published": 1, "industry": 2, "builtin": 3}
@@ -178,13 +179,23 @@ def draft_hash(draft: SkillDraft) -> str:
 
 
 def match(skill: Skill, objective: str) -> float:
-    """Keyword hits, plus how much of the request its description covers; 0 when unrelated."""
+    """Keyword hits, plus how much of the request its description covers; 0 when unrelated.
+
+    A built-in skill needs two keywords: its list is long and broad, and broad words sit
+    inside unrelated ones ("数据" in "数据库", "校验" in "校验码"). A skill picked by mistake costs
+    tokens and steers the work (2026-11-13: one hit put data-validation on 10 of 15 eval
+    questions; agent.md 9.38). A skill a person approved, an industry pack's or a project's own
+    has a few chosen words: one is enough. Naming the skill always counts.
+    """
     folded = objective.casefold()
-    hits = sum(1 for word in (*skill.keywords, skill.name) if word and word.casefold() in folded)
+    hits = sum(1 for word in skill.keywords if word and word.casefold() in folded)
+    if skill.name.casefold() in folded:
+        hits += MIN_KEYWORD_HITS
+    needed = MIN_KEYWORD_HITS if skill.source == "builtin" else 1
     query = terms(objective)
     covered = terms(f"{skill.title} {skill.description}")
     share = len(query & covered) / len(query) if query else 0.0
-    return hits + share if hits or share >= MIN_RELEVANCE else 0.0
+    return hits + share if hits >= needed or share >= MIN_RELEVANCE else 0.0
 
 
 def select(skills: list[Skill], objective: str, mode: Mode = "general") -> Selection:

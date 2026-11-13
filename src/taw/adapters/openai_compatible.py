@@ -7,12 +7,13 @@ into domain types here, so SDK types never reach the harness.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 from urllib.parse import urlsplit
 
 from openai import OpenAI
 
+from taw.adapters.provider_files import DocumentUploads, uploads_documents
 from taw.domain.messages import Message, ModelRequest, ModelResponse, ToolCall, Usage
 
 
@@ -29,6 +30,8 @@ class OpenAICompatibleModel:
         if not transport_allowed(base_url):
             raise ValueError("Remote providers must use HTTPS (plain HTTP only for loopback)")
         self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout_s)
+        self._uploads = (DocumentUploads(base_url, api_key, timeout_s)
+                         if uploads_documents(base_url) else None)  # fmt: skip
         self._model = model
         self.base_url = base_url
         self._context_limit = context_limit_tokens
@@ -44,7 +47,7 @@ class OpenAICompatibleModel:
     def _arguments(self, request: ModelRequest) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "model": self._model,
-            "messages": [to_wire(message) for message in request.messages],
+            "messages": self.wire_messages(request.messages),
             "max_tokens": request.max_output_tokens,
         }
         if request.tools:
@@ -52,6 +55,22 @@ class OpenAICompatibleModel:
                 {"type": "function", "function": spec.model_dump()} for spec in request.tools
             ]
         return kwargs
+
+    def wire_messages(self, messages: Sequence[Message]) -> list[dict[str, Any]]:
+        """Messages as sent; a PDF goes inline, or by file id where the provider needs that."""
+        wired = [to_wire(message) for message in messages]
+        if self._uploads:
+            for message, wire in zip(messages, wired, strict=True):
+                by_name = dict(message.get("document_files", []))
+                if by_name and isinstance(wire["content"], list):
+                    wire["content"] = [self._by_id(part, by_name) for part in wire["content"]]
+        return wired
+
+    def _by_id(self, part: dict[str, Any], by_name: dict[str, str]) -> dict[str, Any]:
+        if part.get("type") != "file" or self._uploads is None:
+            return part
+        name = part["file"]["filename"]
+        return {"type": "file", "file_id": self._uploads.file_id(name, by_name[name])}
 
     def generate_stream(
         self, request: ModelRequest, on_text: Callable[[str], None]

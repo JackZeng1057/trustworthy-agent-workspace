@@ -24,12 +24,7 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         return {"status": "budget_exceeded", "error": str(error)}
 
     model = model_of(deps, state)
-    contract = contract_of(state)
-    request = ModelRequest(
-        messages=tuple(with_images(m, deps, contract) for m in state["messages"]),
-        tools=tuple(deps.catalog.specs(state["active_tools"])),
-        max_output_tokens=budget.max_output_tokens,
-    )
+    request = _request(state, deps)
     deps.store.append(
         state["task_id"],
         "model.requested",
@@ -48,6 +43,7 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 
     _completed(state, deps, counters["model_calls"], response, timing)
     update: dict[str, Any] = {
+        "output_scale": 1,  # a larger limit is for the one retry only
         "messages": [
             *state["messages"],
             assistant(response.content, list(response.tool_calls), response.provider_blocks),
@@ -64,6 +60,16 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         update.update(counters=spent, status="budget_exceeded", error=str(error))
         update["answer"] = response.content
     return update
+
+
+def _request(state: AgentState, deps: RunDeps) -> ModelRequest:
+    contract = contract_of(state)
+    return ModelRequest(
+        messages=tuple(with_images(m, deps, contract) for m in state["messages"]),
+        tools=tuple(deps.catalog.specs(state["active_tools"])),
+        # doubled for one call after a reply cut off while thinking (check_step, agent.md 9.38)
+        max_output_tokens=contract.budget.max_output_tokens * state.get("output_scale", 1),
+    )
 
 
 def _call(

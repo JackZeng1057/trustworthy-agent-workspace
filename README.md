@@ -68,7 +68,10 @@ Answers are written to the terminal and the page as the model produces them; `TA
 turns that off.
 
 Attach text files or images to a question (the paperclip on the page, `/attach` in the terminal,
-`taw -p --attach FILE`); images go only to models listed in `TAW_MODELS_WITH_IMAGES`. MCP servers and
+`taw -p --attach FILE`); images go only to models listed in `TAW_MODELS_WITH_IMAGES`, PDFs only to those
+in `TAW_MODELS_WITH_DOCUMENTS`. DeepSeek takes a PDF only by reference, so for it each PDF is uploaded once
+to its Files API and cited by id, and the uploads are deleted when TAW exits (`TAW_PDF_UPLOAD=on|off|auto`;
+`auto` does this for DeepSeek only). MCP servers and
 model settings can be changed on the page ("MCP 服务", "Provider 配置"): they are written to
 `~/.taw/mcp.json` and `~/.taw/provider.env` (never to the key file `~/.taw/config.env`) and take effect
 without a restart; `TAW_WEB_CONFIG=off` turns that off.

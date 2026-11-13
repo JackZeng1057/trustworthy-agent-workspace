@@ -28,7 +28,7 @@ MAX_CORRECTIONS = 1
 EMPTY = "is empty"
 EMPTY_NOTE = (
     "[automatic check] Your reply was empty, so it was not accepted. If it was cut off by the "
-    "output limit, keep it shorter. Give the whole answer now."
+    "output limit, think less and keep it shorter. Give the whole answer now."
 )
 
 
@@ -60,17 +60,29 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 
 
 def _empty(state: AgentState, deps: RunDeps) -> dict[str, Any]:
-    """Ask once more for the answer; a second empty reply fails the task."""
+    """Ask once more for the answer; a second empty reply fails the task.
+
+    A reasoning model can spend the whole output limit thinking and return no text
+    (`finish_reason` "length"; seen with DeepSeek, agent.md 9.38): the retry then gets
+    twice the limit.
+    """
     done = state.get("corrections", 0)
     retry = done < MAX_CORRECTIONS
     deps.store.append(state["task_id"], "answer.checked", _payload([EMPTY], [], retry, done))
     if retry:
+        cut_off = _last_finish(deps, state["task_id"]) == "length"
         return {
             "messages": [*state["messages"], user(EMPTY_NOTE)],
             "corrections": done + 1,
             "check_retry": True,
+            "output_scale": 2 if cut_off else 1,
         }
     return {"check_retry": False, "status": "failed", "error": "The model gave an empty answer."}
+
+
+def _last_finish(deps: RunDeps, task_id: str) -> str:
+    finished = [e for e in deps.store.events(task_id) if e.type == "model.completed"]
+    return str(finished[-1].payload.get("finish_reason", "")) if finished else ""
 
 
 def route_after_check(state: AgentState) -> str:

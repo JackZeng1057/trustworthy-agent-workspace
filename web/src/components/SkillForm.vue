@@ -22,7 +22,7 @@ async function save() {
 
 <template>
   <form class="memory-form" @submit.prevent="save">
-    <input v-model="f.name" maxlength="48" pattern="[a-z0-9][a-z0-9-]{1,47}"
+    <input v-model="f.name" maxlength="48" pattern="[a-z0-9][a-z0-9\-]{1,47}"
            placeholder="名字（英文小写和短横线，如 weekly-report）" aria-label="名字（英文小写和短横线，如 weekly-report）">
     <input v-model="f.title" maxlength="80" placeholder="标题，如：写周报" aria-label="标题，如：写周报">
     <input v-model="f.about" maxlength="300" placeholder="什么时候用" aria-label="什么时候用">
