@@ -25,11 +25,18 @@ from taw.domain.tools import ToolFailure
 from taw.harness.state import AgentState, RunDeps, contract_of
 
 MAX_CORRECTIONS = 1
+EMPTY = "is empty"
+EMPTY_NOTE = (
+    "[automatic check] Your reply was empty, so it was not accepted. If it was cut off by the "
+    "output limit, keep it shorter. Give the whole answer now."
+)
 
 
 def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     contract = contract_of(state)
-    answer = state["messages"][-1].get("content", "")
+    answer = state["messages"][-1].get("content") or ""
+    if not answer.strip():  # an empty reply is never a finished task (agent.md 9.35)
+        return _empty(state, deps)
     failures = check_output(answer, contract.output_checks) if contract.output_checks else []
     results = _citations(state, deps, contract, answer)
     hard = [r for r in results if r.problem in HARD_PROBLEMS]
@@ -50,6 +57,20 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         return {"check_retry": False, "status": "failed",
                 "error": "The answer failed its output checks: " + "; ".join(failures)}  # fmt: skip
     return {"check_retry": False}
+
+
+def _empty(state: AgentState, deps: RunDeps) -> dict[str, Any]:
+    """Ask once more for the answer; a second empty reply fails the task."""
+    done = state.get("corrections", 0)
+    retry = done < MAX_CORRECTIONS
+    deps.store.append(state["task_id"], "answer.checked", _payload([EMPTY], [], retry, done))
+    if retry:
+        return {
+            "messages": [*state["messages"], user(EMPTY_NOTE)],
+            "corrections": done + 1,
+            "check_retry": True,
+        }
+    return {"check_retry": False, "status": "failed", "error": "The model gave an empty answer."}
 
 
 def route_after_check(state: AgentState) -> str:

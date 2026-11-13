@@ -13,12 +13,16 @@ PROBLEMS = {
 }
 
 
+FAILURES = {"is empty": "回答是空的"}
+
+
 def checked(payload: Mapping[str, Any]) -> tuple[str, str]:
     """(kind, text) for an `answer.checked` event: what passed, what did not (agent.md 5.11)."""
     parts, kind = [], "tool"
     failures = payload.get("output_failures") or []
     if failures:
-        parts.append(f"输出检查没通过：{'；'.join(failures)}")
+        said = (FAILURES.get(f, f) for f in failures)
+        parts.append(f"输出检查没通过：{'；'.join(said)}")
         kind = "failed"
     cites = payload.get("citations") or []
     bad = [c for c in cites if c.get("problem")]
