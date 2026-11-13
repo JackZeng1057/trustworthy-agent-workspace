@@ -31,3 +31,8 @@ config.env
 *.sqlite-shm
 *.sqlite-wal
 .DS_Store
+
+# Development documents stay on this machine (agent.md, docs/); only README.md is published.
+*.md
+!README.md
+/docs/

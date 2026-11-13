@@ -12,7 +12,7 @@ TypeScript code is kept under the `v1.0.0-ts` tag and the `ts-archive` branch. S
 Status: M0-M10 done offline (file changes with approval, reviewed memory, model routing, streamed answers;
 skills, output checks, attachments, page settings, terminal commands; sandboxed commands, a controlled browser,
 bounded multi-agent runs, work capsules; PDF attachments, Anthropic's native protocol, enterprise roles, audit
-export, team memory, industry packs). See [`agent.md`](agent.md) for scope, design, milestones and measured results.
+export, team memory, industry packs).
 
 ## Run
 
@@ -50,7 +50,7 @@ Claude models are reached through Anthropic's own protocol: install the optional
 (`uv sync --extra anthropic`) and set `TAW_MODEL_PROTOCOL=anthropic-native`; thinking blocks go back
 unchanged within a task, and `TAW_ANTHROPIC_CACHE_TTL=1h` keeps the prompt cache for an hour.
 
-For a team, put an `enterprise.json` in `~/.taw` (see agent.md 5.22.1): each person gets their own
+For a team, put an `enterprise.json` in `~/.taw`: each person gets their own
 token and role, and tasks, tool calls, approvals, multi-agent runs and settings changes are checked
 against the role and the organization policy each time, with every decision recorded
 (`taw enterprise status | decide | token`). Without the file nothing changes.
@@ -62,7 +62,7 @@ page) shares a classified note that only that team sees and recalls, after appro
 With the file present, personal notes are kept per person: only their writer sees, decides and recalls them.
 Industry packs add checked skills for one industry: `taw enterprise pack new kyc --industry banking > kyc.json`
 gives a sealed starter, `pack check kyc.json --seal` checks it offline, and `pack add` registers it when the person may
-`pack:register` and the policy lists the industry in `allowed_industries` (agent.md 5.22.4).
+`pack:register` and the policy lists the industry in `allowed_industries`.
 
 Answers are written to the terminal and the page as the model produces them; `TAW_STREAM=off`
 turns that off.
