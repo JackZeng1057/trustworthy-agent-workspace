@@ -11,3 +11,4 @@ scripts
 .env
 *.env
 agent.md
+web

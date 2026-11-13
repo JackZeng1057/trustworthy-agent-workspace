@@ -36,3 +36,7 @@ config.env
 *.md
 !README.md
 /docs/
+
+# Front-end dependencies (web/, agent.md 5.24); the built page in src/taw/web/static/ is committed.
+/web/node_modules/
+/.claude/

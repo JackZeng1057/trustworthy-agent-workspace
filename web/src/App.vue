@@ -1,0 +1,90 @@
+<script setup lang="ts">
+// The shell: sidebar, top bar, the page for the URL, status bar, run drawer, search and
+// the access-token box. State lives in stores/; this file only lays things out and routes.
+import { computed, onMounted, onUnmounted, ref, type Component } from "vue";
+import { api, errorText, Unauthorized } from "./api";
+import { app, narrow, parseRoute, refreshConversations } from "./stores/app";
+import type { Info, Page } from "./types";
+import AccessGate from "./components/AccessGate.vue";
+import ChatSidebar from "./components/ChatSidebar.vue";
+import ChatTopbar from "./components/ChatTopbar.vue";
+import ChatView from "./components/ChatView.vue";
+import FileActionsPanel from "./components/FileActionsPanel.vue";
+import GovernancePanels from "./components/GovernancePanels.vue";
+import McpSettingsPanel from "./components/McpSettingsPanel.vue";
+import MemoryPanel from "./components/MemoryPanel.vue";
+import ProjectFilesPanel from "./components/ProjectFilesPanel.vue";
+import ProviderSettingsPanel from "./components/ProviderSettingsPanel.vue";
+import RunInspector from "./components/RunInspector.vue";
+import SearchOverlay from "./components/SearchOverlay.vue";
+import SkillsPanel from "./components/SkillsPanel.vue";
+import StatusNotices from "./components/StatusNotices.vue";
+import WorkbenchPanel from "./components/WorkbenchPanel.vue";
+
+const VIEWS: Record<Page, Component> = { chat: ChatView, tools: WorkbenchPanel, files: ProjectFilesPanel,
+  actions: FileActionsPanel, memory: MemoryPanel, skills: SkillsPanel, mcp: McpSettingsPanel,
+  safety: GovernancePanels, provider: ProviderSettingsPanel };
+const visits = ref(0); // a new key on every route event, so choosing a page again reloads it
+const isNarrow = ref(narrow());
+const view = computed(() => VIEWS[app.route.page]);
+
+async function boot() {
+  try {
+    app.info = await api<Info>("/ui/info");
+    app.problem = "";
+  } catch (error) {
+    if (!(error instanceof Unauthorized)) {
+      app.online = false;
+      app.problem = `连不上 TAW 服务：${errorText(error)}`;
+    }
+    return;
+  }
+  await refreshConversations();
+  route();
+}
+
+function route() {
+  app.route = parseRoute();
+  if (app.route.page !== "chat") { app.inspecting = null; app.current = null; }
+  visits.value += 1;
+}
+
+function keys(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    app.searchOpen = true;
+  }
+  if (event.key === "Escape") { app.searchOpen = false; app.inspecting = null; }
+}
+const resized = () => { isNarrow.value = narrow(); };
+
+onMounted(() => {
+  window.addEventListener("hashchange", route);
+  window.addEventListener("resize", resized);
+  document.addEventListener("keydown", keys);
+  void boot();
+});
+onUnmounted(() => {
+  window.removeEventListener("hashchange", route);
+  window.removeEventListener("resize", resized);
+  document.removeEventListener("keydown", keys);
+});
+</script>
+
+<template>
+  <div class="shell" :class="{ collapsed: app.collapsed, 'side-open': app.sideOpen }">
+    <ChatSidebar />
+    <div class="scrim" @click="app.sideOpen = false"></div>
+    <div class="main">
+      <ChatTopbar :show-toggle="isNarrow || app.collapsed" />
+      <section class="view">
+        <p v-if="app.problem" class="problem page">{{ app.problem }}</p>
+        <component :is="view" v-else-if="app.info" :key="`${app.route.page}-${visits}`" />
+      </section>
+      <StatusNotices />
+    </div>
+    <RunInspector v-if="app.inspecting" />
+  </div>
+  <SearchOverlay />
+  <AccessGate @unlocked="boot" />
+</template>

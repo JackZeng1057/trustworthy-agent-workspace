@@ -78,6 +78,10 @@ Most terminal commands also run straight from the shell, as in TAW: `taw doctor`
 `taw skills`, `taw executor`, `taw shell run`, `taw browser check`, `taw agents`, `taw media inspect`,
 `taw serve`, `taw -c` and more; `taw --help` lists them all.
 
+The page is a Vue 3 + Vite + TypeScript app in `web/`; its build is committed under
+`src/taw/web/static/`, so running TAW needs no Node. To change it: `cd web && npm ci && npm run build`
+(`npm run dev` serves it with the API forwarded to `taw-api` on port 8000); restart `taw-api` afterwards.
+
 Off loopback `taw-api` requires `TAW_API_TOKEN`; the page then asks for it.
 MCP servers are read from `~/.taw/mcp.json` (`{"servers": {"name": {"command": ..., "args": [...]}}}`).
 The container image runs the task API; see the header of the [`Dockerfile`](Dockerfile).

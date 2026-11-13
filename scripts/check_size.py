@@ -1,7 +1,8 @@
 """Code size gate (agent.md 8.2): files <= 300 lines, functions <= 50 lines.
 
-Python is checked for both; the chat page's JavaScript for file length (stylesheets
-are exempt, as the project rules allow).
+Python is checked for both; the web page's TypeScript and Vue sources (`web/src`,
+agent.md 5.24) for file length. Stylesheets and the built bundle in
+src/taw/web/static/ are exempt, as the project rules allow for generated code.
 
 Exceptions must be listed in ALLOWED with the reason, and can only go down.
 """
@@ -48,8 +49,9 @@ def main() -> int:
         for path in sorted(Path(root).rglob("*.py"))
         for problem in check(path)
     ]
-    for path in sorted(Path("src").rglob("*.js")):
-        problems += check_length(path)
+    for pattern in ("*.ts", "*.vue"):
+        for path in sorted(Path("web/src").rglob(pattern)):
+            problems += check_length(path)
     for problem in problems:
         print(problem)
     print(f"size check: {'FAILED' if problems else 'ok'} ({len(problems)} problems)")

@@ -1,0 +1,141 @@
+// The open conversation: loading it, asking, following a running task (stream first,
+// polling as the fallback), resuming. Views only draw `app.current`.
+import { reactive } from "vue";
+import { api, openStream, post } from "../api";
+import { sleep } from "../format";
+import type { ConversationDetail, Item, StreamMessage } from "../types";
+import { app, go, refreshConversations } from "./app";
+
+const POLL_MS = 600;
+const ACTIVE = new Set(["running", "awaiting_approval"]); // no new question meanwhile
+let generation = 0; // bumps on every load, so followers of a previous view stop
+
+/** Bumped when a task settles, so the run drawer and the composer can refresh. */
+export const events = reactive({ settled: 0, lastSettled: "" });
+
+function recount(): void {
+  const items = app.current?.items || [];
+  app.busy = items.some((item) => ACTIVE.has(item.status));
+  app.waiting = items.some((item) => item.status === "awaiting_approval");
+}
+
+export async function loadConversation(id: string | null): Promise<void> {
+  const gen = ++generation;
+  app.current = null;
+  app.busy = false;
+  app.waiting = false;
+  if (!id) return;
+  const found = await api<ConversationDetail>(`/ui/conversations/${id}`);
+  if (gen !== generation) return;
+  app.current = found;
+  recount();
+  // Follow the reactive copies (app.current.items), not `found`: changes must reach the view.
+  for (const item of app.current.items) if (item.status === "running" && item.task_id) void follow(item, gen);
+}
+
+export async function ask(question: string, pending: Item[]): Promise<void> {
+  const gen = generation;
+  app.busy = true;
+  const item: Item = { question, attachments: app.files.map(({ name, kind }) => ({ name, kind })),
+    status: "running", steps: [], last: 0, started: Date.now() / 1000 };
+  const list = app.current ? app.current.items : pending;
+  list.push(item);
+  const live = list[list.length - 1]; // the reactive copy
+  try {
+    const body: Record<string, unknown> = app.current
+      ? { objective: question, conversation_id: app.current.id }
+      : { objective: question, workspace: app.workspace || null };
+    Object.assign(body, { autonomy: app.autonomy, memory: app.memory, model: app.model || null,
+      skills: app.skills, mode: app.mode,
+      attachments: app.files.map(({ name, sha256 }) => ({ name, sha256 })) });
+    const created = await post<{ conversation_id: string; task_id: string }>("/ui/conversations/ask", body);
+    app.files = []; // they went with the question
+    void refreshConversations();
+    if (!app.current) { pending.splice(0); go("chat", created.conversation_id); return; }
+    live.task_id = created.task_id;
+    if (gen === generation) void follow(live, gen);
+  } catch (error) {
+    app.busy = false;
+    Object.assign(live, { status: "failed", error: `没能开始：${error instanceof Error ? error.message : error}` });
+  }
+}
+
+async function streamed(item: Item, gen: number): Promise<Partial<Item> | null> {
+  const response = await openStream(`/ui/tasks/${item.task_id}/stream?after=${item.last}`);
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done || gen !== generation) return null;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop() || "";
+      for (const block of blocks) {
+        const line = block.split("\n").find((l) => l.startsWith("data: "));
+        if (!line) continue; // keep-alive comment
+        const message = JSON.parse(line.slice(6)) as StreamMessage;
+        item.last = message.last;
+        item.steps.push(...message.steps);
+        if (message.draft.reset) item.draft = "";
+        if (message.draft.text) item.draft = (item.draft || "") + message.draft.text;
+        if (message.task.status !== "running") return message.task;
+      }
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
+
+/** A running task: the server pushes steps and answer text; polling is the fallback. */
+export async function follow(item: Item, gen = generation): Promise<void> {
+  try {
+    const task = await streamed(item, gen);
+    if (task) { settle(item, task, gen); return; }
+  } catch {
+    /* no stream (older server, proxy): fall through to polling */
+  }
+  while (gen === generation) {
+    let data: StreamMessage;
+    try {
+      data = await api<StreamMessage>(`/ui/tasks/${item.task_id}/steps?after=${item.last}`);
+    } catch {
+      await sleep(POLL_MS * 3);
+      continue;
+    }
+    if (gen !== generation) return;
+    item.last = data.last;
+    item.steps.push(...data.steps);
+    if (data.task.status !== "running") { settle(item, data.task, gen); return; }
+    await sleep(POLL_MS);
+  }
+}
+
+/** The task stopped running: take its answer (or what it waits for). */
+function settle(item: Item, task: Partial<Item>, gen: number): void {
+  if (gen !== generation) return;
+  const { steps: _ignored, ...rest } = task;
+  Object.assign(item, rest, { draft: "" });
+  recount();
+  void refreshConversations();
+  events.lastSettled = item.task_id || "";
+  events.settled += 1;
+}
+
+/** Carry on after an interruption, or after the proposals were decided. */
+export async function resume(item: Item, call = true): Promise<void> {
+  if (call) {
+    if (app.busy && item.status !== "awaiting_approval") return;
+    app.busy = true;
+    await post(`/tasks/${item.task_id}/resume`);
+  }
+  item.status = "running";
+  app.waiting = false;
+  recount();
+  void follow(item);
+}
+
+export async function feedback(taskId: string, good: boolean): Promise<void> {
+  await post(`/tasks/${taskId}/feedback`, { good });
+}

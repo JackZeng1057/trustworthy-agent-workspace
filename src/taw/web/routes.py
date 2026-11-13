@@ -1,8 +1,9 @@
-"""The chat page (agent.md 5.5): static files plus the read-mostly routes it calls.
+"""The web page (agent.md 5.5, 5.24): the built files plus the read-mostly routes it calls.
 
-The page is plain HTML, CSS and JavaScript modules with no build step and no
-third-party code, served under a strict Content-Security-Policy. Every data
-route needs the API token when one is set; only the static files do not.
+The page is a Vue 3 app built by Vite from `web/` into `static/` (committed, so
+users need no Node): `/` is its index.html, `/assets/<hashed name>` its script
+and styles. Served under a strict Content-Security-Policy. Every data route
+needs the API token when one is set; only the static files do not.
 """
 
 from __future__ import annotations
@@ -23,7 +24,8 @@ if TYPE_CHECKING:
     from taw.api import ApiSettings, TaskRunner
 
 MEDIA = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}
-ASSET = re.compile(r"^[a-z][a-z-]*\.(js|css)$")
+ASSET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.(js|css)$")
+STATIC = "static"
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
     "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
@@ -35,14 +37,16 @@ HEADERS = {
 
 
 def _files() -> dict[str, str]:
-    """Published path -> file name: the page at `/`, its scripts and styles under `/ui/`."""
-    package = resources.files("taw.web")
-    names = [item.name for item in package.iterdir() if ASSET.match(item.name)]
-    return {"": "index.html", **{f"ui/{name}": name for name in sorted(names)}}
+    """Published path -> file under static/: the page at `/`, its built assets under `/assets/`."""
+    built = resources.files("taw.web").joinpath(STATIC)
+    assets = built.joinpath("assets")
+    found = assets.iterdir() if assets.is_dir() else []
+    names = [item.name for item in found if ASSET.match(item.name)]
+    return {"": "index.html", **{f"assets/{name}": f"assets/{name}" for name in sorted(names)}}
 
 
 def _static(name: str) -> Response:
-    body = resources.files("taw.web").joinpath(name).read_bytes()
+    body = resources.files("taw.web").joinpath(STATIC).joinpath(name).read_bytes()
     media_type = MEDIA[Path(name).suffix]
     return Response(body, media_type=f"{media_type}; charset=utf-8", headers=HEADERS)
 

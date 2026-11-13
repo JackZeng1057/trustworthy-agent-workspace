@@ -28,6 +28,23 @@ jobs:
       - run: uv run mypy
       - run: uv run python scripts/check_size.py
 
+  web:
+    # The page (agent.md 5.24): type-check and build with the locked dependencies, and the
+    # committed build in src/taw/web/static/ must be exactly what the sources produce.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: |
+          git status --porcelain -- src/taw/web/static
+          test -z "$(git status --porcelain -- src/taw/web/static)" || { echo "rebuild the page and commit it"; exit 1; }
+
   docker:
     # The task API image (agent.md 5.4): it must build, refuse to start without a token,
     # and answer /health once given one.
