@@ -26,6 +26,7 @@ EventType = Literal[
     "skill.proposed",
     "answer.checked",
     "model.routed",
+    "model.escalated",
     "run.completed",
     "run.failed",
     "budget.exceeded",

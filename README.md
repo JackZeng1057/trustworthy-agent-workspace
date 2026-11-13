@@ -9,10 +9,16 @@ This Python implementation (formerly TAW-Py) replaced the TypeScript TAW 1.0 on 
 TypeScript code is kept under the `v1.0.0-ts` tag and the `ts-archive` branch. Settings are named
 `TAW_*` (the old `TAW_PY_*` names still work) and data lives in `~/.taw`.
 
-Status: M0-M10 done offline (file changes with approval, reviewed memory, model routing, streamed answers;
+Status: M0-M12 done (file changes with approval, reviewed memory, model routing, streamed answers;
 skills, output checks, attachments, page settings, terminal commands; sandboxed commands, a controlled browser,
 bounded multi-agent runs, work capsules; PDF attachments, Anthropic's native protocol, enterprise roles, audit
-export, team memory, industry packs).
+export, team memory, industry packs; the Vue web page). Every test talks to the real model (DeepSeek);
+real evaluations compare TAW with plain LangGraph on the same model. On DeepSeek `deepseek-flash`
+(2026-11-13): 14 everyday workspace tasks took 8 s and 7.6k input tokens on average against 17 s and
+154k, all answered correctly; five tasks on a small Python service (fix a bug, add a feature, rename across
+files, find a cause in an 8,000-line log, list every route) took 17 s and 41k against 20 s and 486k, all
+graded correct by hidden tests. Plain LangGraph still uses fewer tokens where reading every file is cheap
+(a bug fix or a feature in a tiny project: about half of TAW's).
 
 ## Run
 
@@ -44,7 +50,14 @@ model once (`--check-citations`; on by default in the terminal and on the page).
 
 List several models in `TAW_MODELS` and each task is routed to one: hard requirements first,
 then a rule score, then measured results once a model has five runs of that kind (`/model`,
-`/good`, `/bad`; `taw models`).
+`/good`, `/bad`; `taw models`). With `TAW_ESCALATION_MODEL` set to one of them, tasks still start on the
+cheaper default and only a retry after a failed answer check runs on the stronger model.
+
+Small tasks stay small: the tools for writing files, keeping notes, saving skills and running commands are
+shown only when the request asks for that kind of work (otherwise one short `more_tools` call brings them),
+a small workspace's file list comes with the request, and CSV/TSV files get an exact `aggregate_table`
+(sum, count, mean, min, max over matching rows). Workspace search answers at once by keyword while its
+vector index is built in the background, then uses both; the slow reranker is off unless `TAW_RERANK=on`.
 
 Claude models are reached through Anthropic's own protocol: install the optional SDK
 (`uv sync --extra anthropic`) and set `TAW_MODEL_PROTOCOL=anthropic-native`; thinking blocks go back

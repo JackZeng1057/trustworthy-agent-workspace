@@ -26,17 +26,20 @@ from taw.harness.check_step import check_node, route_after_check
 from taw.harness.context_step import context_node
 from taw.harness.guidance_step import guidance
 from taw.harness.model_step import model_node, route_after_model
-from taw.harness.policy import first_messages
+from taw.harness.policy import first_messages, workspace_map
 from taw.harness.routing_step import observe_task, route_task
 from taw.harness.state import AgentState, RunDeps, contract_of, memory_scopes
 from taw.harness.tool_step import tools_node
 from taw.tools.action_tools import ACTION_TOOLS
 from taw.tools.browser_tool import INSPECT_PAGE
 from taw.tools.builtin import READ_ARTIFACT, SEARCH_WORKSPACE
+from taw.tools.disclosure import MORE_TOOLS, Disclosure, disclose
 from taw.tools.memory_tools import PROPOSE_MEMORY, RECALL_MEMORY
 from taw.tools.shell_tool import RUN_SHELL
+from taw.tools.table_tool import AGGREGATE_TABLE, has_tables
 
-WORKSPACE_TOOLS = ["list_workspace_files", "read_workspace_file", "count_lines"]
+LIST_FILES = "list_workspace_files"
+WORKSPACE_TOOLS = [LIST_FILES, "read_workspace_file", "count_lines"]
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,8 @@ def run_contract(
         deps.store.append(task_id, "run.failed", failure)
         return RunResult(task_id=task_id, status="failed", answer="", error=denied,
                          counters=failure["counters"])  # type: ignore[arg-type]  # fmt: skip
+    if deps.retrieval and contract.workspace_root:  # the index is ready by the first search
+        deps.retrieval.warm(contract.workspace_root)
     state, recalled, refused = _first_state(contract, deps, task_id, workspace is not None)
     if recalled.memories:
         deps.store.append(task_id, "memory.recalled", _recalled_payload(recalled))
@@ -154,30 +159,31 @@ def _first_state(
         files, refused = Attached(), str(error)
     else:
         refused = ""
-    notes = "\n\n".join(part for part in (render(recalled), guide.skills, files.text) if part)
+    root = contract.workspace_root
+    found = Workspace(root).list_files() if root and has_workspace else []
+    listed = workspace_map(found)
+    notes = "\n\n".join(p for p in (listed, render(recalled), guide.skills, files.text) if p)
     messages = first_messages(contract, has_workspace, notes, guide.rules)
     if files.images:
         messages[-1] = {**messages[-1], "images": files.images}
     if files.documents:
         messages[-1] = {**messages[-1], "documents": files.documents,
                         "document_tokens": files.document_tokens}  # fmt: skip
+    shown = _shown(deps, contract, [
+        *(_workspace_tools(deps, contract, listed, has_tables(found)) if has_workspace else []),
+        *_memory_tools(deps, contract, recalled),
+        *guide.tools,
+        *([READ_ARTIFACT] if files.needs_reader else []),
+        # Registered only when an allowlist and a driver are set (5.16).
+        *([INSPECT_PAGE] if INSPECT_PAGE in deps.catalog.names() else []),
+        *deps.extra_tools,
+    ])  # fmt: skip
     state: AgentState = {
         "task_id": task_id,
         "contract": contract.model_dump(),
         "messages": messages,
-        "active_tools": _offered(
-            deps,
-            contract,
-            [
-                *(_workspace_tools(deps, contract) if has_workspace else []),
-                *_memory_tools(deps, contract, recalled),
-                *guide.tools,
-                *([READ_ARTIFACT] if files.needs_reader else []),
-                # Registered only when an allowlist and a driver are set (5.16).
-                *([INSPECT_PAGE] if INSPECT_PAGE in deps.catalog.names() else []),
-                *deps.extra_tools,
-            ],
-        ),
+        "active_tools": shown.active,
+        "deferred_tools": shown.deferred,
         "seen_calls": [],
         "counters": empty_counters(),
         "status": "running",
@@ -205,8 +211,19 @@ def _offered(deps: RunDeps, contract: TaskContract, names: list[str]) -> list[st
     return deps.enterprise.offered(contract.principal, names)
 
 
-def _workspace_tools(deps: RunDeps, contract: TaskContract) -> list[str]:
-    tools = [*WORKSPACE_TOOLS, SEARCH_WORKSPACE] if deps.retrieval else list(WORKSPACE_TOOLS)
+def _shown(deps: RunDeps, contract: TaskContract, names: list[str]) -> Disclosure:
+    """What the model sees at the start; rarely needed groups wait for `more_tools`."""
+    offered = _offered(deps, contract, names)
+    if MORE_TOOLS not in deps.catalog.names():  # a catalog built without it shows everything
+        return Disclosure(offered)
+    return disclose(offered, contract.objective)
+
+
+def _workspace_tools(deps: RunDeps, contract: TaskContract, listed: str, tables: bool) -> list[str]:
+    tools = [t for t in WORKSPACE_TOOLS if not (listed and t == LIST_FILES)]  # already sent
+    if tables and AGGREGATE_TABLE in deps.catalog.names():  # only with a CSV/TSV to add up
+        tools.append(AGGREGATE_TABLE)
+    tools += [SEARCH_WORKSPACE] if deps.retrieval else []
     if RUN_SHELL in deps.catalog.names():  # only registered when a sandbox works (5.15)
         tools.append(RUN_SHELL)
     if deps.actions and contract.autonomy != "observe":  # read-only tasks never see them

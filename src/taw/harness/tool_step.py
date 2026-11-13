@@ -14,6 +14,7 @@ from taw.harness.state import AgentState, RunDeps, contract_of, memory_scopes
 from taw.tools.action_tools import ACTION_TOOLS
 from taw.tools.builtin import READ_ARTIFACT
 from taw.tools.catalog import ToolContext
+from taw.tools.disclosure import MORE_TOOLS, group_of, unlock
 from taw.tools.memory_tools import PROPOSE_MEMORY
 from taw.tools.skill_tools import PROPOSE_SKILL
 
@@ -51,6 +52,7 @@ class _Turn:
         self.seen: list[str] = list(state["seen_calls"])
         self.counters: Counters = state["counters"]
         self.pending: list[dict[str, str]] = list(state.get("pending_actions") or [])
+        self.deferred = {k: list(v) for k, v in (state.get("deferred_tools") or {}).items()}
 
     def run(self, call: ToolCall) -> None:
         try:
@@ -67,6 +69,10 @@ class _Turn:
     def _execute(self, call: ToolCall) -> str:
         catalog = self.deps.catalog
         parsed = catalog.validate(call["name"], call["arguments"])
+        if call["name"] == MORE_TOOLS:  # shows a held-back group (agent.md 9.39)
+            return self._unlock(call, str(parsed.model_dump()["group"]))
+        if group := group_of(call["name"], self.deferred):  # called by name: show it, then run
+            unlock(group, self.active, self.deferred)
         manifest = catalog.manifest(call["name"])
         fingerprint = call_fingerprint(call["name"], parsed.model_dump())
         if manifest and manifest.rereadable and fingerprint in self.seen:
@@ -100,6 +106,14 @@ class _Turn:
         )  # fmt: skip
         return json.dumps(result.content, ensure_ascii=False)
 
+    def _unlock(self, call: ToolCall, group: str) -> str:
+        self.deps.store.append(self.task_id, "tool.called", {"tool_call_id": call["id"],
+                               "name": MORE_TOOLS, "input": {"group": group}})  # fmt: skip
+        result = unlock(group, self.active, self.deferred)
+        self.deps.store.append(self.task_id, "tool.completed", {"tool_call_id": call["id"],
+                               "name": MORE_TOOLS, "byte_size": 0, "result": result})  # fmt: skip
+        return json.dumps(result, ensure_ascii=False)
+
     def _authorize(self, name: str) -> None:
         """Checked again at the call: the policy may have changed since the task started."""
         enterprise = self.deps.enterprise
@@ -112,6 +126,7 @@ class _Turn:
         return {
             "messages": self.messages,
             "active_tools": self.active,
+            "deferred_tools": self.deferred,
             "seen_calls": self.seen,
             "counters": self.counters,
             "pending_actions": self.pending,

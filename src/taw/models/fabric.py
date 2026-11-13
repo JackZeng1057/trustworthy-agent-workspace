@@ -45,6 +45,8 @@ class ModelFabric:
         self.default_model, self._store, self._now = default_model, store, now
         self._unhealthy: dict[str, float] = {}
         self._lock = threading.Lock()
+        # Where a failed answer is tried again (agent.md 9.39); "" when not set.
+        self.escalation_model = ""
 
     # -- registry ----------------------------------------------------------------
 
@@ -58,6 +60,7 @@ class ModelFabric:
         with self._lock:
             self._adapters, self._profiles = dict(other._adapters), dict(other._profiles)
             self.default_model = other.default_model
+            self.escalation_model = other.escalation_model
             self._unhealthy.clear()
 
     def adapter(self, model_id: str) -> ModelAdapter:

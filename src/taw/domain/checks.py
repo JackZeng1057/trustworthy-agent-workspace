@@ -24,6 +24,7 @@ MAX_CITATIONS = 50
 MIN_QUOTE_CHARS = 4
 
 _URL = re.compile(r"https?://\S+|www\.\S+")
+_CODE_SPAN = re.compile(r"`[^`\n]*`")
 _NOT_PATH = r"\s`'\"()\[\]<>{}:：，,。；;|*、（）【】《》「」“”‘’！？!?"
 _PATH = rf"(?P<path>[^{_NOT_PATH}]+\.(?P<ext>[A-Za-z][A-Za-z0-9]{{0,7}}))"
 _SPAN = r"(?P<start>\d{1,7})(?:\s*[-–~至到]\s*L?(?P<end>\d{1,7}))?"
@@ -95,11 +96,17 @@ def parse_citations(answer: str, extensions: frozenset[str]) -> list[Citation]:
     dotted words are not mistaken for citations.
     """
     found: dict[tuple[str, int, int], Citation] = {}
+    in_code = False
     for line in _URL.sub(" ", answer).splitlines():
+        if line.lstrip().startswith("```"):
+            in_code = not in_code
         matches = [m for m in _CITATION.finditer(line)
                    if f".{m['ext'].lower()}" in extensions]  # fmt: skip
-        # A quote is tied to a citation only when the line has just that one.
-        quotes = tuple(next(g for g in q.groups() if g) for q in _QUOTE.finditer(line))
+        # A quote is tied to a citation only when the line has just that one. Strings inside
+        # code (`...` or a fenced block) are code the answer shows or proposes, not quotes of
+        # the file: in coding tasks they made correct answers fail (agent.md 9.39).
+        prose = "" if in_code else _CODE_SPAN.sub(" ", line)
+        quotes = tuple(next(g for g in q.groups() if g) for q in _QUOTE.finditer(prose))
         for match in matches:
             start = int(match["start"] or match["s2"])
             end = int(match["end"] or match["e2"] or start)

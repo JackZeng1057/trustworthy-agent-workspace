@@ -132,7 +132,14 @@ def _config(argv: list[str]) -> int:
     fixed = set(overridden())
     print(f"设置文件：{overlay_path()}（{'有' if saved else '还没有'}）")
     print(f"密钥文件：{DEFAULT_CONFIG}（只读，从不改写）")
-    for name in ("TAW_PROVIDER_BASE_URL", "TAW_MODEL", "TAW_MODELS", "TAW_API_KEY"):
+    names = (
+        "TAW_PROVIDER_BASE_URL",
+        "TAW_MODEL",
+        "TAW_MODELS",
+        "TAW_ESCALATION_MODEL",
+        "TAW_API_KEY",
+    )
+    for name in names:
         where = "环境变量" if name in fixed else "provider.env" if name in saved else "config.env"
         value = setting(name)
         if name == "TAW_API_KEY":  # never shown, only whether it is there

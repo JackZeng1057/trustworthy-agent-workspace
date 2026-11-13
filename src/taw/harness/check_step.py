@@ -22,7 +22,9 @@ from taw.domain.checks import (
 from taw.domain.contract import TaskContract
 from taw.domain.messages import user
 from taw.domain.tools import ToolFailure
+from taw.harness.escalation import escalate
 from taw.harness.state import AgentState, RunDeps, contract_of
+from taw.tools.table_tool import AGGREGATE_TABLE
 
 MAX_CORRECTIONS = 1
 EMPTY = "is empty"
@@ -52,6 +54,7 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
             "messages": [*state["messages"], note],
             "corrections": done + 1,
             "check_retry": True,
+            **escalate(state, deps, "failed check"),
         }
     if failures:
         return {"check_retry": False, "status": "failed",
@@ -76,6 +79,7 @@ def _empty(state: AgentState, deps: RunDeps) -> dict[str, Any]:
             "corrections": done + 1,
             "check_retry": True,
             "output_scale": 2 if cut_off else 1,
+            **escalate(state, deps, "empty answer"),
         }
     return {"check_retry": False, "status": "failed", "error": "The model gave an empty answer."}
 
@@ -131,7 +135,7 @@ def _record(seen: Seen, name: str, args: dict[str, Any], result: Any) -> None:
     elif name == "search_workspace":
         for hit in result.get("hits", []):
             seen.add(str(hit["path"]), int(hit["start_line"]), int(hit["end_line"]))
-    elif name == "count_lines" and result.get("path"):
+    elif name in ("count_lines", AGGREGATE_TABLE) and result.get("path"):
         numbers = [*result.get("first_line_numbers", []), result.get("last_line_number")]
         for number in filter(None, numbers):
             seen.add(str(result["path"]), int(number), int(number))

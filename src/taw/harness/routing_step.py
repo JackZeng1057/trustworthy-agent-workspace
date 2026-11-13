@@ -41,6 +41,6 @@ def route_task(contract: TaskContract, deps: RunDeps, state: AgentState) -> Rout
 
 def observe_task(state: AgentState, deps: RunDeps, contract: TaskContract) -> None:
     """After the final event: what this task says about the model that ran it."""
-    model_id = state.get("model_id")
+    model_id = state.get("escalated_from") or state.get("model_id")
     if deps.fabric and model_id:
         deps.fabric.observe(deps.store.events(state["task_id"]), model_id, category(contract))

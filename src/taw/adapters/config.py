@@ -48,6 +48,8 @@ class ProviderConfig:
     # How long Anthropic keeps the prompt cache: "5m" or "1h" (agent.md 5.21).
     cache_ttl: str = "5m"
     priced: frozenset[str] = frozenset()
+    # Tried again on this model when an answer fails its checks (agent.md 9.39); "" = never.
+    escalation_model: str = ""
 
     def __repr__(self) -> str:  # keep the key out of tracebacks and logs
         return f"ProviderConfig(base_url={self.base_url!r}, model={self.model!r}, api_key=***)"
@@ -88,8 +90,7 @@ def _limits(text: str) -> tuple[int, dict[str, int]]:
 def load_provider_config(
     path: Path | None = None, overlay: dict[str, str] | None = None
 ) -> ProviderConfig:
-    """Process environment wins, then `provider.env` (written by the page), then `config.env`,
-    key by key.
+    """Process environment wins, then `provider.env` (written by the page), then `config.env`.
 
     `overlay`: settings to use instead of `~/.taw/provider.env` (to check a
     change before saving it). An explicit `path` alone reads only that file.
@@ -134,7 +135,15 @@ def load_provider_config(
         with_documents=frozenset(_names(get("TAW_MODELS_WITH_DOCUMENTS"))),
         cache_ttl=get("TAW_ANTHROPIC_CACHE_TTL", "5m").strip(),
         priced=frozenset(item.split("=", 1)[0].strip() for item in _names(get("TAW_MODEL_PRICES"))),
+        escalation_model=_escalation(get("TAW_ESCALATION_MODEL"), models or (default,)),
     )
+
+
+def _escalation(name: str, models: tuple[str, ...]) -> str:
+    """Only a model in TAW_MODELS: one dropped from the list on the page stops escalation
+    instead of stopping TAW from starting."""
+    name = name.strip()
+    return name if name in models else ""
 
 
 def setting(name: str) -> str:

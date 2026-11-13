@@ -53,10 +53,12 @@ from taw.tools.action_tools import register_action_tools
 from taw.tools.browser_tool import register_browser_tool
 from taw.tools.builtin import register_builtin_tools
 from taw.tools.catalog import ToolCatalog
+from taw.tools.disclosure import register_more_tools
 from taw.tools.mcp_tools import McpTools, load_mcp_tools
 from taw.tools.memory_tools import register_memory_tools
 from taw.tools.shell_tool import register_shell_tool
 from taw.tools.skill_tools import register_skill_tools
+from taw.tools.table_tool import register_table_tool
 
 
 def home_dir() -> Path:
@@ -80,6 +82,8 @@ def retrieval_setting(home: Path) -> Retrieval | None:
     """`TAW_RETRIEVAL=off|keyword`; by default local models are used when present (agent.md 5.2).
 
     Models are read from `TAW_MODELS_DIR` (default ~/.taw/models) and never downloaded here.
+    `TAW_RERANK=on` adds the reranker: off by default, as it costs seconds per search on a
+    CPU for little gain once the model reads the hits itself (agent.md 9.39).
     """
     mode = os.environ.get("TAW_RETRIEVAL", "").strip().lower()
     if mode == "off":
@@ -87,8 +91,9 @@ def retrieval_setting(home: Path) -> Retrieval | None:
     if mode == "keyword":
         return Retrieval(home / "index")
     models_dir = Path(os.environ.get("TAW_MODELS_DIR", MODELS_DIR))
-    embedder, reranker, note = load_local_models(models_dir)
-    if embedder is None or reranker is None:
+    rerank = env("RERANK", "off").strip().lower() == "on"
+    embedder, reranker, note = load_local_models(models_dir, rerank=rerank)
+    if embedder is None or (rerank and reranker is None):
         print(f"[retrieval: keyword only; {note}]", file=sys.stderr)
     return Retrieval(home / "index", embedder, reranker)
 
@@ -162,7 +167,9 @@ def _catalog() -> tuple[ToolCatalog, Capabilities, Browser]:
     register_action_tools(catalog)
     register_memory_tools(catalog)
     register_skill_tools(catalog)
+    register_table_tool(catalog)
     sandbox = register_shell_tool(catalog, choose_sandbox(setting))
+    register_more_tools(catalog)  # after every grouped tool, so it names only what exists
     browser = choose_browser(setting)
     register_browser_tool(catalog, browser)
     return catalog, sandbox, browser

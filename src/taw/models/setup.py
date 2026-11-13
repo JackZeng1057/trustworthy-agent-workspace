@@ -45,7 +45,9 @@ def from_config(config: ProviderConfig, store: ObservationStore | None) -> Model
             documents="supported" if native or name in config.with_documents else "unsupported",
             pricing_known=name in config.priced,
         )  # fmt: skip
-    return ModelFabric(adapters, profiles, default, store)
+    fabric = ModelFabric(adapters, profiles, default, store)
+    fabric.escalation_model = config.escalation_model
+    return fabric
 
 
 def _adapter(config: ProviderConfig, name: str) -> ModelAdapter:

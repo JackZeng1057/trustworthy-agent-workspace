@@ -86,6 +86,9 @@ def _read_label(args: Mapping[str, Any]) -> str:
 _LABELS: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "list_workspace_files": lambda _a: "查看工作区有哪些文件",
     "read_workspace_file": _read_label,
+    "aggregate_table": lambda a: (
+        f"汇总 {a.get('path', '')} 的 {a.get('column') or '行数'}（{a.get('op', '')}）"
+    ),
     "count_lines": lambda a: f"统计 {a.get('path', '')} 里含「{a.get('contains', '')}」的行数",
     "search_workspace": lambda a: f"搜索「{a.get('query', '')}」",
     "read_artifact": lambda _a: "翻看之前的长结果（下一页）",

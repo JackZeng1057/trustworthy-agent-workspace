@@ -3,18 +3,25 @@
 Keyword search always runs. Vector search runs only when an `Embedder` is
 configured, reranking only when a `Reranker` is: without model weights the
 service degrades to keyword search instead of failing.
+
+Speed (agent.md 9.39): embedding a workspace on the CPU takes tens of seconds, so
+vectors are built in the background and a search does not wait for them: until they
+are ready it answers by keyword. Reranking scores only a few short passages.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import threading
+from collections.abc import Sequence
 from pathlib import Path
 
 from taw.adapters.keyword_index import KeywordIndex, SyncReport
 from taw.adapters.vector_index import VectorIndex
 from taw.adapters.workspace import Workspace
 from taw.domain.retrieval import (
+    Chunk,
     Embedder,
     Hit,
     Mode,
@@ -25,7 +32,10 @@ from taw.domain.retrieval import (
 )
 
 CANDIDATES = 20
-EMBED_BATCH = 32
+EMBED_BATCH = 16  # small batches: closing waits for at most one
+# A cross-encoder on the CPU costs about 5 s for 8 passages of 300 characters (9.39).
+RERANK_CANDIDATES = 8
+RERANK_CHARS = 300
 
 
 class Retriever:
@@ -42,33 +52,74 @@ class Retriever:
         self.workspace, self.keyword, self.vector = workspace, keyword, vector
         self.embedder, self.reranker = embedder, reranker
         self._vectors_checked = False
+        self._state = threading.Lock()
+        self._pending: list[Chunk] | None = None
+        self._ready = threading.Event()
+        self._stop = threading.Event()
+        self._worker: threading.Thread | None = None
 
     @property
     def default_mode(self) -> Mode:
         return "hybrid" if self.vector else "keyword"
 
+    @property
+    def vectors_ready(self) -> bool:
+        return self._ready.is_set()
+
     def sync(self) -> SyncReport:
         report = self.keyword.sync(self.workspace)
-        if self.vector and self.embedder and (report.changed_files or not self._vectors_checked):
-            self._sync_vectors(self.vector, self.embedder)
+        if self.vector and (report.changed_files or not self._vectors_checked):
             self._vectors_checked = True
+            self._index(self.keyword.chunks())
         return report
 
-    def _sync_vectors(self, vector: VectorIndex, embedder: Embedder) -> None:
-        chunks = self.keyword.chunks()
+    def wait_for_vectors(self, timeout_s: float | None = None) -> bool:
+        """Block until the vectors match the files (True), or the timeout passes."""
+        return self._ready.wait(timeout_s) if self.vector else True
+
+    def _index(self, chunks: list[Chunk]) -> None:
+        with self._state:
+            self._pending = chunks
+            self._ready.clear()
+            if self._worker and self._worker.is_alive():
+                return  # the running worker picks up the newest chunks next
+            self._worker = threading.Thread(target=self._work, name="taw-vectors", daemon=True)
+            self._worker.start()
+
+    def _work(self) -> None:
+        while not self._stop.is_set():
+            with self._state:
+                chunks, self._pending = self._pending, None
+                if chunks is None:
+                    self._ready.set()
+                    return
+            try:
+                self._sync_vectors(chunks)
+            except Exception:  # search falls back to keywords; not a task failure
+                with self._state:
+                    self._pending = None
+                return
+
+    def _sync_vectors(self, chunks: list[Chunk]) -> None:
+        assert self.vector and self.embedder  # only called when both exist
         wanted = {c.id for c in chunks}
-        have = vector.ids()
-        vector.delete(sorted(have - wanted))
+        have = self.vector.ids()
+        self.vector.delete(sorted(have - wanted))
         missing = [c for c in chunks if c.id not in have]
         for start in range(0, len(missing), EMBED_BATCH):
+            if self._stop.is_set():
+                return
             batch = missing[start : start + EMBED_BATCH]
-            vector.upsert(batch, embedder.embed([c.text for c in batch], query=False))
+            self.vector.upsert(batch, self.embedder.embed([c.text for c in batch], query=False))
 
     def search(self, query: str, top_k: int = 5, mode: Mode | None = None) -> SearchResult:
         report = self.sync()
-        mode = mode or self.default_mode
-        if mode != "keyword" and not self.vector:
-            raise ValueError(f"Mode {mode} needs an embedding model; none is configured")
+        if mode is None:  # the default never waits: keywords until the vectors are ready
+            mode = "hybrid" if self.vector and self.vectors_ready else "keyword"
+        elif mode != "keyword":
+            if not self.vector:
+                raise ValueError(f"Mode {mode} needs an embedding model; none is configured")
+            self.wait_for_vectors()  # asked for by name: the caller wants vectors
         rankings: dict[Source, list[str]] = {}
         if mode in ("keyword", "hybrid"):
             rankings["keyword"] = self.keyword.search(query, CANDIDATES)
@@ -78,10 +129,7 @@ class Retriever:
         fused = reciprocal_rank_fusion(list(rankings.values()))[:CANDIDATES]
         chunks = self.keyword.chunks([item for item, _ in fused])
         scores = dict(fused)
-        ranked = [(c, scores[c.id]) for c in chunks]
-        if self.reranker and ranked:
-            reranked = self.reranker.score(query, [c.text for c, _ in ranked])
-            ranked = sorted(zip([c for c, _ in ranked], reranked, strict=True), key=lambda p: -p[1])
+        ranked = self._rerank(query, [(c, scores[c.id]) for c in chunks])
         hits = tuple(
             Hit(chunk=c, score=round(score, 6), reranked=self.reranker is not None,
                 matched_by=tuple(s for s, ids in rankings.items() if c.id in ids))
@@ -89,6 +137,27 @@ class Retriever:
         )  # fmt: skip
         return SearchResult(mode=mode, hits=hits, files=report.files, chunks=report.chunks,
                             changed_files=report.changed_files)  # fmt: skip
+
+    def _rerank(
+        self, query: str, ranked: Sequence[tuple[Chunk, float]]
+    ) -> list[tuple[Chunk, float]]:
+        """The best few candidates rescored on their opening text; the rest keep their order."""
+        ranked = sorted(ranked, key=lambda pair: -pair[1])
+        if not self.reranker or not ranked:
+            return ranked
+        head, tail = ranked[:RERANK_CANDIDATES], ranked[RERANK_CANDIDATES:]
+        scores = self.reranker.score(query, [c.text[:RERANK_CHARS] for c, _ in head])
+        rescored = sorted(zip([c for c, _ in head], scores, strict=True), key=lambda p: -p[1])
+        floor = min(scores) if scores else 0.0
+        return [*rescored, *((c, floor - 1 - i) for i, (c, _) in enumerate(tail))]
+
+    def close(self) -> None:
+        self._stop.set()
+        if self._worker:
+            self._worker.join(timeout=30)
+        self.keyword.close()
+        if self.vector:
+            self.vector.close()
 
 
 class Retrieval:
@@ -126,10 +195,17 @@ class Retrieval:
                 )  # fmt: skip
             return self._open[key]
 
+    def warm(self, root: str) -> None:
+        """Bring a workspace's indexes up to date in the background, before any search."""
+
+        def run() -> None:
+            with contextlib.suppress(Exception):  # only a head start; the search syncs again
+                self.for_workspace(root).sync()
+
+        threading.Thread(target=run, name="taw-index-warm", daemon=True).start()
+
     def close(self) -> None:
         with self._lock:
             for retriever in self._open.values():
-                retriever.keyword.close()
-                if retriever.vector:
-                    retriever.vector.close()
+                retriever.close()
             self._open.clear()

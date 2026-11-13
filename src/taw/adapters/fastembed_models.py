@@ -53,20 +53,24 @@ class FastEmbedReranker:
 
 
 def load_local_models(
-    cache_dir: Path = MODELS_DIR,
+    cache_dir: Path = MODELS_DIR, *, rerank: bool = True
 ) -> tuple[FastEmbedEmbedder | None, FastEmbedReranker | None, str]:
-    """(embedder, reranker, note). Anything missing is None and the note says why."""
+    """(embedder, reranker, note). Anything missing is None and the note says why.
+
+    `rerank=False` leaves the reranker unloaded (it is not wanted, so it is not missing)."""
     try:
         import fastembed  # noqa: F401, PLC0415  (probe for the optional extra)
     except ImportError:
         return None, None, "fastembed not installed (install the `models` extra)"
     found: list[Any] = []
     missing: list[str] = []
-    for factory, name in ((FastEmbedEmbedder, EMBED_MODEL), (FastEmbedReranker, RERANK_MODEL)):
+    wanted: list[tuple[Any, str]] = [(FastEmbedEmbedder, EMBED_MODEL)]
+    wanted += [(FastEmbedReranker, RERANK_MODEL)] if rerank else []
+    for factory, name in wanted:
         try:
             found.append(factory(name, cache_dir))
         except (ValueError, OSError) as error:  # not downloaded, or unreadable
             found.append(None)
             missing.append(f"{name}: {str(error)[:120]}")
     note = "; ".join(missing) if missing else f"models from {cache_dir}"
-    return found[0], found[1], note
+    return found[0], (found[1] if rerank else None), note

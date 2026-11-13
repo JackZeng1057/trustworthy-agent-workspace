@@ -36,6 +36,8 @@ class AgentState(TypedDict):
     contract: dict[str, object]
     messages: list[Message]
     active_tools: list[str]
+    # Tool groups held back until the task needs them (tools/disclosure.py, agent.md 9.39).
+    deferred_tools: NotRequired[dict[str, list[str]]]
     seen_calls: list[str]
     counters: Counters
     status: RunStatus
@@ -53,6 +55,8 @@ class AgentState(TypedDict):
     check_retry: NotRequired[bool]
     # One call with a larger output limit, after a reply cut off before any text (agent.md 9.38).
     output_scale: NotRequired[int]
+    # The model a task was routed to, when a failed answer moved it on (escalation.py).
+    escalated_from: NotRequired[str]
 
 
 @dataclass(frozen=True)
