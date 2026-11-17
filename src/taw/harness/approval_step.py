@@ -22,11 +22,13 @@ from langgraph.types import interrupt
 from taw.actions.service import ActionService
 from taw.domain.actions import ActionError
 from taw.domain.messages import Message
+from taw.domain.rendering import tool_text
 from taw.harness.state import AgentState, RunDeps
-from taw.tools.action_tools import summary
+from taw.tools.action_tools import changed_lines, summary
 
 _NOTES = {
-    "verified": "Applied and read back: the file now has this content.",
+    "verified": "Applied and read back; `now` shows the changed lines as the file has them. "
+    "No need to read them again.",
     "rejected": "The user rejected this change. Do not propose it again unless asked.",
     "proposed": "Still waiting for the user; not applied. Do not assume it will be.",
     "stale": "Not applied: the file changed after the proposal. Read it again, then propose.",
@@ -76,10 +78,14 @@ def _settle(task_id: str, deps: RunDeps, actions: ActionService, action_id: str)
             error = str(failure)
             record = actions.get(action_id) or record
     action = record.action
+    now = changed_lines(record.before_content, record.proposed_content) if (
+        action.status == "verified") else None  # fmt: skip
+    shown = {"shown": [now["start_line"], now["end_line"]]} if now else {}
     deps.store.append(
         task_id, "action.resolved",
         {"action_id": action.id, "path": action.path, "operation": action.operation,
-         "status": action.status, "decided_by": record.decided_by, "error": error},
+         "status": action.status, "decided_by": record.decided_by, "error": error, **shown},
     )  # fmt: skip
     note = _NOTES.get(action.status, "Not applied.")
-    return json.dumps({**summary(record), "note": note}, ensure_ascii=False)
+    told = {**summary(record), "note": note, **({"now": now} if now else {})}
+    return tool_text(told)

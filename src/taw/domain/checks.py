@@ -153,7 +153,8 @@ def check_citations(
                                           f"the file has {len(lines)} lines"))  # fmt: skip
         elif not _quotes_found(citation, lines):
             results.append(CitationResult(citation, "quote_mismatch",
-                                          "the quoted text is not in those lines"))  # fmt: skip
+                                          "the quoted text is not in those lines"
+                                          + _found_at(citation, lines)))  # fmt: skip
         elif not seen.covers(citation):
             results.append(CitationResult(citation, "not_read", "this task did not read them"))
         else:
@@ -187,3 +188,16 @@ def _quotes_found(citation: Citation, lines: list[str]) -> bool:
         return True
     cited = _squash("".join(lines[citation.start - 1 : citation.end]))
     return any(_squash(quote) in cited for quote in citation.quotes)
+
+
+def _found_at(citation: Citation, lines: list[str]) -> str:
+    """Where the quote really is, so the model can fix the lines without reading again:
+    reads carry no line numbers, and miscounted lines were the most common send-back in
+    the code benchmark (agent.md 9.40)."""
+    for quote in citation.quotes:
+        wanted = _squash(quote)
+        hits = [n for n, line in enumerate(lines, 1) if wanted and wanted in _squash(line)]
+        if hits:
+            shown = ", ".join(map(str, hits[:3])) + (" …" if len(hits) > 3 else "")
+            return f" (it is on line {shown})"
+    return " (no single line of the file has it)"

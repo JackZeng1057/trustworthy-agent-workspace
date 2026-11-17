@@ -66,6 +66,31 @@ def summary(record: ActionRecord) -> dict[str, Any]:
     }
 
 
+EXCERPT_CONTEXT = 2
+EXCERPT_LINES = 60
+
+
+def changed_lines(before: str | None, after: str) -> dict[str, Any]:
+    """The changed part of `after`, numbered, with a little context (agent.md 9.40).
+
+    Shown to the model once a change is applied, so it need not read the file again
+    to check its edit. One edit changes one contiguous span; a rewrite shows the span
+    from the first to the last changed line, cut at EXCERPT_LINES."""
+    old, new = (before or "").splitlines(), after.splitlines()
+    same = min(len(old), len(new))
+    head = next((i for i in range(same) if old[i] != new[i]), same)
+    tail = 0
+    while tail < same - head and old[-1 - tail] == new[-1 - tail]:
+        tail += 1
+    start = max(1, head + 1 - EXCERPT_CONTEXT)
+    end = min(len(new), max(len(new) - tail, head) + EXCERPT_CONTEXT)
+    cut = end - start + 1 > EXCERPT_LINES
+    end = start + EXCERPT_LINES - 1 if cut else end
+    text = "\n".join(f"{n}| {new[n - 1]}" for n in range(start, end + 1))
+    return {"start_line": start, "end_line": end, "total_lines": len(new), "text": text,
+            **({"cut": True} if cut else {})}  # fmt: skip
+
+
 def _write(args: WriteInput, context: ToolContext) -> Any:
     return _propose(context, args.path, args.content)
 

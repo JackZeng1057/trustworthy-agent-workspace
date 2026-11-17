@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from taw.domain.tools import ToolFailure, ToolManifest
 from taw.tools.action_tools import ACTION_TOOLS
@@ -110,7 +110,17 @@ class MoreToolsInput(BaseModel):
     group: Group
 
 
-def _handled_by_the_tools_node(_args: MoreToolsInput, _context: ToolContext) -> Any:
+def _input_for(groups: list[str]) -> type[BaseModel]:
+    """`group` may name only groups this runtime has: with "shell" listed but no sandbox,
+    the model asked for it on 5 of 6 code tasks, a wasted call each time."""
+    if not groups:
+        return MoreToolsInput
+    only = Field(json_schema_extra={"enum": list(groups)})
+    return create_model("MoreToolsInput", __config__=ConfigDict(extra="forbid"),
+                        group=(str, only))  # fmt: skip
+
+
+def _handled_by_the_tools_node(_args: BaseModel, _context: ToolContext) -> Any:
     raise ToolFailure("more_tools is handled by the run itself")
 
 
@@ -118,8 +128,9 @@ def register_more_tools(catalog: ToolCatalog) -> None:
     """Register after the grouped tools: only groups this runtime has are described, so the
     model never asks for one that cannot come (no sandbox: no shell)."""
     have = set(catalog.names())
-    groups = [text for group, text in _GROUP_TEXT.items() if have & set(GROUPS[group])]
-    description = "Show tools this task does not have yet: " + "; ".join(groups) + "."
+    groups = [group for group in GROUPS if have & set(GROUPS[group])]
+    description = ("Show tools this task does not have yet: "
+                   + "; ".join(_GROUP_TEXT[group] for group in groups) + ".")  # fmt: skip
     manifest = ToolManifest(name=MORE_TOOLS, description=description, side_effect="none",
                             idempotent=False)  # fmt: skip
-    catalog.register(RegisteredTool(manifest, MoreToolsInput, _handled_by_the_tools_node))
+    catalog.register(RegisteredTool(manifest, _input_for(groups), _handled_by_the_tools_node))

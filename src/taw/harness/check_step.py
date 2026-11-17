@@ -8,6 +8,8 @@ results are recorded either way as `answer.checked`.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from taw.adapters.workspace import TEXT_EXTENSIONS, Workspace
@@ -109,11 +111,27 @@ def _citations(
         except (ToolFailure, OSError):
             return None
 
+    full = _full_paths(workspace, [c.path for c in citations], lines)
+    citations = [replace(c, path=full.get(c.path, c.path)) for c in citations]
     return check_citations(citations, lines, seen_lines(deps, state["task_id"]))
 
 
+def _full_paths(
+    workspace: Workspace, paths: list[str], lines: Callable[[str], list[str] | None]
+) -> dict[str, str]:
+    """A cited path that is no file but ends exactly one ("money.py" for src/x/money.py):
+    that file. A model writing the short name had the file in view; sending the answer
+    back for it cost a retry and two rereads in the code benchmark (agent.md 9.40)."""
+    short = {p for p in paths if lines(p) is None}
+    if not short:
+        return {}
+    files = [str(f["path"]) for f in workspace.list_files()]
+    found = {p: [f for f in files if f.endswith("/" + p)] for p in short}
+    return {p: hits[0] for p, hits in found.items() if len(hits) == 1}
+
+
 def seen_lines(deps: RunDeps, task_id: str) -> Seen:
-    """What the task's successful reads, searches and counts showed it, from its events."""
+    """What the task's successful reads, searches, counts and applied changes showed it."""
     seen, calls = Seen(), {}
     for event in deps.store.events(task_id):
         payload = event.payload
@@ -124,6 +142,9 @@ def seen_lines(deps: RunDeps, task_id: str) -> Seen:
             _record(
                 seen, str(payload.get("name")), called.get("input") or {}, payload.get("result")
             )
+        elif event.type == "action.resolved" and payload.get("shown"):  # the applied lines
+            start, end = payload["shown"]
+            seen.add(str(payload["path"]), int(start), int(end))
     return seen
 
 

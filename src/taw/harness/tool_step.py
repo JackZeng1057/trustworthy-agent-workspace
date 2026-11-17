@@ -8,6 +8,7 @@ from typing import Any
 from taw.adapters.workspace import Workspace
 from taw.domain.budget import BudgetExceeded, Counters, before_tool_call
 from taw.domain.messages import Message, ToolCall, tool
+from taw.domain.rendering import tool_text
 from taw.domain.tools import ToolFailure, call_fingerprint
 from taw.enterprise.service import EnterpriseDenied
 from taw.harness.state import AgentState, RunDeps, contract_of, memory_scopes
@@ -104,7 +105,7 @@ class _Turn:
              "truncated": result.truncated, "artifact_id": result.artifact_id,
              "result": result.content},
         )  # fmt: skip
-        return json.dumps(result.content, ensure_ascii=False)
+        return tool_text(result.content)
 
     def _unlock(self, call: ToolCall, group: str) -> str:
         self.deps.store.append(self.task_id, "tool.called", {"tool_call_id": call["id"],
@@ -112,7 +113,7 @@ class _Turn:
         result = unlock(group, self.active, self.deferred)
         self.deps.store.append(self.task_id, "tool.completed", {"tool_call_id": call["id"],
                                "name": MORE_TOOLS, "byte_size": 0, "result": result})  # fmt: skip
-        return json.dumps(result, ensure_ascii=False)
+        return tool_text(result)
 
     def _authorize(self, name: str) -> None:
         """Checked again at the call: the policy may have changed since the task started."""

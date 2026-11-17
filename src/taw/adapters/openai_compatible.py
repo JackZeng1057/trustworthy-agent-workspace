@@ -84,6 +84,7 @@ class OpenAICompatibleModel:
             **self._arguments(request), stream=True, stream_options={"include_usage": True}
         )
         text: list[str] = []
+        thought: list[str] = []
         calls: dict[int, dict[str, str]] = {}
         usage, finish = None, "stop"
         for chunk in chunks:
@@ -93,12 +94,14 @@ class OpenAICompatibleModel:
                 if choice.delta.content:
                     text.append(choice.delta.content)
                     on_text(choice.delta.content)
+                thought.append(getattr(choice.delta, "reasoning_content", None) or "")
                 _collect_calls(calls, choice.delta.tool_calls)
         return ModelResponse(
             content="".join(text),
             tool_calls=tuple(_finished_calls(calls)),
             usage=usage_of(usage),
             finish_reason=finish,
+            provider_blocks=_reasoning("".join(thought)),
         )
 
     def generate(self, request: ModelRequest) -> ModelResponse:
@@ -109,6 +112,7 @@ class OpenAICompatibleModel:
             tool_calls=tuple(from_wire_calls(choice.message.tool_calls)),
             usage=usage_of(completion.usage),
             finish_reason=choice.finish_reason or "stop",
+            provider_blocks=_reasoning(getattr(choice.message, "reasoning_content", None)),
         )
 
 
@@ -132,7 +136,24 @@ def to_wire(message: Message) -> dict[str, Any]:
         ]
     if message["role"] == "tool":
         wire["tool_call_id"] = message["tool_call_id"]
+    for block in message.get("provider_blocks", []):
+        if block.get("type") == REASONING:
+            wire["reasoning_content"] = block["text"]
     return wire
+
+
+REASONING = "reasoning_content"
+
+
+def _reasoning(text: str | None) -> tuple[dict[str, Any], ...]:
+    """DeepSeek's thinking, kept to send back unchanged (agent.md 9.40).
+
+    Its docs require it on every earlier turn when tools are offered. Left out, the
+    server restores it only for turns that called a tool, so after a plain answer
+    the history it sees changes and the whole prompt misses the cache: measured
+    5,098 of 5,354 prompt tokens uncached without it, 224 with it.
+    """
+    return ({"type": REASONING, "text": text},) if text else ()
 
 
 def from_wire_calls(calls: Any) -> list[ToolCall]:
