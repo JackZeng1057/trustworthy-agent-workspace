@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,7 +14,7 @@ from taw.tools.paging import page
 READ_ARTIFACT = "read_artifact"
 SEARCH_WORKSPACE = "search_workspace"
 COUNT_LINES = "count_lines"
-SNIPPET_CHARS = 300
+SNIPPET_CHARS = 120
 
 
 class _Strict(BaseModel):
@@ -65,21 +66,28 @@ def _count(args: CountInput, context: ToolContext) -> Any:
 
 
 def _search(args: SearchInput, context: ToolContext) -> Any:
+    """Each hit's range plus its one line most like the query (agent.md 9.40): the
+    chunk's opening 300 characters were most of a search's ~710 tokens and seldom
+    the part that matched; the model reads the range anyway."""
     if context.searcher is None:
         raise ToolFailure("This task has no search index")
     result = context.searcher.search(args.query, args.top_k)
-    return {
-        "mode": result.mode,
-        "index": {"files": result.files, "chunks": result.chunks,
-                  "changed_files": result.changed_files},
-        "hits": [
-            {"path": hit.chunk.path, "start_line": hit.chunk.start_line,
-             "end_line": hit.chunk.end_line, "matched_by": list(hit.matched_by),
-             "snippet": hit.chunk.text[:SNIPPET_CHARS]}
-            for hit in result.hits
-        ],
-        "note": "Snippets are partial; read the lines with read_workspace_file before use.",
-    }  # fmt: skip
+    terms = set(re.findall(r"[a-z0-9_]{2,}|[^\x00-\x7f]", args.query.lower()))
+    hits = []
+    for hit in result.hits:
+        number, text = _best_line(hit.chunk.text, terms)
+        hits.append({"path": hit.chunk.path, "start_line": hit.chunk.start_line,
+                     "end_line": hit.chunk.end_line, "line": hit.chunk.start_line + number,
+                     "text": text})  # fmt: skip
+    return {"mode": result.mode, "hits": hits}
+
+
+def _best_line(chunk: str, terms: set[str]) -> tuple[int, str]:
+    """(offset in the chunk, text) of the line sharing the most query terms; first wins."""
+    lines = chunk.splitlines() or [""]
+    scores = [sum(term in line.lower() for term in terms) for line in lines]
+    best = scores.index(max(scores))
+    return best, lines[best].strip()[:SNIPPET_CHARS]
 
 
 def _read_artifact(args: ReadArtifactInput, context: ToolContext) -> Any:
@@ -97,7 +105,7 @@ ARTIFACT_PAGE_BYTES = 32_000
 _LIST = "List readable text files in the workspace with their sizes."
 _READ = "Read lines of a workspace text file; the result includes total_lines."
 _SEARCH = (
-    "Find where a topic appears in the workspace, any language; returns paths and line ranges."
+    "Find where a topic appears in the workspace, any language: line ranges and the best line."
 )
 _COUNT = (
     "Exactly count the lines of a file that contain a literal text, with their line numbers. "

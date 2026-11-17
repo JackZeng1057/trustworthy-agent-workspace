@@ -66,29 +66,22 @@ def summary(record: ActionRecord) -> dict[str, Any]:
     }
 
 
-EXCERPT_CONTEXT = 2
-EXCERPT_LINES = 60
+def changed_span(before: str | None, after: str) -> dict[str, Any]:
+    """Where the applied change sits in `after` (agent.md 9.40): its first and last line.
 
-
-def changed_lines(before: str | None, after: str) -> dict[str, Any]:
-    """The changed part of `after`, numbered, with a little context (agent.md 9.40).
-
-    Shown to the model once a change is applied, so it need not read the file again
-    to check its edit. One edit changes one contiguous span; a rewrite shows the span
-    from the first to the last changed line, cut at EXCERPT_LINES."""
+    Told to the model once a change is applied. It wrote the text itself, so the line
+    numbers are what it lacks for citations; echoing the text back (about 540 tokens an
+    edit) cost more uncached input than it saved. A pure removal points at the line
+    before the gap (or line 1)."""
     old, new = (before or "").splitlines(), after.splitlines()
     same = min(len(old), len(new))
     head = next((i for i in range(same) if old[i] != new[i]), same)
     tail = 0
     while tail < same - head and old[-1 - tail] == new[-1 - tail]:
         tail += 1
-    start = max(1, head + 1 - EXCERPT_CONTEXT)
-    end = min(len(new), max(len(new) - tail, head) + EXCERPT_CONTEXT)
-    cut = end - start + 1 > EXCERPT_LINES
-    end = start + EXCERPT_LINES - 1 if cut else end
-    text = "\n".join(f"{n}| {new[n - 1]}" for n in range(start, end + 1))
-    return {"start_line": start, "end_line": end, "total_lines": len(new), "text": text,
-            **({"cut": True} if cut else {})}  # fmt: skip
+    end = len(new) - tail
+    start = head + 1 if end > head else max(1, min(head, len(new)))
+    return {"start_line": start, "end_line": max(start, end), "total_lines": len(new)}
 
 
 def _write(args: WriteInput, context: ToolContext) -> Any:

@@ -24,11 +24,11 @@ from taw.domain.actions import ActionError
 from taw.domain.messages import Message
 from taw.domain.rendering import tool_text
 from taw.harness.state import AgentState, RunDeps
-from taw.tools.action_tools import changed_lines, summary
+from taw.tools.action_tools import changed_span, summary
 
 _NOTES = {
-    "verified": "Applied and read back; `now` shows the changed lines as the file has them. "
-    "No need to read them again.",
+    "verified": "Applied and read back exactly as proposed; `now` gives the lines your new text "
+    "occupies. No need to read them again.",
     "rejected": "The user rejected this change. Do not propose it again unless asked.",
     "proposed": "Still waiting for the user; not applied. Do not assume it will be.",
     "stale": "Not applied: the file changed after the proposal. Read it again, then propose.",
@@ -78,7 +78,7 @@ def _settle(task_id: str, deps: RunDeps, actions: ActionService, action_id: str)
             error = str(failure)
             record = actions.get(action_id) or record
     action = record.action
-    now = changed_lines(record.before_content, record.proposed_content) if (
+    now = changed_span(record.before_content, record.proposed_content) if (
         action.status == "verified") else None  # fmt: skip
     shown = {"shown": [now["start_line"], now["end_line"]]} if now else {}
     deps.store.append(
