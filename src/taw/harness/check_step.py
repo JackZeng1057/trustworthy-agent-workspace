@@ -184,8 +184,10 @@ def _record(seen: Seen, name: str, args: dict[str, Any], result: Any) -> None:
     elif not isinstance(result, dict):
         return
     elif name == "search_workspace":
+        columns = result.get("columns") or []
         for hit in result.get("hits", []):
-            seen.add(str(hit["path"]), *_hit_lines(hit))
+            row = dict(zip(columns, hit, strict=False)) if isinstance(hit, list) else hit
+            seen.add(str(row["path"]), *_hit_lines(row))
     elif name == "count_lines" and isinstance(result.get("files"), list):  # a directory search
         for hit in result["files"]:
             for number in hit.get("line_numbers", []):
