@@ -10,6 +10,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
+import re
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
@@ -172,7 +173,15 @@ def unified_diff(path: str, before: str | None, after: str) -> tuple[str, int, i
 
 
 def apply_edit(before: str, old_text: str, new_text: str) -> str:
-    """Replace the one place `old_text` occurs; anything else is the model's to fix."""
+    """Replace the one place `old_text` occurs; anything else is the model's to fix.
+
+    Reads number their lines (agent.md 9.40); text copied with those numbers still
+    matches, the numbers taken off both sides."""
+    if before.count(old_text) == 0 and _numbered(old_text):
+        old_text, new_text = (
+            _unnumbered(old_text),
+            _unnumbered(new_text) if _numbered(new_text) else new_text,
+        )
     found = before.count(old_text)
     if found == 0:
         raise ActionError("invalid", "old_text was not found in the file; read it and copy exactly")
@@ -181,3 +190,16 @@ def apply_edit(before: str, old_text: str, new_text: str) -> str:
             "invalid", f"old_text occurs {found} times; include more surrounding text"
         )
     return before.replace(old_text, new_text, 1)
+
+
+_NUMBER = re.compile(r"^\d+\t", re.MULTILINE)
+
+
+def _numbered(text: str) -> bool:
+    """Every line starts with a read's `number<TAB>`."""
+    lines = text.splitlines()
+    return bool(lines) and all(_NUMBER.match(line) for line in lines)
+
+
+def _unnumbered(text: str) -> str:
+    return _NUMBER.sub("", text)

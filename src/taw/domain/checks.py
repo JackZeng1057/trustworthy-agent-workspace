@@ -196,15 +196,19 @@ def _quotes_found(citation: Citation, lines: list[str]) -> bool:
     if not citation.quotes:
         return True
     cited = _squash("".join(lines[citation.start - 1 : citation.end]))
-    return any(_squash(quote) in cited for quote in citation.quotes)
+    return any(_squash(_unnumbered(quote)) in cited for quote in citation.quotes)
+
+
+def _unnumbered(quote: str) -> str:
+    """A quote copied from a read with its `number<TAB>` (agent.md 9.40) still counts."""
+    return re.sub(r"(?m)^\s*\d+\t", "", quote)
 
 
 def _found_at(citation: Citation, lines: list[str]) -> str:
     """Where the quote really is, so the model can fix the lines without reading again:
-    reads carry no line numbers, and miscounted lines were the most common send-back in
-    the code benchmark (agent.md 9.40)."""
+    miscounted lines were the most common send-back in the code benchmark (agent.md 9.40)."""
     for quote in citation.quotes:
-        wanted = _squash(quote)
+        wanted = _squash(_unnumbered(quote))
         hits = [n for n, line in enumerate(lines, 1) if wanted and wanted in _squash(line)]
         if hits:
             shown = ", ".join(map(str, hits[:3])) + (" …" if len(hits) > 3 else "")
