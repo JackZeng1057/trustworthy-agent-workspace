@@ -74,6 +74,9 @@ class _Turn:
             return self._unlock(call, str(parsed.model_dump()["group"]))
         if group := group_of(call["name"], self.deferred):  # called by name: show it, then run
             unlock(group, self.active, self.deferred)
+        self._authorize(call["name"])  # first, so a denied attempt is still audited
+        if call["name"] not in self.active:  # in the catalog is not offered to this task
+            raise ToolFailure(f"{call['name']} is not available in this task")
         manifest = catalog.manifest(call["name"])
         fingerprint = call_fingerprint(call["name"], parsed.model_dump())
         if manifest and manifest.rereadable and fingerprint in self.seen:
@@ -81,7 +84,6 @@ class _Turn:
                 f"Identical call to {call['name']} was already made and returned above. "
                 "Use that result, change the arguments, or answer without it."
             )
-        self._authorize(call["name"])
         self.deps.store.append(
             self.task_id, "tool.called",
             {"tool_call_id": call["id"], "name": call["name"],

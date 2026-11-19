@@ -8,9 +8,11 @@ last line are added, so exporting again never repeats a line.
 
 from __future__ import annotations
 
+import fcntl
 import os
 import stat
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,7 +55,30 @@ def _checked(path: Path) -> Tail:
 
 
 def export(path: Path, items: Iterable[AuditItem], organization: str) -> Exported:
-    """Append what is new since the file's last line; returns how many and the new end."""
+    """Append what is new since the file's last line; returns how many and the new end.
+
+    Reading the end and appending after it hold one lock: two exports at once each chained
+    onto the same end, and the file failed its own check from the second new line on."""
+    with _locked(path):
+        return _export(path, items, organization)
+
+
+@contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """An exclusive lock beside the file, across processes (`flock`)."""
+    if not path.is_absolute():
+        raise AuditFileError("The audit file needs an absolute path")
+    if not path.parent.is_dir():
+        raise AuditFileError(f"Folder does not exist: {path.parent}")
+    fd = os.open(path.with_name(path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)  # closing releases the lock
+
+
+def _export(path: Path, items: Iterable[AuditItem], organization: str) -> Exported:
     tail = _checked(path)
     lines = list(chain(items, organization, tail))
     if lines:

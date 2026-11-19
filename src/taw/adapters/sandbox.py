@@ -67,6 +67,9 @@ def mac_profile(workspace: Path, tmp: str, executable: str) -> str:
         "(version 1)", "(allow default)", "(deny network*)", "(deny file-write*)",
         '(deny file-read* (subpath "/Users"))', '(deny file-read* (subpath "/Volumes"))',
         '(deny file-read* (subpath "/Network"))',
+        # Other processes' temporary files; the run's own folder is allowed again below.
+        '(deny file-read* (subpath "/private/tmp"))',
+        '(deny file-read* (subpath "/private/var/folders"))',
         f"(allow file-read* (subpath {text(str(workspace))}))",
         f"(allow file-read* (subpath {text(tmp)}))",
         f"(allow file-read* (literal {text(executable)}))",
@@ -88,9 +91,9 @@ class MacSandbox:
         if probe.returncode != 0:
             return Capabilities(backend="unavailable", available=False,
                                 reason="sandbox-exec exists but refused a test run")  # fmt: skip
-        return Capabilities(backend="macos-sandbox-exec", available=True,
-                            reason="macOS sandbox-exec: no network, no writes, home hidden "
-                                   "except the workspace (deprecated by Apple)")  # fmt: skip
+        reason = ("macOS sandbox-exec: no network, no writes, home and temp folders hidden "
+                  "except the workspace (deprecated by Apple)")  # fmt: skip
+        return Capabilities(backend="macos-sandbox-exec", available=True, reason=reason)
 
     def run(self, workspace_root: Path, command: Command) -> ExecutionResult:
         rule = checked(command)

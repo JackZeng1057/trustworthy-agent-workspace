@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, HTTPException
@@ -114,10 +115,7 @@ def mount_conversations(
     store = runner.runtime.conversations
 
     def found(conversation_id: str) -> Conversation:
-        conversation = store.get(conversation_id)
-        if conversation is None:
-            raise HTTPException(404, "Unknown conversation")
-        return conversation
+        return _found(store, conversation_id)
 
     @app.get("/ui/conversations", dependencies=guarded)
     def listing() -> list[dict[str, Any]]:
@@ -129,27 +127,48 @@ def mount_conversations(
         return {**_summary(runner, conversation),
                 "items": [_turn(runner, t) for t in conversation.task_ids]}  # fmt: skip
 
+    # Checking the last turn, starting the task and adding it to the conversation happen
+    # together: two follow-ups sent at once would both pass the check and share one history.
+    asking = threading.Lock()
+
     @app.post("/ui/conversations/ask", status_code=202, dependencies=guarded)
     def ask(request: AskRequest, who: Actor) -> dict[str, str]:
-        if request.conversation_id:
-            conversation = found(request.conversation_id)
-            history = _history(runner, conversation)
-        else:
-            root = settings.workspace(request.workspace) if request.workspace else None
-            title = " ".join(request.objective.split())[:TITLE_CHARS]
-            conversation, history = store.create(title, root), ()
-        contract = make_contract(request.objective, workspace_root=conversation.workspace,
-                                 history=history, autonomy=request.autonomy,
-                                 memory=request.memory, skills=request.skills,
-                                 mode=request.mode, check_citations=request.check_citations,
-                                 attachments=resolve(runner.runtime.deps.attachments,
-                                                     request.attachments),
-                                 model=known_model(runner, request.model))  # fmt: skip
-        task_id = runner.start(contract, who)
-        store.add_task(conversation.id, task_id)
-        return {"conversation_id": conversation.id, "task_id": task_id}
+        with asking:
+            return _ask(runner, settings, request, who)
 
     _mount_edits(app, store, guarded)
+
+
+def _found(store: ConversationStore, conversation_id: str) -> Conversation:
+    conversation = store.get(conversation_id)
+    if conversation is None:
+        raise HTTPException(404, "Unknown conversation")
+    return conversation
+
+
+def _ask(
+    runner: TaskRunner, settings: ApiSettings, request: AskRequest, who: str
+) -> dict[str, str]:
+    store = runner.runtime.conversations
+    if request.conversation_id:
+        conversation = _found(store, request.conversation_id)
+        if conversation.workspace:  # the allowed roots may have shrunk since it was started
+            settings.workspace(conversation.workspace)
+        history = _history(runner, conversation)
+    else:
+        root = settings.workspace(request.workspace) if request.workspace else None
+        title = " ".join(request.objective.split())[:TITLE_CHARS]
+        conversation, history = store.create(title, root), ()
+    contract = make_contract(request.objective, workspace_root=conversation.workspace,
+                             history=history, autonomy=request.autonomy,
+                             memory=request.memory, skills=request.skills,
+                             mode=request.mode, check_citations=request.check_citations,
+                             attachments=resolve(runner.runtime.deps.attachments,
+                                                 request.attachments),
+                             model=known_model(runner, request.model))  # fmt: skip
+    task_id = runner.start(contract, who)
+    store.add_task(conversation.id, task_id)
+    return {"conversation_id": conversation.id, "task_id": task_id}
 
 
 def _mount_edits(app: FastAPI, store: ConversationStore, guarded: list[Any]) -> None:

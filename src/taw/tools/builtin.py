@@ -22,7 +22,7 @@ class _Strict(BaseModel):
 
 
 class ListInput(_Strict):
-    pass
+    path: str = Field(default="", description="A directory")
 
 
 class ReadFileInput(_Strict):
@@ -32,7 +32,7 @@ class ReadFileInput(_Strict):
 
 
 class CountInput(_Strict):
-    path: str = Field(min_length=1, description="Relative to the workspace root")
+    path: str = Field(min_length=1, description="A file or directory")
     contains: str = Field(min_length=1, max_length=200, description="Literal, not a regex")
     ignore_case: bool = False
 
@@ -53,8 +53,32 @@ def _workspace(context: ToolContext) -> Any:
     return context.workspace
 
 
-def _list(_: ListInput, context: ToolContext) -> Any:
-    return {"files": _workspace(context).list_files()}
+LIST_LIMIT = 200
+
+
+def _list(args: ListInput, context: ToolContext) -> Any:
+    """All files when there are few; past LIST_LIMIT, the directories with their file counts
+    (agent.md 9.40: listing django's 2,000 files cost about 10k uncached tokens a time)."""
+    workspace = _workspace(context)
+    files = workspace.files_under(args.path)
+    if args.path and not files:
+        raise ToolFailure(f"No text files under {args.path}")
+    if len(files) <= LIST_LIMIT:
+        return {"files": files}
+    prefix = workspace.relative_dir(args.path)
+    depth = len(prefix.split("/")) if prefix else 0
+    folders: dict[str, int] = {}
+    direct = []
+    for item in files:
+        parts = str(item["path"]).split("/")
+        if len(parts) == depth + 1:
+            direct.append(item)
+        else:
+            name = "/".join(parts[: depth + 1])
+            folders[name] = folders.get(name, 0) + 1
+    note = "Too many files to list; give path to list a directory."
+    return {"directories": [{"path": k, "files": v} for k, v in folders.items()],
+            "files": direct, "note": note}  # fmt: skip
 
 
 def _read(args: ReadFileInput, context: ToolContext) -> Any:
@@ -62,7 +86,10 @@ def _read(args: ReadFileInput, context: ToolContext) -> Any:
 
 
 def _count(args: CountInput, context: ToolContext) -> Any:
-    return _workspace(context).count_lines(args.path, args.contains, args.ignore_case)
+    workspace = _workspace(context)
+    if workspace.is_dir(args.path):
+        return workspace.count_under(args.path, args.contains, args.ignore_case)
+    return workspace.count_lines(args.path, args.contains, args.ignore_case)
 
 
 def _search(args: SearchInput, context: ToolContext) -> Any:
@@ -102,16 +129,13 @@ def _read_artifact(args: ReadArtifactInput, context: ToolContext) -> Any:
 ARTIFACT_PAGE_BYTES = 32_000
 
 
-_LIST = "List readable text files in the workspace with their sizes."
-_READ = "Read lines of a workspace text file; the result includes total_lines."
+_LIST = "Text files with sizes, or directories when there are many."
+_READ = "Read lines of a text file; includes total_lines."
 _SEARCH = (
     "Find where a topic appears in the workspace, any language: line ranges and the best line."
 )
-_COUNT = (
-    "Exactly count the lines of a file that contain a literal text, with their line numbers. "
-    "Prefer it to counting by reading."
-)
-_PAGE = "Page through a stored large result: call again with offset=next_offset until it is null."
+_COUNT = "Lines holding a literal text, with line numbers: exact, unlike reading."
+_PAGE = "Page a stored large result: repeat with offset=next_offset until null."
 
 
 def register_builtin_tools(catalog: ToolCatalog) -> None:

@@ -124,7 +124,8 @@ class OrchestrationService:
         share = worker.budget
         budget = Budget(execution_mode="bounded", max_tool_calls=share.max_tool_calls,
                         max_uncached_input_tokens=share.max_tokens,
-                        max_output_tokens=min(4_000, share.max_tokens))  # fmt: skip
+                        max_output_tokens=min(4_000, share.max_tokens),
+                        max_total_tokens=share.max_tokens)  # fmt: skip
         contract = make_contract(worker.objective, workspace_root=worker.workspace, budget=budget,
                                  success_criteria=worker.output_targets or None,
                                  principal=principal)  # fmt: skip

@@ -41,11 +41,25 @@ def uncached(counters: Counters) -> int:
     return max(0, counters["input_tokens"] - counters["cached_input_tokens"])
 
 
+def spent_total(counters: Counters) -> int:
+    """What `max_total_tokens` counts: uncached input plus output."""
+    return uncached(counters) + counters["output_tokens"]
+
+
+def total_left(budget: Budget, counters: Counters) -> int | None:
+    """Tokens the run may still use under `max_total_tokens`; None when it has no such limit."""
+    if budget.execution_mode != "bounded" or budget.max_total_tokens is None:
+        return None
+    return max(0, budget.max_total_tokens - spent_total(counters))
+
+
 def before_model_call(budget: Budget, counters: Counters) -> Counters:
     """Count a model call; in `bounded` mode refuse it past the limit."""
     nxt: Counters = {**counters, "model_calls": counters["model_calls"] + 1}
     if budget.execution_mode == "bounded" and nxt["model_calls"] > budget.max_model_calls:
         raise BudgetExceeded(f"Model call budget exceeded: {nxt['model_calls']}")
+    if total_left(budget, counters) == 0:  # nothing left to answer with
+        raise BudgetExceeded(f"Total token budget exceeded: {spent_total(counters)}")
     return nxt
 
 
@@ -67,6 +81,9 @@ def after_model_call(budget: Budget, counters: Counters, usage: Usage) -> Counte
     spent = uncached(nxt) if budget.execution_mode == "bounded" else usage.uncached_input_tokens
     if spent > budget.max_uncached_input_tokens:
         raise BudgetExceeded(f"Uncached input token budget exceeded: {spent}", nxt)
+    over = budget.max_total_tokens is not None and spent_total(nxt) > budget.max_total_tokens
+    if budget.execution_mode == "bounded" and over:
+        raise BudgetExceeded(f"Total token budget exceeded: {spent_total(nxt)}", nxt)
     return nxt
 
 

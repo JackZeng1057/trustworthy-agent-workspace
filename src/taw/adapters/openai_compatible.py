@@ -6,7 +6,10 @@ into domain types here, so SDK types never reach the harness.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import socket
+import threading
 from collections.abc import Callable, Sequence
 from typing import Any
 from urllib.parse import urlsplit
@@ -15,6 +18,12 @@ from openai import OpenAI
 
 from taw.adapters.provider_files import DocumentUploads, uploads_documents
 from taw.domain.messages import Message, ModelRequest, ModelResponse, ToolCall, Usage
+
+CALL_DEADLINE_S = 600.0  # one whole call; 16,000 output tokens take about 5 minutes
+
+
+class ProviderTimeout(TimeoutError):
+    """The provider held the call open past the deadline without finishing it."""
 
 
 class OpenAICompatibleModel:
@@ -33,6 +42,7 @@ class OpenAICompatibleModel:
         self._uploads = (DocumentUploads(base_url, api_key, timeout_s)
                          if uploads_documents(base_url) else None)  # fmt: skip
         self._model = model
+        self.deadline_s = CALL_DEADLINE_S
         self.base_url = base_url
         self._context_limit = context_limit_tokens
 
@@ -60,29 +70,59 @@ class OpenAICompatibleModel:
         """Messages as sent; a PDF goes inline, or by file id where the provider needs that."""
         wired = [to_wire(message) for message in messages]
         if self._uploads:
-            for message, wire in zip(messages, wired, strict=True):
-                by_name = dict(message.get("document_files", []))
-                if by_name and isinstance(wire["content"], list):
-                    wire["content"] = [self._by_id(part, by_name) for part in wire["content"]]
+            for wire in wired:
+                if isinstance(wire["content"], list):
+                    wire["content"] = [self._by_id(part) for part in wire["content"]]
         return wired
 
-    def _by_id(self, part: dict[str, Any], by_name: dict[str, str]) -> dict[str, Any]:
+    def _by_id(self, part: dict[str, Any]) -> dict[str, Any]:
+        """Each part uploads its own data: two PDFs with one file name are two documents."""
         if part.get("type") != "file" or self._uploads is None:
             return part
-        name = part["file"]["filename"]
-        return {"type": "file", "file_id": self._uploads.file_id(name, by_name[name])}
+        file = part["file"]
+        return {
+            "type": "file",
+            "file_id": self._uploads.file_id(file["filename"], file["file_data"]),
+        }
 
     def generate_stream(
         self, request: ModelRequest, on_text: Callable[[str], None]
     ) -> ModelResponse:
         """The same call, with answer text handed to `on_text` as it arrives (agent.md 5.9).
 
-        Usage comes in a final chunk (`include_usage`); the response is the same as
-        `generate` would return, so the run does not care which path produced it.
+        Usage comes in a final chunk (`include_usage`). The whole call has a deadline
+        (agent.md 9.40): a queued DeepSeek request sends keep-alive bytes, so the
+        read timeout never fires; one waited 78 minutes. A timer shuts the socket,
+        which wakes a read that is waiting (closing the stream does not, measured).
         """
         chunks = self._client.chat.completions.create(
             **self._arguments(request), stream=True, stream_options={"include_usage": True}
         )
+        expired = threading.Event()
+
+        def expire() -> None:
+            expired.set()
+            _cut(chunks)
+
+        timer = threading.Timer(self.deadline_s, expire)
+        timer.daemon = True
+        timer.start()
+        try:
+            response = self._read(chunks, on_text)
+        except Exception as error:
+            if expired.is_set():
+                raise ProviderTimeout(self._late()) from error
+            raise
+        finally:
+            timer.cancel()
+        if expired.is_set():  # the close may end the stream quietly instead of failing
+            raise ProviderTimeout(self._late())
+        return response
+
+    def _late(self) -> str:
+        return f"no complete reply within {self.deadline_s:.0f} s; the call was stopped"
+
+    def _read(self, chunks: Any, on_text: Callable[[str], None]) -> ModelResponse:
         text: list[str] = []
         thought: list[str] = []
         calls: dict[int, dict[str, str]] = {}
@@ -105,15 +145,24 @@ class OpenAICompatibleModel:
         )
 
     def generate(self, request: ModelRequest) -> ModelResponse:
-        completion = self._client.chat.completions.create(**self._arguments(request))
-        choice = completion.choices[0]
-        return ModelResponse(
-            content=choice.message.content or "",
-            tool_calls=tuple(from_wire_calls(choice.message.tool_calls)),
-            usage=usage_of(completion.usage),
-            finish_reason=choice.finish_reason or "stop",
-            provider_blocks=_reasoning(getattr(choice.message, "reasoning_content", None)),
-        )
+        """Streamed underneath, only so that the deadline can stop it."""
+        return self.generate_stream(request, _ignore)
+
+
+def _ignore(_text: str) -> None:
+    return None
+
+
+def _cut(chunks: Any) -> None:
+    """Shut the stream's socket from another thread, then close the stream."""
+    network = getattr(chunks, "response", None)
+    stream = network.extensions.get("network_stream") if network is not None else None
+    sock = stream.get_extra_info("socket") if stream is not None else None
+    with contextlib.suppress(OSError):
+        if sock is not None:
+            sock.shutdown(socket.SHUT_RDWR)
+    with contextlib.suppress(Exception):  # closing a cut stream may complain; it is ending
+        chunks.close()
 
 
 def to_wire(message: Message) -> dict[str, Any]:

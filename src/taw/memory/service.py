@@ -115,7 +115,11 @@ class MemoryService:
                 raise MemoryRefused("approval", "Approval does not match this proposal's text")
             draft, now = proposal.draft, self._now()
             replaced = self._store.get_memory(draft.supersedes) if draft.supersedes else None
-            if replaced and replaced.status == "active":
+            if draft.supersedes and (replaced is None or replaced.status != "active"):
+                # Another proposal replaced it first: two version-2 notes would both be active.
+                raise MemoryRefused("transition", "The note this replaces is no longer active; "
+                                    "propose the change again")  # fmt: skip
+            if replaced:
                 self._store.save_memory(replaced.model_copy(update={"status": "superseded"}))
             memory = Memory(
                 id=str(uuid.uuid4()), kind=draft.kind, scope=draft.scope, content=draft.content,

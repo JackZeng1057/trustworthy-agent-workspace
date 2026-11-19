@@ -14,7 +14,7 @@ from taw.actions.service import ActionService
 from taw.adapters.attachment_store import AttachmentStore
 from taw.adapters.delta_hub import DeltaHub
 from taw.adapters.sqlite_store import SqliteStore
-from taw.domain.budget import Counters
+from taw.domain.budget import Counters, total_left
 from taw.domain.context import DEFAULT_COMPACTION, CompactionSettings
 from taw.domain.contract import TaskContract
 from taw.domain.enterprise import recall_scopes
@@ -53,8 +53,10 @@ class AgentState(TypedDict):
     # Answers sent back by the check node, and whether the latest one was (agent.md 5.11).
     corrections: NotRequired[int]
     check_retry: NotRequired[bool]
-    # One call with a larger output limit, after a reply cut off before any text (agent.md 9.38).
+    # The output limit's multiple, raised for the rest of the run by a reply cut off at the
+    # limit (agent.md 9.38, 9.40); and how many empty cut-off replies were asked again.
     output_scale: NotRequired[int]
+    cut_offs: NotRequired[int]
     # The model a task was routed to, when a failed answer moved it on (escalation.py).
     escalated_from: NotRequired[str]
 
@@ -106,3 +108,14 @@ def memory_scopes(contract: TaskContract, deps: RunDeps) -> tuple[str, ...]:
 
 def contract_of(state: AgentState) -> TaskContract:
     return TaskContract.model_validate(state["contract"])
+
+
+def output_limit(state: AgentState, deps: RunDeps) -> int:
+    """This call's output limit: the contract's, raised after a reply cut off at the limit
+    (model_step), never past the organization's cap. The context window reserves the same."""
+    budget = contract_of(state).budget
+    limit = budget.max_output_tokens * state.get("output_scale", 1)
+    if deps.enterprise is not None:
+        limit = min(limit, deps.enterprise.config.policy.max_task_budget.max_output_tokens)
+    left = total_left(budget, state["counters"])  # a worker's share (bounded)
+    return limit if left is None else max(1, min(limit, left))

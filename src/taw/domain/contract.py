@@ -26,6 +26,8 @@ class Budget(BaseModel):
     max_tool_calls: int = Field(default=80, ge=0, le=10_000)
     max_uncached_input_tokens: int = Field(default=998_000, ge=1)
     max_output_tokens: int = Field(default=4_000, ge=1)
+    # `bounded` only: uncached input plus output across the run (a multi-agent worker's share).
+    max_total_tokens: int | None = Field(default=None, ge=1)
 
 
 # Earlier turns of a conversation travel as question/answer text only, never as tool
@@ -134,6 +136,8 @@ def _digest(draft: TaskContract) -> str:
     for name in ("skills", "output_checks", "check_citations", "attachments", "principal"):
         if not payload[name]:
             del payload[name]
+    if payload["budget"].get("max_total_tokens") is None:  # and budgets before 9.41
+        del payload["budget"]["max_total_tokens"]
     for turn in payload["history"]:  # turns without replayed notes hash as before 5.14
         if not turn["notes"]:
             del turn["notes"]

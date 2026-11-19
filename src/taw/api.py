@@ -150,6 +150,12 @@ class TaskRunner:
         deps, saver = self.runtime.deps, self.runtime.saver
         self.submit(task_id, lambda: resume_task(task_id, deps, saver))
 
+    def workspace_of(self, task_id: str) -> str | None:
+        """The workspace the task's contract was started in, if any."""
+        events = self.runtime.deps.store.events(task_id)
+        found = events[0].payload.get("contract") if events else None
+        return TaskContract.model_validate(found).workspace_root if found else None
+
     def history_after(self, previous: str) -> tuple[Turn, ...]:
         """The conversation so far, ending with `previous`; it must have finished."""
         events = self.runtime.deps.store.events(previous)
@@ -271,6 +277,8 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
     def resume(task_id: str = TASK_ID) -> TaskView:
         if runner.view(task_id) is None:
             raise HTTPException(404, "Unknown task")
+        if root := runner.workspace_of(task_id):  # the allowed roots may have shrunk since
+            settings.workspace(root)
         runner.resume(task_id)
         return TaskView(task_id=task_id, status="running")
 

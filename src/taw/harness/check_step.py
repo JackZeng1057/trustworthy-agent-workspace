@@ -29,10 +29,16 @@ from taw.harness.state import AgentState, RunDeps, contract_of
 from taw.tools.table_tool import AGGREGATE_TABLE
 
 MAX_CORRECTIONS = 1
+MAX_CUT_OFF_RETRIES = 2  # empty or cut off because the output limit ran out (agent.md 9.40)
 EMPTY = "is empty"
 EMPTY_NOTE = (
     "[automatic check] Your reply was empty, so it was not accepted. If it was cut off by the "
     "output limit, think less and keep it shorter. Give the whole answer now."
+)
+CUT_OFF = "was cut off by the output limit"
+CUT_OFF_NOTE = (
+    "[automatic check] Your reply was cut off by the output limit, so it was not accepted. "
+    "Think less and keep it shorter. Give the whole answer again now."
 )
 
 
@@ -41,6 +47,8 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     answer = state["messages"][-1].get("content") or ""
     if not answer.strip():  # an empty reply is never a finished task (agent.md 9.35)
         return _empty(state, deps)
+    if _last_finish(deps, state["task_id"]) == "length":  # text, but not all of it
+        return _cut_off(state, deps)
     failures = check_output(answer, contract.output_checks) if contract.output_checks else []
     results = _citations(state, deps, contract, answer)
     hard = [r for r in results if r.problem in HARD_PROBLEMS]
@@ -65,25 +73,47 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 
 
 def _empty(state: AgentState, deps: RunDeps) -> dict[str, Any]:
-    """Ask once more for the answer; a second empty reply fails the task.
+    """Ask again for the answer; a reply that stays empty fails the task.
 
     A reasoning model can spend the whole output limit thinking and return no text
-    (`finish_reason` "length"; seen with DeepSeek, agent.md 9.38): the retry then gets
-    twice the limit.
+    (`finish_reason` "length"; seen with DeepSeek, agent.md 9.38). Such a reply gets up to
+    MAX_CUT_OFF_RETRIES more tries apart from the one correction (the model node has raised
+    the limit already); an empty reply for any other reason uses the correction.
     """
-    done = state.get("corrections", 0)
-    retry = done < MAX_CORRECTIONS
+    cut_off = _last_finish(deps, state["task_id"]) == "length"
+    key = "cut_offs" if cut_off else "corrections"
+    done = state.get("cut_offs", 0) if cut_off else state.get("corrections", 0)
+    retry = done < (MAX_CUT_OFF_RETRIES if cut_off else MAX_CORRECTIONS)
     deps.store.append(state["task_id"], "answer.checked", _payload([EMPTY], [], retry, done))
     if retry:
-        cut_off = _last_finish(deps, state["task_id"]) == "length"
         return {
             "messages": [*state["messages"], user(EMPTY_NOTE)],
-            "corrections": done + 1,
+            key: done + 1,
             "check_retry": True,
-            "output_scale": 2 if cut_off else 1,
             **escalate(state, deps, "empty answer"),
         }
     return {"check_retry": False, "status": "failed", "error": "The model gave an empty answer."}
+
+
+def _cut_off(state: AgentState, deps: RunDeps) -> dict[str, Any]:
+    """A reply with text that stopped at the output limit is unfinished, never a completed task.
+
+    It gets the same MAX_CUT_OFF_RETRIES as an empty cut-off reply (the model node has raised
+    the limit already); still cut off after them, the task fails. The run's result carries the
+    partial text (as a budget stop does); it is not saved as the task's answer."""
+    done = state.get("cut_offs", 0)
+    retry = done < MAX_CUT_OFF_RETRIES
+    deps.store.append(state["task_id"], "answer.checked", _payload([CUT_OFF], [], retry, done))
+    if retry:
+        return {
+            "messages": [*state["messages"], user(CUT_OFF_NOTE)],
+            "cut_offs": done + 1,
+            "check_retry": True,
+            **escalate(state, deps, "answer cut off"),
+        }
+    return {"check_retry": False, "status": "failed",
+            "error": "The answer was cut off by the output limit.",
+            "answer": state["messages"][-1].get("content") or ""}  # fmt: skip
 
 
 def _last_finish(deps: RunDeps, task_id: str) -> str:
@@ -155,11 +185,22 @@ def _record(seen: Seen, name: str, args: dict[str, Any], result: Any) -> None:
         return
     elif name == "search_workspace":
         for hit in result.get("hits", []):
-            seen.add(str(hit["path"]), int(hit["start_line"]), int(hit["end_line"]))
+            seen.add(str(hit["path"]), *_hit_lines(hit))
+    elif name == "count_lines" and isinstance(result.get("files"), list):  # a directory search
+        for hit in result["files"]:
+            for number in hit.get("line_numbers", []):
+                seen.add(str(hit["path"]), int(number), int(number))
     elif name in ("count_lines", AGGREGATE_TABLE) and result.get("path"):
         numbers = [*result.get("first_line_numbers", []), result.get("last_line_number")]
         for number in filter(None, numbers):
             seen.add(str(result["path"]), int(number), int(number))
+
+
+def _hit_lines(hit: dict[str, Any]) -> tuple[int, int]:
+    """A search hit shows one line (agent.md 9.40); results saved before then, its chunk."""
+    line = hit.get("line")
+    return (int(line), int(line)) if line is not None else (int(hit["start_line"]),
+                                                             int(hit["end_line"]))  # fmt: skip
 
 
 def _payload(

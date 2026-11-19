@@ -7,6 +7,8 @@ service degrades to keyword search instead of failing.
 Speed (agent.md 9.39): embedding a workspace on the CPU takes tens of seconds, so
 vectors are built in the background and a search does not wait for them: until they
 are ready it answers by keyword. Reranking scores only a few short passages.
+A large workspace stays keyword-only (agent.md 9.40): django's 12,730 chunks took about
+7.5 minutes to embed, longer than a task, and the busy CPU slowed every tool meanwhile.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ EMBED_BATCH = 16  # small batches: closing waits for at most one
 # A cross-encoder on the CPU costs about 5 s for 8 passages of 300 characters (9.39).
 RERANK_CANDIDATES = 8
 RERANK_CHARS = 300
+VECTOR_CHUNKS = 2_000  # about 70 s of embedding on this CPU; more stays keyword-only
 
 
 class Retriever:
@@ -52,6 +55,7 @@ class Retriever:
         self.workspace, self.keyword, self.vector = workspace, keyword, vector
         self.embedder, self.reranker = embedder, reranker
         self._vectors_checked = False
+        self._too_large = False  # vectors skipped until asked for by name
         self._state = threading.Lock()
         self._pending: list[Chunk] | None = None
         self._ready = threading.Event()
@@ -64,17 +68,25 @@ class Retriever:
 
     @property
     def vectors_ready(self) -> bool:
-        return self._ready.is_set()
+        """Vectors match the files; never while the workspace is past VECTOR_CHUNKS, whose
+        vectors (built when it was smaller) would be stale."""
+        return self._ready.is_set() and not self._too_large
 
     def sync(self) -> SyncReport:
         report = self.keyword.sync(self.workspace)
         if self.vector and (report.changed_files or not self._vectors_checked):
             self._vectors_checked = True
-            self._index(self.keyword.chunks())
+            chunks = self.keyword.chunks()
+            self._too_large = len(chunks) > VECTOR_CHUNKS
+            if not self._too_large:
+                self._index(chunks)
         return report
 
     def wait_for_vectors(self, timeout_s: float | None = None) -> bool:
-        """Block until the vectors match the files (True), or the timeout passes."""
+        """Block until the vectors match the files (True), or the timeout passes; False
+        at once when the workspace is too large to embed by default."""
+        if self._too_large:
+            return False
         return self._ready.wait(timeout_s) if self.vector else True
 
     def _index(self, chunks: list[Chunk]) -> None:
@@ -119,6 +131,9 @@ class Retriever:
         elif mode != "keyword":
             if not self.vector:
                 raise ValueError(f"Mode {mode} needs an embedding model; none is configured")
+            if self._too_large:  # asked for by name: embed even a large workspace
+                self._too_large = False
+                self._index(self.keyword.chunks())
             self.wait_for_vectors()  # asked for by name: the caller wants vectors
         rankings: dict[Source, list[str]] = {}
         if mode in ("keyword", "hybrid"):

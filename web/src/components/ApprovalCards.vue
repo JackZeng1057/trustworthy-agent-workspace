@@ -32,6 +32,8 @@ onMounted(async () => {
   }
 });
 
+const shownInFull = (card: (typeof cards.value)[number]) => !!card.diff && !card.diff.diff_truncated;
+
 async function act(card: (typeof cards.value)[number], approve: boolean) {
   card.busy = true;
   card.problem = "";
@@ -63,9 +65,12 @@ async function act(card: (typeof cards.value)[number], approve: boolean) {
           <template v-else>{{ card.loadError || "正在读取改动…" }}</template>
         </div>
         <div class="approval-actions">
-          <button type="button" class="primary" :disabled="card.busy" @click="act(card, true)">批准并写入</button>
+          <!-- Only a change shown in full may be approved here; rejecting needs no diff. -->
+          <button type="button" class="primary" :disabled="card.busy || !shownInFull(card)"
+                  @click="act(card, true)">批准并写入</button>
           <button type="button" class="ghost" :disabled="card.busy" @click="act(card, false)">拒绝</button>
-          <span class="note">批准后才会写入文件，写完会回读核对；之后可以在「文件操作」里撤销。</span>
+          <span v-if="card.diff?.diff_truncated" class="note">改动太长，网页显示不全，不能在这里批准：请在终端用 taw action show / approve 查看并批准。</span>
+          <span v-else class="note">批准后才会写入文件，写完会回读核对；之后可以在「文件操作」里撤销。</span>
         </div>
         <p class="problem">{{ card.problem }}</p>
       </section>

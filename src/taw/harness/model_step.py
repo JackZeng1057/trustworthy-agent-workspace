@@ -11,7 +11,7 @@ from taw.domain.context import calibrate, request_tokens
 from taw.domain.events import ModelAdapter
 from taw.domain.messages import ModelRequest, ModelResponse, assistant
 from taw.harness.attachment_step import with_images
-from taw.harness.state import AgentState, RunDeps, contract_of, model_of
+from taw.harness.state import AgentState, RunDeps, contract_of, model_of, output_limit
 
 
 def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -43,7 +43,7 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 
     _completed(state, deps, counters["model_calls"], response, timing)
     update: dict[str, Any] = {
-        "output_scale": 1,  # a larger limit is for the one retry only
+        "output_scale": _scale(state, response),
         "messages": [
             *state["messages"],
             assistant(response.content, list(response.tool_calls), response.provider_blocks),
@@ -62,13 +62,26 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     return update
 
 
+MAX_OUTPUT_SCALE = 4
+
+
+def _scale(state: AgentState, response: ModelResponse) -> int:
+    """The output limit's multiple from the next call on (agent.md 9.40).
+
+    A reply cut off by the limit (DeepSeek can spend it all thinking) doubles it for the rest
+    of the run, up to MAX_OUTPUT_SCALE. Kept, not reset after one call: on SWE-bench the reply
+    after a single doubled call was cut off again and the task failed with nothing changed.
+    Only tokens produced are billed, so a larger limit costs nothing until it is used."""
+    scale = state.get("output_scale", 1)
+    return min(MAX_OUTPUT_SCALE, scale * 2) if response.finish_reason == "length" else scale
+
+
 def _request(state: AgentState, deps: RunDeps) -> ModelRequest:
     contract = contract_of(state)
     return ModelRequest(
         messages=tuple(with_images(m, deps, contract) for m in state["messages"]),
         tools=tuple(deps.catalog.specs(state["active_tools"])),
-        # doubled for one call after a reply cut off while thinking (check_step, agent.md 9.38)
-        max_output_tokens=contract.budget.max_output_tokens * state.get("output_scale", 1),
+        max_output_tokens=output_limit(state, deps),  # raised after a cut-off reply (9.40)
     )
 
 

@@ -117,8 +117,12 @@ def outcome_of(events: list[Event], answer: str | None) -> Outcome:
 
 def evidence_of(events: list[Event], file_hash: FileHash) -> Evidence:
     calls = [e.payload for e in events if e.type == "tool.called"]
+    failed = {e.payload.get("tool_call_id") for e in events
+              if e.type == "tool.completed" and e.payload.get("failed")}  # fmt: skip
+    # A read that failed showed nothing: it is no evidence of what the answer rests on.
     paths = sorted({str(c["input"]["path"]) for c in calls
-                    if c.get("name") in READS and "path" in c.get("input", {})})  # fmt: skip
+                    if c.get("name") in READS and "path" in c.get("input", {})
+                    and c.get("tool_call_id") not in failed})  # fmt: skip
     recalled = next((e.payload for e in events if e.type == "memory.recalled"), {})
     selected = next((e.payload for e in events if e.type == "skill.selected"), {})
     actions = tuple({"path": str(e.payload.get("path", "")), "status": str(e.payload.get("status"))}

@@ -51,6 +51,8 @@ export async function ask(question: string, pending: Item[]): Promise<void> {
     const created = await post<{ conversation_id: string; task_id: string }>("/ui/conversations/ask", body);
     app.files = []; // they went with the question
     void refreshConversations();
+    // The person opened something else meanwhile: the new conversation is in the list; stay.
+    if (gen !== generation) return;
     if (!app.current) { pending.splice(0); go("chat", created.conversation_id); return; }
     live.task_id = created.task_id;
     if (gen === generation) void follow(live, gen);

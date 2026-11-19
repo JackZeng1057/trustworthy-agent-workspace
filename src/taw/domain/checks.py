@@ -126,8 +126,17 @@ class Seen:
         self.ranges.setdefault(path.removeprefix("./"), []).append((start, end))
 
     def covers(self, citation: Citation) -> bool:
-        spans = self.ranges.get(citation.path, [])
-        return any(s <= citation.end and (e is None or e >= citation.start) for s, e in spans)
+        """Every cited line was shown: touching one line of a long range is not reading it."""
+        upto = citation.start - 1  # the cited lines shown so far run to here
+        for start, end in sorted(self.ranges.get(citation.path, []), key=lambda span: span[0]):
+            if start > upto + 1:
+                break
+            if end is None:
+                return True
+            upto = max(upto, end)
+            if upto >= citation.end:
+                return True
+        return upto >= citation.end
 
 
 @dataclass(frozen=True)

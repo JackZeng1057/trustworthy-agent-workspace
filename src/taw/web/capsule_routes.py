@@ -53,9 +53,7 @@ def mount_capsules(
             found = verified(body)
         except CapsuleRefused as error:
             return {"valid": False, "error": str(error)}
-        root = found.contract.workspace_root
-        changed = changed_files(found, file_hasher(root)) if root else []
-        return {"valid": True, "task_id": found.task_id, "changed_files": changed}
+        return {"valid": True, "task_id": found.task_id, "changed_files": _changed(found, settings)}
 
     @app.post("/capsules/rerun", status_code=202, dependencies=guarded)
     def rerun(request: RerunRequest, who: Actor) -> dict[str, Any]:
@@ -80,3 +78,13 @@ def mount_capsules(
         answers = {"original": before.outcome.answer, "rerun": after.outcome.answer}
         return {"rows": [{"what": w, "original": a, "rerun": b} for w, a, b in rows],
                 "answers": answers}  # fmt: skip
+
+
+def _changed(found: Any, settings: ApiSettings) -> list[str]:
+    """Files changed since the capsule; hashing reads local files, so only under the allowed
+    roots (a capsule names any path it likes)."""
+    root = found.contract.workspace_root
+    if not root:
+        return []
+    settings.workspace(root)
+    return changed_files(found, file_hasher(root))

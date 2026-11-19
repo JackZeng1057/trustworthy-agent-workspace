@@ -52,7 +52,10 @@ function undo(row: Row) { // the second click confirms; no native dialog
                   :title="`把 ${row.action.path} 恢复成修改前的样子`" @click="undo(row)">
             {{ row.armed ? "确认撤销？" : "撤销" }}</button>
           <template v-if="row.action.status === 'proposed'">
-            <button type="button" class="primary" @click="run(row, () => decideAction(row.action, true))">批准</button>
+            <!-- Approve only what was opened and shown in full; rejecting needs no diff. -->
+            <button type="button" class="primary" :disabled="!row.full || row.full.diff_truncated"
+                    :title="!row.full ? '先点「查看改动」看过再批准' : row.full.diff_truncated ? '改动太长，网页显示不全：请在终端用 taw action approve 批准' : ''"
+                    @click="run(row, () => decideAction(row.action, true))">批准</button>
             <button type="button" class="ghost" @click="run(row, () => decideAction(row.action, false))">拒绝</button>
           </template>
         </div>

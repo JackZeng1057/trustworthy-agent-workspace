@@ -11,7 +11,10 @@ TEXT_EXTENSIONS = frozenset(
      ".tsx", ".vue", ".html", ".css", ".sql", ".sh", ".ini", ".cfg", ".xml", ".rst"}
 )  # fmt: skip
 MAX_FILES = 2_000
+WALK_FILES = 20_000  # one directory's listing: names only, so a large repository fits
 COUNT_SAMPLE = 20
+DIR_HIT_FILES = 20  # files shown for a directory search
+DIR_HIT_LINES = 5  # line numbers shown per file there
 SKIPPED_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", "dist"})
 
 
@@ -32,9 +35,13 @@ class Workspace:
             raise ToolFailure(f"Not a file in the workspace: {relative_path}")
         return candidate
 
-    def list_files(self) -> list[dict[str, object]]:
+    def list_files(self, under: str = "", limit: int = MAX_FILES) -> list[dict[str, object]]:
+        """Text files below `under` (the root by default), sorted, at most `limit`."""
         files: list[dict[str, object]] = []
-        for path in sorted(self.root.rglob("*")):
+        base = (self.root / under).resolve()
+        if base != self.root and self.root not in base.parents:
+            return files
+        for path in sorted(base.rglob("*")):
             if any(part in SKIPPED_DIRS for part in path.relative_to(self.root).parts):
                 continue
             if not path.is_file() or path.suffix.lower() not in TEXT_EXTENSIONS:
@@ -43,7 +50,7 @@ class Workspace:
             if self.root not in resolved.parents:
                 continue
             files.append({"path": str(path.relative_to(self.root)), "bytes": path.stat().st_size})
-            if len(files) >= MAX_FILES:
+            if len(files) >= limit:
                 break
         return files
 
@@ -76,6 +83,54 @@ class Workspace:
             "last_line_number": numbers[-1] if numbers else None,
             "samples": [lines[n - 1][:200] for n in numbers[:3]],
         }
+
+    def is_dir(self, relative_path: str) -> bool:
+        try:
+            return (self.root / self.relative_dir(relative_path)).is_dir()
+        except ToolFailure:
+            return False
+
+    def relative_dir(self, directory: str) -> str:
+        """`directory` (relative or absolute) as a path relative to the root; "" for the root."""
+        candidate = (self.root / directory.strip()).resolve()
+        outside = candidate != self.root and self.root not in candidate.parents
+        if outside and directory.strip().startswith("/"):  # "/tests" meant from the root
+            candidate = (self.root / directory.strip().lstrip("/")).resolve()
+            outside = candidate != self.root and self.root not in candidate.parents
+        if outside:
+            raise ToolFailure(f"Path is outside the workspace: {directory}")
+        relative = candidate.relative_to(self.root).as_posix()
+        return "" if relative == "." else relative
+
+    def files_under(self, directory: str) -> list[dict[str, object]]:
+        """The text files below `directory` ("" or "." for all of them), walked there itself:
+        filtering `list_files` lost every file past its first 2,000, all of django's
+        `tests/` on SWE-bench (agent.md 9.40). At most WALK_FILES of them."""
+        return self.list_files(self.relative_dir(directory), WALK_FILES)
+
+    def count_under(self, directory: str, needle: str, ignore_case: bool) -> dict[str, object]:
+        """`count_lines` over every text file below a directory: a literal grep (agent.md 9.40).
+
+        On SWE-bench the model kept calling `count_lines` on directories, which failed."""
+        wanted = needle.casefold() if ignore_case else needle
+        hits: list[dict[str, object]] = []
+        files = self.files_under(directory)
+        for item in files:
+            lines = self._text_lines(str(item["path"]))
+            numbers = [n for n, line in enumerate(lines, start=1)
+                       if wanted in (line.casefold() if ignore_case else line)]  # fmt: skip
+            if numbers:
+                hits.append({"path": item["path"], "matching_lines": len(numbers),
+                             "line_numbers": numbers[:DIR_HIT_LINES],
+                             "first": lines[numbers[0] - 1].strip()[:160]})  # fmt: skip
+        shown = hits[:DIR_HIT_FILES]
+        result: dict[str, object] = {
+            "path": directory, "contains": needle, "ignore_case": ignore_case,
+            "matching_lines": sum(int(str(h["matching_lines"])) for h in hits),
+            "matching_files": len(hits), "files": shown}  # fmt: skip
+        if len(files) >= WALK_FILES:  # a partial count must not read as the whole one
+            result["note"] = f"Only the first {WALK_FILES} files were searched; give a deeper path."
+        return result
 
     def read_lines(self, relative_path: str, start: int, end: int | None) -> dict[str, object]:
         """Lines `start`..`end` (1-based, inclusive) plus the file's total line count."""
