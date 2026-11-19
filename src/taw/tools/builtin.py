@@ -138,7 +138,7 @@ ARTIFACT_PAGE_BYTES = 32_000
 
 
 _LIST = "Text files with sizes, or directories when there are many."
-_READ = "Read lines of a text file; includes total_lines."
+_READ = "Numbered lines of a text file; includes total_lines."
 _SEARCH = (
     "Find where a topic appears in the workspace, any language: line ranges and the best line."
 )

@@ -143,5 +143,7 @@ class Workspace:
             "start_line": start,
             "end_line": last,
             "total_lines": len(lines),
-            "content": "\n".join(lines[start - 1 : last]),
+            "content": "\n".join(
+                f"{n}\t{line}" for n, line in enumerate(lines[start - 1 : last], start)
+            ),
         }
