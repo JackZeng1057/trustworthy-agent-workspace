@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -90,14 +91,33 @@ def _entry(item: dict[str, object], prefix: str) -> str:
 
 
 def _read(args: ReadFileInput, context: ToolContext) -> Any:
-    return _workspace(context).read_lines(args.path, args.start_line, args.end_line)
+    workspace = _workspace(context)
+    return _suggesting(
+        workspace,
+        args.path,
+        lambda: workspace.read_lines(args.path, args.start_line, args.end_line),
+    )
+
+
+def _suggesting(workspace: Any, path: str, work: Callable[[], Any]) -> Any:
+    """`work`, with the paths the model may have meant when `path` is not there."""
+    try:
+        return work()
+    except ToolFailure as error:
+        if not str(error).startswith("Not a file in the workspace"):
+            raise
+        raise ToolFailure(str(error) + workspace.did_you_mean(path)) from error
 
 
 def _count(args: CountInput, context: ToolContext) -> Any:
     workspace = _workspace(context)
     if workspace.is_dir(args.path):
         return workspace.count_under(args.path, args.contains, args.ignore_case)
-    return workspace.count_lines(args.path, args.contains, args.ignore_case)
+    return _suggesting(
+        workspace,
+        args.path,
+        lambda: workspace.count_lines(args.path, args.contains, args.ignore_case),
+    )
 
 
 def _search(args: SearchInput, context: ToolContext) -> Any:

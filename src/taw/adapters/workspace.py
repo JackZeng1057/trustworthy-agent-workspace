@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 from pathlib import Path
 
 from taw.domain.tools import ToolFailure
@@ -15,6 +16,7 @@ WALK_FILES = 20_000  # one directory's listing: names only, so a large repositor
 COUNT_SAMPLE = 20
 DIR_HIT_FILES = 20  # files shown for a directory search
 DIR_HIT_LINES = 5  # line numbers shown per file there
+SUGGESTIONS = 3  # paths offered for a file that is not there
 SKIPPED_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", "dist"})
 
 
@@ -31,9 +33,25 @@ class Workspace:
         candidate = (self.root / relative_path).resolve()
         if candidate != self.root and self.root not in candidate.parents:
             raise ToolFailure(f"Path is outside the workspace: {relative_path}")
+        if candidate.is_dir():  # a cheap hint: the model meant a folder as a file
+            raise ToolFailure(f"{relative_path} is a directory, not a file: list it with "
+                              "list_workspace_files or search it with count_lines")  # fmt: skip
         if not candidate.is_file():
             raise ToolFailure(f"Not a file in the workspace: {relative_path}")
         return candidate
+
+    def did_you_mean(self, relative_path: str) -> str:
+        """Files the model may have meant by a path that is not there: the same file name
+        elsewhere, else the closest paths. Run only after a failed read or count (it walks
+        the workspace): a guessed path like tests/inheritance_regress/tests.py for
+        tests/model_inheritance_regress/tests.py cost a call each time (agent.md 9.42)."""
+        wanted = relative_path.strip().lstrip("/").removeprefix("./")
+        paths = [str(f["path"]) for f in self.files_under("")]
+        name = wanted.rsplit("/", 1)[-1]
+        same = [p for p in paths if p.rsplit("/", 1)[-1] == name]
+        found = same if 0 < len(same) <= SUGGESTIONS else []
+        found = found or difflib.get_close_matches(wanted, paths, n=SUGGESTIONS, cutoff=0.75)
+        return f" Did you mean: {', '.join(found)}?" if found else ""
 
     def list_files(self, under: str = "", limit: int = MAX_FILES) -> list[dict[str, object]]:
         """Text files below `under` (the root by default), sorted, at most `limit`."""
