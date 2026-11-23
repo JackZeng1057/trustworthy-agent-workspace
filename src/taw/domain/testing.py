@@ -20,6 +20,8 @@ MAX_TARGETS = 20
 OUTPUT_KEEP_BYTES = 2_000_000  # past this only the end of the output is kept
 HEAD_CHARS = 2_000
 TAIL_CHARS = 8_000
+MAX_SCRATCH_FILES = 3
+MAX_SCRATCH_CHARS = 20_000
 _ASSIGNMENT = re.compile(r"^[A-Z_][A-Z0-9_]*=")
 _RESERVED = frozenset({"PATH", "HOME", "TMPDIR"})
 _TARGET = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./:\[\]-]{0,199}$")
@@ -36,6 +38,15 @@ class TestSetup(BaseModel):
     timeout_s: float = DEFAULT_TIMEOUT_S
 
 
+class TestRequest(BaseModel):
+    """Which tests to run, and test files that exist only in this run's copy (5.26)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    targets: tuple[str, ...] = ()
+    scratch: tuple[tuple[str, str], ...] = ()
+
+
 class TestRun(BaseModel):
     """What one run reports to the model."""
 
@@ -43,6 +54,7 @@ class TestRun(BaseModel):
 
     backend: str
     targets: tuple[str, ...]
+    scratch_files: tuple[str, ...] = ()
     exit_code: int | None
     passed: bool
     timed_out: bool
@@ -89,3 +101,19 @@ def shown_output(stdout: str, stderr: str) -> tuple[str, bool]:
     skipped = len(text) - HEAD_CHARS - TAIL_CHARS
     gap = f"\n[... {skipped} characters skipped ...]\n"
     return f"{text[:HEAD_CHARS]}{gap}{text[-TAIL_CHARS:]}", True
+
+
+def run_request(targets: list[str], scratch: dict[str, str] | None = None) -> TestRequest:
+    """Checked targets and scratch files: relative paths, text, a few small files."""
+    files = scratch or {}
+    if len(files) > MAX_SCRATCH_FILES:
+        raise ExecutionDenied(f"At most {MAX_SCRATCH_FILES} scratch files per run")
+    for path, text in files.items():
+        parts = path.split("/")
+        if not _TARGET.match(path) or ".." in path or ".git" in parts or "__pycache__" in parts:
+            raise ExecutionDenied(f"Not a scratch file path: {path!r} (relative, inside the "
+                                  "workspace, letters, digits and _ . / - only)")  # fmt: skip
+        if len(text) > MAX_SCRATCH_CHARS or "\x00" in text:
+            raise ExecutionDenied(f"Scratch file {path} must be text of at most "
+                                  f"{MAX_SCRATCH_CHARS} characters")  # fmt: skip
+    return TestRequest(targets=checked_targets(targets), scratch=tuple(sorted(files.items())))
