@@ -81,7 +81,9 @@ To let the agent run your project's tests while it works, set the command in `TA
 (for example `PYTHONPATH=. /path/to/venv/bin/python -m pytest -q`) and a place to run it: an image pinned by
 digest in `TAW_TEST_OCI_IMAGE` (Docker or Podman), or `TAW_ALLOW_DEPRECATED_SANDBOX_EXEC=1` on macOS. The
 `run_tests` tool then runs the tests the model names on a throwaway copy of the workspace, with no network
-and no way to read your keys; the command itself is yours, never the repository's. With colima, keep the
+and no way to read your keys; the command itself is yours, never the repository's. The model can also
+add up to three new test files to that copy only (`scratch_files`), to reproduce a bug before fixing it;
+they never reach the workspace. With colima, keep the
 workspace under your home folder, which is the only part the VM can see.
 
 Answers are written to the terminal and the page as the model produces them; `TAW_STREAM=off`

@@ -7,6 +7,7 @@ private temporary folder. With neither, or no test command set, the tool is not 
 
 from __future__ import annotations
 
+import base64
 import os
 import shutil
 import subprocess
@@ -27,19 +28,37 @@ from taw.adapters.sandbox import (
     docker_env,
 )
 from taw.domain.execution import Capabilities, ExecutionDenied
-from taw.domain.testing import OUTPUT_KEEP_BYTES, TestRun, TestSetup, setup_from, shown_output
-from taw.domain.testing import checked_targets as checked
+from taw.domain.testing import (
+    OUTPUT_KEEP_BYTES,
+    TestRequest,
+    TestRun,
+    TestSetup,
+    setup_from,
+    shown_output,
+)
 
 MAX_COPY_BYTES = 1_000_000_000
 NOT_COPIED = frozenset({".git", "__pycache__"})
-COPY_STEP = ('tar -C /src --exclude=./.git --exclude=__pycache__ -cf - . '
-             '| tar -C /work --no-same-owner -xf - && exec "$@"')  # fmt: skip
+COPY_STEP = ("tar -C /src --exclude=./.git --exclude=__pycache__ -cf - . "
+             "| tar -C /work --no-same-owner -xf -")  # fmt: skip
 
 
 class TestRunner(Protocol):
     def capabilities(self) -> Capabilities: ...
 
-    def run(self, workspace_root: Path, targets: list[str]) -> TestRun: ...
+    def run(self, workspace_root: Path, request: TestRequest) -> TestRun: ...
+
+
+def check_scratch(root: Path, request: TestRequest) -> None:
+    """Scratch files are new files in folders the workspace has: an existing file is changed
+    through an approved edit (5.6), and a mistyped folder would leave the test uncollected."""
+    for path, _ in request.scratch:
+        target = root / path
+        if not target.parent.is_dir() or not target.parent.resolve().is_relative_to(root):
+            raise ExecutionDenied(f"Scratch file {path}: its folder is not in the workspace")
+        if target.exists() or target.is_symlink():
+            raise ExecutionDenied(f"Scratch file {path} already exists: scratch files are new "
+                                  "files; change existing ones with an approved edit")  # fmt: skip
 
 
 def copy_size(root: Path) -> int:
@@ -70,9 +89,11 @@ def _left_out(root: Path) -> Callable[[str, list[str]], set[str]]:
     return ignore
 
 
-def _report(backend: str, targets: tuple[str, ...], outcome: Outcome) -> TestRun:
+def _report(backend: str, request: TestRequest, outcome: Outcome) -> TestRun:
     output, trimmed = shown_output(outcome.stdout, outcome.stderr)
-    return TestRun(backend=backend, targets=targets, exit_code=outcome.exit_code,
+    return TestRun(backend=backend, targets=request.targets,
+                   scratch_files=tuple(path for path, _ in request.scratch),
+                   exit_code=outcome.exit_code,
                    passed=outcome.exit_code == 0, timed_out=outcome.timed_out,
                    duration_ms=outcome.duration_ms, output=output,
                    output_cut=trimmed or outcome.truncated)  # fmt: skip
@@ -92,29 +113,39 @@ class ContainerTests:
                             reason="pinned container on a copy of the workspace: no network, "
                                    "read-only root, memory, CPU and process limits")  # fmt: skip
 
-    def argv(self, root: Path, name: str, targets: tuple[str, ...]) -> list[str]:
+    def argv(self, root: Path, name: str, request: TestRequest) -> list[str]:
+        """The copy, then each scratch file (sent base64 in the environment: colima sees only
+        the home folder, not this process's temporary one), then the command."""
+        steps, scratch_env = [COPY_STEP], []
+        for i, (path, text) in enumerate(request.scratch):
+            scratch_env += [f"--env=TAW_SCRATCH_{i}={base64.b64encode(text.encode()).decode()}",
+                            f"--env=TAW_SCRATCH_PATH_{i}={path}"]  # fmt: skip
+            steps += [f'printf %s "$TAW_SCRATCH_{i}" | base64 -d > "/work/$TAW_SCRATCH_PATH_{i}"',
+                      f"unset TAW_SCRATCH_{i} TAW_SCRATCH_PATH_{i}"]  # fmt: skip
+        script = " && ".join([*steps, 'exec "$@"'])
         return [self.docker, "run", "--rm", "--name", name, "--network", "none", "--read-only",
                 "--memory", "3g", "--cpus", "2", "--pids-limit", "256",
                 "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
                 "--tmpfs", "/tmp:rw,exec,size=512m",  # noqa: S108  (the container's own tmpfs)
                 "--tmpfs", "/work:rw,exec,size=2g", "--env", "HOME=/tmp",
-                *(f"--env={name}={value}" for name, value in self.setup.env),
+                *(f"--env={name}={value}" for name, value in self.setup.env), *scratch_env,
                 "--volume", f"{root}:/src:ro", "--workdir", "/work", self.image,
-                "sh", "-c", COPY_STEP, "sh", *self.setup.command, *targets]  # fmt: skip
+                "sh", "-c", script, "sh", *self.setup.command, *request.targets]  # fmt: skip
 
-    def run(self, workspace_root: Path, targets: list[str]) -> TestRun:
-        wanted, root = checked(targets), workspace_root.resolve()
+    def run(self, workspace_root: Path, request: TestRequest) -> TestRun:
+        root = workspace_root.resolve()
+        check_scratch(root, request)
         copy_size(root)
         name = f"taw-test-{uuid.uuid4().hex[:12]}"
         with tempfile.TemporaryDirectory(prefix="taw-test-") as tmp:
             env = {"PATH": f"{SAFE_PATH}:/opt/homebrew/bin:/usr/local/bin", "HOME": tmp,
                    **docker_env()}  # fmt: skip
-            outcome = run_keeping_tail(self.argv(root, name, wanted), tmp, env,
+            outcome = run_keeping_tail(self.argv(root, name, request), tmp, env,
                                        self.setup.timeout_s, OUTPUT_KEEP_BYTES)  # fmt: skip
             if outcome.timed_out:  # stopping the client leaves the container running
                 subprocess.run([self.docker, "rm", "-f", name], capture_output=True, env=env,  # noqa: S603
                                timeout=30, check=False)  # fmt: skip
-        return _report("oci-container", wanted, outcome)
+        return _report("oci-container", request, outcome)
 
 
 def env_roots(first_word: str, home: Path) -> tuple[Path, ...]:
@@ -167,23 +198,26 @@ class MacTests:
                             reason="macOS sandbox-exec on a copy of the workspace: no network, "
                                    "writes only to the copy (deprecated by Apple)")  # fmt: skip
 
-    def run(self, workspace_root: Path, targets: list[str]) -> TestRun:
-        wanted, root = checked(targets), workspace_root.resolve()
+    def run(self, workspace_root: Path, request: TestRequest) -> TestRun:
+        root = workspace_root.resolve()
+        check_scratch(root, request)
         copy_size(root)
         with tempfile.TemporaryDirectory(prefix="taw-test-") as raw:
             tmp = Path(raw).resolve()
             work = tmp / "work"
             shutil.copytree(root, work, ignore=_left_out(root))  # links inside: copied
+            for path, text in request.scratch:
+                (work / path).write_text(text, encoding="utf-8")
             first = self.setup.command[0]
             bins = str(Path(first).parent) if first.startswith("/") else ""
             env = {"PATH": f"{bins}:{SAFE_PATH}" if bins else SAFE_PATH, "HOME": str(tmp),
                    "TMPDIR": str(tmp), "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8",
                    **dict(self.setup.env)}  # fmt: skip
             argv = [SANDBOX_EXEC, "-p", mac_test_profile(str(tmp), self.shown),
-                    *self.setup.command, *wanted]  # fmt: skip
+                    *self.setup.command, *request.targets]  # fmt: skip
             outcome = run_keeping_tail(argv, str(work), env, self.setup.timeout_s,
                                        OUTPUT_KEEP_BYTES)  # fmt: skip
-        return _report("macos-sandbox-exec", wanted, outcome)
+        return _report("macos-sandbox-exec", request, outcome)
 
 
 class NoTests:
@@ -193,7 +227,7 @@ class NoTests:
     def capabilities(self) -> Capabilities:
         return Capabilities(backend="unavailable", available=False, reason=self.reason)
 
-    def run(self, workspace_root: Path, targets: list[str]) -> TestRun:
+    def run(self, workspace_root: Path, request: TestRequest) -> TestRun:
         raise ExecutionDenied(self.reason)
 
 
