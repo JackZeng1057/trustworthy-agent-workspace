@@ -47,6 +47,14 @@ def _env(tmp: str) -> dict[str, str]:
             "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1", "GIT_OPTIONAL_LOCKS": "0"}  # fmt: skip
 
 
+def docker_env() -> dict[str, str]:
+    """What the docker client itself needs from this process: its DOCKER_* settings, and
+    its config folder, which HOME pointed at (the context, e.g. colima's socket, lives
+    there). Only the client on this machine reads them; nothing reaches the container."""
+    found = {k: v for k, v in os.environ.items() if k.startswith("DOCKER_")}
+    return {"DOCKER_CONFIG": str(Path.home() / ".docker"), **found}
+
+
 def _cwd(root: Path, relative: str) -> Path:
     folder = (root / relative).resolve()
     if (folder != root and root not in folder.parents) or not folder.is_dir():
@@ -144,7 +152,7 @@ class OciSandbox:
         _cwd(root, command.cwd)
         with tempfile.TemporaryDirectory(prefix="taw-run-") as tmp:
             env = {**_env(tmp), "PATH": f"{SAFE_PATH}:/opt/homebrew/bin:/usr/local/bin"}
-            env |= {k: v for k, v in os.environ.items() if k.startswith("DOCKER_")}
+            env |= docker_env()
             outcome = run_bounded(self.argv(root, command), tmp, env, TIMEOUT_S, MAX_OUTPUT_BYTES)
         return _result("oci-container", command, outcome)
 

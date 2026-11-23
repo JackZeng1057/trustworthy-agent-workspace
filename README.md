@@ -77,6 +77,13 @@ Industry packs add checked skills for one industry: `taw enterprise pack new kyc
 gives a sealed starter, `pack check kyc.json --seal` checks it offline, and `pack add` registers it when the person may
 `pack:register` and the policy lists the industry in `allowed_industries`.
 
+To let the agent run your project's tests while it works, set the command in `TAW_TEST_COMMAND`
+(for example `PYTHONPATH=. /path/to/venv/bin/python -m pytest -q`) and a place to run it: an image pinned by
+digest in `TAW_TEST_OCI_IMAGE` (Docker or Podman), or `TAW_ALLOW_DEPRECATED_SANDBOX_EXEC=1` on macOS. The
+`run_tests` tool then runs the tests the model names on a throwaway copy of the workspace, with no network
+and no way to read your keys; the command itself is yours, never the repository's. With colima, keep the
+workspace under your home folder, which is the only part the VM can see.
+
 Answers are written to the terminal and the page as the model produces them; `TAW_STREAM=off`
 turns that off.
 

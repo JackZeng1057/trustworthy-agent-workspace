@@ -28,6 +28,7 @@ from taw.domain.enterprise import (
 from taw.tools.browser_tool import INSPECT_PAGE
 from taw.tools.memory_tools import PROPOSE_MEMORY
 from taw.tools.shell_tool import RUN_SHELL
+from taw.tools.test_tool import RUN_TESTS
 
 NO_NETWORK = "the organization policy does not allow external network access"
 
@@ -109,7 +110,7 @@ class Enterprise:
 
     def _guard(self, name: str) -> tuple[Permission, str, str] | None:
         policy = self.config.policy
-        if name == RUN_SHELL:
+        if name in (RUN_SHELL, RUN_TESTS):
             return "executor:execute", name, ""
         if name == INSPECT_PAGE:
             return "executor:execute", name, "" if policy.external_network else NO_NETWORK

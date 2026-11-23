@@ -37,6 +37,7 @@ from taw.tools.disclosure import MORE_TOOLS, Disclosure, disclose
 from taw.tools.memory_tools import PROPOSE_MEMORY, RECALL_MEMORY
 from taw.tools.shell_tool import RUN_SHELL
 from taw.tools.table_tool import AGGREGATE_TABLE, has_tables
+from taw.tools.test_tool import RUN_TESTS
 
 LIST_FILES = "list_workspace_files"
 WORKSPACE_TOOLS = [LIST_FILES, "read_workspace_file", "count_lines"]
@@ -226,8 +227,9 @@ def _workspace_tools(deps: RunDeps, contract: TaskContract, listed: str, tables:
     tools += [SEARCH_WORKSPACE] if deps.retrieval else []
     if RUN_SHELL in deps.catalog.names():  # only registered when a sandbox works (5.15)
         tools.append(RUN_SHELL)
-    if deps.actions and contract.autonomy != "observe":  # read-only tasks never see them
-        tools += ACTION_TOOLS
+    if contract.autonomy != "observe":  # read-only tasks never see them
+        tools += ACTION_TOOLS if deps.actions else ()
+        tools += [RUN_TESTS] if RUN_TESTS in deps.catalog.names() else []  # 5.25
     return tools
 
 

@@ -22,6 +22,7 @@ from taw.tools.catalog import RegisteredTool, ToolCatalog, ToolContext
 from taw.tools.memory_tools import PROPOSE_MEMORY
 from taw.tools.shell_tool import RUN_SHELL
 from taw.tools.skill_tools import PROPOSE_SKILL
+from taw.tools.test_tool import RUN_TESTS
 
 MORE_TOOLS = "more_tools"
 Group = Literal["edit", "memory", "skill", "shell"]
@@ -29,7 +30,7 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "edit": ACTION_TOOLS,
     "memory": (PROPOSE_MEMORY,),
     "skill": (PROPOSE_SKILL,),
-    "shell": (RUN_SHELL,),
+    "shell": (RUN_SHELL, RUN_TESTS),
 }
 # Words that show a request needs the group, in the languages TAW is tested with.
 # A miss costs one `more_tools` call; a false hit costs what showing it always did.

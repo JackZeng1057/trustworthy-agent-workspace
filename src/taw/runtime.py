@@ -34,6 +34,7 @@ from taw.adapters.orchestration_store import SqliteOrchestrationStore
 from taw.adapters.sandbox import choose_sandbox
 from taw.adapters.skill_store import SqliteSkillStore
 from taw.adapters.sqlite_store import SqliteStore
+from taw.adapters.test_runner import choose_test_runner
 from taw.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw.domain.events import ModelAdapter
 from taw.domain.execution import Capabilities
@@ -59,6 +60,7 @@ from taw.tools.memory_tools import register_memory_tools
 from taw.tools.shell_tool import register_shell_tool
 from taw.tools.skill_tools import register_skill_tools
 from taw.tools.table_tool import register_table_tool
+from taw.tools.test_tool import register_test_tool
 
 
 def home_dir() -> Path:
@@ -110,6 +112,8 @@ class Runtime:
     mcp: McpTools | None = None
     # What `run_controlled_shell` runs in; unavailable means the tool is not offered (5.15).
     sandbox: Capabilities | None = None
+    # What `run_tests` runs in; unavailable means it is not offered (5.25).
+    tests: Capabilities | None = None
     # The controlled browser and its run ledger; `inspect_web_page` only when ready (5.16).
     browser: Browser = field(default_factory=lambda: Browser(None, None, "not configured"))
     browser_ledger: SqliteBrowserStore | None = None
@@ -160,8 +164,8 @@ class Runtime:
         self._closers.clear()
 
 
-def _catalog() -> tuple[ToolCatalog, Capabilities, Browser]:
-    """The built-in tools; the shell and browser tools only where they can run (5.15, 5.16)."""
+def _catalog() -> tuple[ToolCatalog, Capabilities, Capabilities, Browser]:
+    """The built-in tools; shell, tests and browser only where they can run (5.15, 5.16, 5.25)."""
     catalog = ToolCatalog()
     register_builtin_tools(catalog)
     register_action_tools(catalog)
@@ -169,10 +173,11 @@ def _catalog() -> tuple[ToolCatalog, Capabilities, Browser]:
     register_skill_tools(catalog)
     register_table_tool(catalog)
     sandbox = register_shell_tool(catalog, choose_sandbox(setting))
+    tests = register_test_tool(catalog, choose_test_runner(setting))
     register_more_tools(catalog)  # after every grouped tool, so it names only what exists
     browser = choose_browser(setting)
     register_browser_tool(catalog, browser)
-    return catalog, sandbox, browser
+    return catalog, sandbox, tests, browser
 
 
 def open_runtime(
@@ -191,7 +196,7 @@ def open_runtime(
     observations = SqliteObservationStore(home / "taw.sqlite")
     fabric = (from_adapters((model, *more_models), observations) if model
               else from_config(load_provider_config(), observations))  # fmt: skip
-    catalog, sandbox, browser = _catalog()
+    catalog, sandbox, tests, browser = _catalog()
     browser_ledger = SqliteBrowserStore(home / "taw.sqlite")
     enterprise = _enterprise(home)
     mcp: McpTools | None = load_mcp_tools(catalog, refuse=_refuse(enterprise))
@@ -218,7 +223,7 @@ def open_runtime(
     closers += [part.close for part in (retrieval, mcp) if part]
     runtime = Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
                    configured=model is None, actions=actions, memory=memory, fabric=fabric,
-                   skills=skills, mcp=mcp, sandbox=sandbox, browser=browser,
+                   skills=skills, mcp=mcp, sandbox=sandbox, tests=tests, browser=browser,
                    browser_ledger=browser_ledger, enterprise=enterprise, home=home,
                    _closers=closers)  # fmt: skip
     _add_orchestration(runtime, home)
