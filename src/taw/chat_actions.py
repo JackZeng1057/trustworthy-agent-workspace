@@ -44,15 +44,21 @@ def default_autonomy() -> Autonomy:
     return parse_autonomy(env("AUTONOMY", "")) or "propose"
 
 
-def render_diff(diff: str, color: bool) -> str:
+def render_diff(diff: str, color: bool, limit: int | None = DIFF_LINES) -> str:
+    """The diff for a person; `limit` None shows all of it (`taw action show|approve`)."""
     lines = diff.splitlines()
     shown = []
-    for line in lines[:DIFF_LINES]:
+    for line in lines[:limit]:
         tone = "green" if line.startswith("+") else "red" if line.startswith("-") else "dim"
         shown.append(paint(f"  {line}", tone, color))
-    if len(lines) > DIFF_LINES:
-        shown.append(paint(f"  …… 还有 {len(lines) - DIFF_LINES} 行没显示", "dim", color))
+    if limit is not None and len(lines) > limit:
+        shown.append(paint(f"  …… 还有 {len(lines) - limit} 行没显示", "dim", color))
     return "\n".join(shown)
+
+
+def shown_in_full(record: ActionRecord) -> bool:
+    """Only what was shown whole may be approved here, as on the web page."""
+    return len(record.diff.splitlines()) <= DIFF_LINES
 
 
 def describe(record: ActionRecord) -> str:
@@ -73,13 +79,19 @@ def review(session: ChatSession, task_id: str) -> bool:
         session.say(f"\nAgent 提议{describe(record)}：", "amber")
         session.say(render_diff(record.diff, session.color))
         call = record.action.operation == "call"  # an external tool call (agent.md 5.3)
+        what = "这次调用" if call else "这处修改"
+        whole = shown_in_full(record)
         try:
             # The full input box ignores the prompt text, so the question is printed first.
-            what = "这次调用" if call else "这处修改"
-            session.say(f"批准{what}吗？输入 y 批准，n 拒绝（Ctrl+C 先不决定）", "amber")
+            session.say(f"批准{what}吗？输入 y 批准，n 拒绝（Ctrl+C 先不决定）" if whole else
+                        f"{what}太长，这里显示不全，不能在这里批准。看全并批准："
+                        f"taw action approve {record.action.id[:8]}；这里输入 n 拒绝，其他先不决定",
+                        "amber")  # fmt: skip
             reply = session.read("› ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             return False
+        if not whole and reply not in {"n", "no", "否", "拒绝"}:
+            return False  # left undecided: the task waits, as after Ctrl+C
         if reply in YES:
             actions.approve(actions.challenge(record.action.id), session.runtime.actor)
             session.say("已批准，正在执行。" if call else "已批准，正在写入并核对。", "dim")
