@@ -56,6 +56,8 @@ max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "ANN", "PLR"]
+# Public offline checks (tests_public/, agent.md 11): typed, but fixed test tokens and long setups.
+"tests_public/**" = ["S", "PLR"]
 # Chinese text shown to people uses full-width punctuation on purpose.
 "src/taw/{chat,chat_view,chat_input,chat_actions,chat_memory,chat_models,chat_commands,chat_run,chat_skills,chat_attach,chat_chats,chat_tools,chat_computer,chat_agents,chat_capsule,check_view,action_cli,memory_cli,skill_cli,cli,cli_info,cli_tasks,cli_enterprise,cli_audit,cli_industry,domain/industry}.py" = ["RUF001"]
 "src/taw/skills/builtin.py" = ["RUF001"]
@@ -76,7 +78,8 @@ constraint-dependencies = [
 
 [tool.mypy]
 strict = true
-files = ["src", "scripts"]
+files = ["src", "scripts", "tests_public"]
+mypy_path = ["src", "tests_public"]
 python_version = "3.12"
 
 [[tool.mypy.overrides]]
@@ -86,7 +89,8 @@ module = ["faiss", "jsonschema"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# tests/ is the private real-model suite (not in Git); tests_public/ runs offline, also in CI.
+testpaths = ["tests", "tests_public"]
 pythonpath = ["tests"]
 addopts = "-q"
 
