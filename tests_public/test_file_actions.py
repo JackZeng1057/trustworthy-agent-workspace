@@ -1,0 +1,133 @@
+"""File changes go through a proposal a person approves (agent.md 5.6)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from scripted import ScriptedModel, answer, call, last_tool_result
+
+from taw.actions.service import ActionService, Challenge, Proposal
+from taw.adapters.action_store import SqliteActionStore
+from taw.domain.actions import ActionError, ActionRecord, Autonomy
+from taw.domain.contract import make_contract
+from taw.harness.graph import resume_task, run_contract
+from taw.runtime import Runtime
+
+
+def service(tmp_path: Path) -> ActionService:
+    return ActionService(SqliteActionStore(tmp_path / "actions.sqlite"))
+
+
+def propose(
+    actions: ActionService, root: Path, path: str, text: str, autonomy: Autonomy = "propose"
+) -> ActionRecord:
+    return actions.propose(Proposal(str(root), path, text, autonomy))
+
+
+def test_nothing_is_written_until_approved_and_it_can_be_undone(
+    tmp_path: Path, workspace: Path
+) -> None:
+    actions = service(tmp_path)
+    record = propose(actions, workspace, "notes.md", "new text\n")
+    assert (workspace / "notes.md").read_text().startswith("Ledger")  # still the old text
+    with pytest.raises(ActionError, match="Cannot commit from proposed"):
+        actions.commit(record.action.id)
+    actions.approve(actions.challenge(record.action.id), "user:test")
+    assert actions.commit(record.action.id).action.status == "verified"
+    assert (workspace / "notes.md").read_text() == "new text\n"
+    assert actions.rollback(record.action.id, "user:test").action.status == "rolled_back"
+    assert (workspace / "notes.md").read_text().startswith("Ledger")
+
+
+def test_an_approval_is_bound_to_one_nonce_that_works_once(tmp_path: Path, workspace: Path) -> None:
+    actions = service(tmp_path)
+    record = propose(actions, workspace, "notes.md", "new text\n")
+    issued = actions.challenge(record.action.id)
+    for wrong in (
+        Challenge(record.action.id, issued.proposal_hash, "x" * 32),  # guessed nonce
+        Challenge(record.action.id, "0" * 64, issued.nonce),  # another proposal's hash
+    ):
+        with pytest.raises(ActionError, match="not bound"):
+            actions.approve(wrong, "user:test")
+    newer = actions.challenge(record.action.id)  # a fresh challenge retires the old nonce
+    with pytest.raises(ActionError, match="not bound"):
+        actions.approve(issued, "user:test")
+    actions.approve(newer, "user:test")
+    with pytest.raises(ActionError):  # replaying the used approval
+        actions.approve(newer, "user:test")
+
+
+def test_a_file_changed_after_the_proposal_is_not_overwritten(
+    tmp_path: Path, workspace: Path
+) -> None:
+    actions = service(tmp_path)
+    record = propose(actions, workspace, "notes.md", "new text\n")
+    actions.approve(actions.challenge(record.action.id), "user:test")
+    (workspace / "notes.md").write_text("someone else edited this\n")
+    with pytest.raises(ActionError, match="changed"):
+        actions.commit(record.action.id)
+    assert (workspace / "notes.md").read_text() == "someone else edited this\n"
+    assert actions.get(record.action.id).action.status == "stale"  # type: ignore[union-attr]
+
+
+def test_undo_refuses_a_file_changed_since_it_was_written(tmp_path: Path, workspace: Path) -> None:
+    actions = service(tmp_path)
+    record = propose(actions, workspace, "notes.md", "new text\n")
+    actions.approve(actions.challenge(record.action.id), "user:test")
+    actions.commit(record.action.id)
+    (workspace / "notes.md").write_text("edited after the write\n")
+    with pytest.raises(ActionError, match="changed"):
+        actions.rollback(record.action.id, "user:test")
+    assert (workspace / "notes.md").read_text() == "edited after the write\n"
+
+
+@pytest.mark.parametrize(
+    "path", ["../outside.md", "/etc/hosts.md", "escape.md", ".git/config.md", "tool.exe"]
+)
+def test_writes_cannot_leave_the_workspace_or_touch_odd_files(
+    tmp_path: Path, workspace: Path, path: str
+) -> None:
+    with pytest.raises(ActionError):
+        propose(service(tmp_path), workspace, path, "x\n")
+    assert (tmp_path / "secret.md").read_text() == "TOP-SECRET-VALUE"
+
+
+def test_autonomy_levels(tmp_path: Path, workspace: Path) -> None:
+    actions = service(tmp_path)
+    with pytest.raises(ActionError, match="Observe"):
+        propose(actions, workspace, "new.md", "x\n", "observe")
+    created = propose(actions, workspace, "new.md", "x\n", "execute_safe")
+    assert created.action.status == "approved"  # a new file is low risk: no question asked
+    replaced = propose(actions, workspace, "notes.md", "x\n", "execute_safe")
+    assert replaced.action.status == "proposed"  # replacing a file still asks
+
+
+def test_a_run_pauses_and_the_model_cannot_approve_its_own_change(
+    runtime: Callable[[ScriptedModel], Runtime], workspace: Path
+) -> None:
+    model = ScriptedModel([
+        call("propose_file_write", path="notes.md", content="new text\n"),
+        answer("done"),
+    ])  # fmt: skip
+    rt = runtime(model)
+    contract = make_contract("rewrite notes", workspace_root=str(workspace), autonomy="propose")
+    paused = run_contract(contract, rt.deps, rt.saver)
+    assert paused.status == "awaiting_approval"
+    assert not any("approve" in name or "commit" in name for name in rt.deps.catalog.names())
+    assert (workspace / "notes.md").read_text().startswith("Ledger")
+    (record,) = rt.actions.listing(task_id=paused.task_id)
+    rt.actions.approve(rt.actions.challenge(record.action.id), "user:test")
+    done = resume_task(paused.task_id, rt.deps, rt.saver)
+    assert done.status == "completed" and (workspace / "notes.md").read_text() == "new text\n"
+    assert last_tool_result(model.requests[1])["status"] == "verified"
+
+
+def test_read_only_tasks_are_not_offered_the_write_tools(
+    runtime: Callable[[ScriptedModel], Runtime], workspace: Path
+) -> None:
+    model = ScriptedModel([answer("ok")])
+    rt = runtime(model)
+    run_contract(make_contract("look", workspace_root=str(workspace)), rt.deps, rt.saver)
+    assert not model.offered() & {"propose_file_write", "propose_file_edit"}

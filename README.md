@@ -12,8 +12,8 @@ TypeScript code is kept under the `v1.0.0-ts` tag and the `ts-archive` branch. S
 Status: M0-M12 done (file changes with approval, reviewed memory, model routing, streamed answers;
 skills, output checks, attachments, page settings, terminal commands; sandboxed commands, a controlled browser,
 bounded multi-agent runs, work capsules; PDF attachments, Anthropic's native protocol, enterprise roles, audit
-export, team memory, industry packs; the Vue web page). Every test talks to the real model (DeepSeek);
-real evaluations compare TAW with plain LangGraph on the same model. On DeepSeek `deepseek-flash`
+export, team memory, industry packs; the Vue web page). The private test suite talks to the real model
+(DeepSeek); the public offline checks in `tests_public/` (below) need no key. Real evaluations compare TAW with plain LangGraph on the same model. On DeepSeek `deepseek-flash`
 (2026-11-13): 14 everyday workspace tasks took 8 s and 7.6k input tokens on average against 17 s and
 154k, all answered correctly; five tasks on a small Python service (fix a bug, add a feature, rename across
 files, find a cause in an 8,000-line log, list every route) took 17 s and 41k against 20 s and 486k, all
@@ -109,4 +109,12 @@ The page is a Vue 3 + Vite + TypeScript app in `web/`; its build is committed un
 
 Off loopback `taw-api` requires `TAW_API_TOKEN`; the page then asks for it.
 MCP servers are read from `~/.taw/mcp.json` (`{"servers": {"name": {"command": ..., "args": [...]}}}`).
+A server not marked `"read_only": true` may change another system, so read-only tasks are not offered
+its tools, and every call of one waits for your approval like a file change: you see the exact
+arguments, it runs once after you approve, and it cannot be undone.
+
+Offline checks: `uv run pytest tests_public` (also run by CI) drives the real runtime with a scripted
+model, no API key and no network: file changes and external calls wait for approval, an approval is
+bound to one nonce, reads and writes stay in the workspace, untrusted text cannot close its fence,
+a bounded budget stops a run, the audit chain catches edits, the API needs its token.
 The container image runs the task API; see the header of the [`Dockerfile`](Dockerfile).
