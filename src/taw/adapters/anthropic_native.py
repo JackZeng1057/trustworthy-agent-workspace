@@ -8,10 +8,16 @@ lifetime can be set to one hour. SDK types never leave this module.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from typing import Any
 
-from taw.adapters.openai_compatible import transport_allowed
+from taw.adapters.openai_compatible import (
+    CALL_DEADLINE_S,
+    ProviderTimeout,
+    cut_stream,
+    transport_allowed,
+)
 from taw.adapters.provider_files import ANTHROPIC_FILES_BETA, DocumentUploads, uploads_documents
 from taw.domain.messages import Message, ModelRequest, ModelResponse, ToolCall, Usage
 
@@ -45,6 +51,7 @@ class AnthropicModel:
         self._uploads = (DocumentUploads(base_url, api_key, timeout_s)
                          if uploads_documents(base_url) else None)  # fmt: skip
         self._model = model
+        self.deadline_s = CALL_DEADLINE_S
         self.base_url = base_url
         self._context_limit = context_limit_tokens
         self._cache: dict[str, str] = {"type": "ephemeral"}
@@ -62,16 +69,42 @@ class AnthropicModel:
         return self._context_limit
 
     def generate(self, request: ModelRequest) -> ModelResponse:
-        return response_of(self._client.messages.create(**self.arguments(request)))
+        """Streamed underneath, only so that the deadline can stop it."""
+        return self.generate_stream(request, _ignore)
 
     def generate_stream(
         self, request: ModelRequest, on_text: Callable[[str], None]
     ) -> ModelResponse:
-        """The same call, with answer text handed to `on_text` as it arrives (agent.md 5.9)."""
+        """The same call, with answer text handed to `on_text` as it arrives (agent.md 5.9).
+
+        The whole call has the OpenAI-compatible adapter's deadline (agent.md 9.40): a
+        provider that keeps the stream open with keep-alive bytes never trips the read
+        timeout, so a timer shuts the socket instead."""
+        expired = threading.Event()
         with self._client.messages.stream(**self.arguments(request)) as stream:
-            for text in stream.text_stream:
-                on_text(text)
-            return response_of(stream.get_final_message())
+
+            def expire() -> None:
+                expired.set()
+                cut_stream(stream)
+
+            timer = threading.Timer(self.deadline_s, expire)
+            timer.daemon = True
+            timer.start()
+            try:
+                for text in stream.text_stream:
+                    on_text(text)
+                if expired.is_set():  # the cut may end the stream quietly instead of failing
+                    raise ProviderTimeout(self._late())
+                return response_of(stream.get_final_message())
+            except Exception as error:
+                if expired.is_set() and not isinstance(error, ProviderTimeout):
+                    raise ProviderTimeout(self._late()) from error
+                raise
+            finally:
+                timer.cancel()
+
+    def _late(self) -> str:
+        return f"no complete reply within {self.deadline_s:.0f} s; the call was stopped"
 
     def arguments(self, request: ModelRequest) -> dict[str, Any]:
         system = "\n\n".join(m.get("content", "") for m in request.messages
@@ -114,6 +147,10 @@ def _client(base_url: str, api_key: str, timeout_s: float) -> Any:
     except ImportError as error:
         raise ValueError(INSTALL_HINT) from error
     return anthropic.Anthropic(api_key=api_key, base_url=base_url, timeout=timeout_s)
+
+
+def _ignore(_text: str) -> None:
+    return None
 
 
 def to_anthropic(messages: list[Message]) -> list[dict[str, Any]]:

@@ -3,7 +3,7 @@
 // Once nothing waits any more the task carries on (`resumed`).
 import { onMounted, ref } from "vue";
 import { api, errorText, post } from "../api";
-import { ACTION_STATUS, type Action, actionTitle, decideAction } from "../stores/decisions";
+import { type Action, actionTitle, decideAction, statusOf } from "../stores/decisions";
 import AppIcon from "./AppIcon.vue";
 import DiffBlock from "./DiffBlock.vue";
 
@@ -39,7 +39,7 @@ async function act(card: (typeof cards.value)[number], approve: boolean) {
   card.problem = "";
   try {
     const result = await decideAction(card.action, approve);
-    card.done = `${ACTION_STATUS[result.status]?.[0] || result.status}：${result.path}`;
+    card.done = `${statusOf(result)[0]}：${result.path}`;
     if (result.task_resumed) emit("resumed");
   } catch (error) {
     card.busy = false;
@@ -57,8 +57,8 @@ async function act(card: (typeof cards.value)[number], approve: boolean) {
         <div class="approval-head">
           <AppIcon name="file" :size="14" />
           <span class="what">Agent 提议{{ actionTitle(card.action) }}</span>
-          <span :class="`badge ${ACTION_STATUS[card.action.status]?.[1] || ''}`">
-            {{ ACTION_STATUS[card.action.status]?.[0] || card.action.status }}</span>
+          <span :class="`badge ${statusOf(card.action)[1]}`">
+            {{ statusOf(card.action)[0] }}</span>
         </div>
         <div class="approval-body">
           <DiffBlock v-if="card.diff" :text="card.diff.diff" :truncated="card.diff.diff_truncated" />

@@ -1,6 +1,7 @@
 """The `approval` node: wait for a person, then apply what they approved (agent.md 5.6).
 
-Runs after every tool round. With proposals still undecided it pauses the run
+Runs after every tool round (file changes, and external calls: harness/call_step.py).
+With proposals still undecided it pauses the run
 with a LangGraph interrupt; the checkpoint keeps the pause across restarts. The
 decision is read from the action store, never from the resume value or from
 graph state, so nothing the model writes can count as an approval. Once every
@@ -23,8 +24,10 @@ from taw.actions.service import ActionService
 from taw.domain.actions import ActionError
 from taw.domain.messages import Message
 from taw.domain.rendering import tool_text
+from taw.harness.call_step import settle_call
 from taw.harness.state import AgentState, RunDeps
 from taw.tools.action_tools import changed_span, summary
+from taw.tools.builtin import READ_ARTIFACT
 
 _NOTES = {
     "verified": "Applied and read back exactly as proposed; `now` gives the lines your new text "
@@ -44,17 +47,25 @@ def approval_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     if waiting:
         _request(state, deps, waiting)
         interrupt({"action_ids": waiting})
-    outcomes = {
-        item["tool_call_id"]: _settle(state["task_id"], deps, deps.actions, item["action_id"])
-        for item in pending
-    }
+    outcomes: dict[str, str] = {}
+    active, spilled = list(state["active_tools"]), False
+    for item in pending:
+        record = deps.actions.get(item["action_id"])
+        if record is not None and record.action.operation == "call":  # agent.md 5.3
+            text, spilled_now = settle_call(state, deps, record)
+            outcomes[item["tool_call_id"]], spilled = text, spilled or spilled_now
+        else:
+            outcomes[item["tool_call_id"]] = _settle(state["task_id"], deps, deps.actions,
+                                                     item["action_id"])  # fmt: skip
+    if spilled and READ_ARTIFACT not in active:
+        active.append(READ_ARTIFACT)  # a large call result points to it (TAW 5.7.3)
     messages: list[Message] = [
         {**message, "content": outcomes[message["tool_call_id"]]}
         if message.get("role") == "tool" and message.get("tool_call_id") in outcomes
         else message
         for message in state["messages"]
     ]
-    return {"messages": messages, "pending_actions": []}
+    return {"messages": messages, "pending_actions": [], "active_tools": active}
 
 
 def _request(state: AgentState, deps: RunDeps, waiting: list[str]) -> None:

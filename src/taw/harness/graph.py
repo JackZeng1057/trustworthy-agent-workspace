@@ -29,7 +29,7 @@ from taw.harness.model_step import model_node, route_after_model
 from taw.harness.policy import first_messages, workspace_map
 from taw.harness.routing_step import observe_task, route_task
 from taw.harness.state import AgentState, RunDeps, contract_of, memory_scopes
-from taw.harness.tool_step import tools_node
+from taw.harness.tool_step import gated, tools_node
 from taw.tools.action_tools import ACTION_TOOLS
 from taw.tools.browser_tool import INSPECT_PAGE
 from taw.tools.builtin import READ_ARTIFACT, SEARCH_WORKSPACE
@@ -207,9 +207,8 @@ def _denied(contract: TaskContract, deps: RunDeps) -> str:
 
 def _offered(deps: RunDeps, contract: TaskContract, names: list[str]) -> list[str]:
     """Tools the creator could not call are not shown: a refused call wastes a turn."""
-    if deps.enterprise is None:
-        return names
-    return deps.enterprise.offered(contract.principal, names)
+    names = [n for n in names if contract.autonomy != "observe" or not gated(deps.catalog, n)]
+    return deps.enterprise.offered(contract.principal, names) if deps.enterprise else names
 
 
 def _shown(deps: RunDeps, contract: TaskContract, names: list[str]) -> Disclosure:
