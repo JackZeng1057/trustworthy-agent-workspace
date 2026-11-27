@@ -21,6 +21,8 @@ class ToolManifest(BaseModel):
     description: str = Field(min_length=1, max_length=2_000)
     side_effect: SideEffect = "local_read"
     idempotent: bool = True
+    # Each call waits for a person's approval before it runs (agent.md 5.3): an external write.
+    requires_approval: bool = False
     max_result_bytes: int = Field(default=32_768, ge=256, le=1_048_576)
 
     @property

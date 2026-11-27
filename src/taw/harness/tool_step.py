@@ -11,13 +11,20 @@ from taw.domain.messages import Message, ToolCall, tool
 from taw.domain.rendering import tool_text
 from taw.domain.tools import ToolFailure, call_fingerprint
 from taw.enterprise.service import EnterpriseDenied
+from taw.harness.call_step import propose_call, proposed_text
 from taw.harness.state import AgentState, RunDeps, contract_of, memory_scopes
-from taw.tools.action_tools import ACTION_TOOLS
+from taw.tools.action_tools import ACTION_TOOLS, summary
 from taw.tools.builtin import READ_ARTIFACT
-from taw.tools.catalog import ToolContext
+from taw.tools.catalog import ToolCatalog, ToolContext
 from taw.tools.disclosure import MORE_TOOLS, group_of, unlock
 from taw.tools.memory_tools import PROPOSE_MEMORY
 from taw.tools.skill_tools import PROPOSE_SKILL
+
+
+def gated(catalog: ToolCatalog, name: str) -> bool:
+    """Each call waits for a person (agent.md 5.3): never offered to an observe task."""
+    manifest = catalog.manifest(name)
+    return manifest is not None and manifest.requires_approval
 
 
 def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -89,8 +96,10 @@ class _Turn:
             {"tool_call_id": call["id"], "name": call["name"],
              "input": _logged(call["name"], parsed.model_dump())},
         )  # fmt: skip
-        result = catalog.execute(call["name"], parsed, self.context)
         self.seen.append(fingerprint)
+        if manifest and manifest.requires_approval:  # an external write waits (agent.md 5.3)
+            return self._propose_call(call, parsed.model_dump())
+        result = catalog.execute(call["name"], parsed, self.context)
         if result.truncated and READ_ARTIFACT not in self.active:
             self.active.append(READ_ARTIFACT)  # the preview points to it (TAW 5.7.3)
         if call["name"] in ACTION_TOOLS:  # settled by the approval node (agent.md 5.6)
@@ -108,6 +117,15 @@ class _Turn:
              "result": result.content},
         )  # fmt: skip
         return tool_text(result.content)
+
+    def _propose_call(self, call: ToolCall, arguments: dict[str, Any]) -> str:
+        record = propose_call(self.deps, self.context, call, arguments)
+        self.pending.append({"tool_call_id": call["id"], "action_id": record.action.id})
+        shown = summary(record)
+        self.deps.store.append(self.task_id, "action.proposed", shown)
+        done = {"tool_call_id": call["id"], "name": call["name"], "byte_size": 0, "result": shown}
+        self.deps.store.append(self.task_id, "tool.completed", done)
+        return proposed_text(record)
 
     def _unlock(self, call: ToolCall, group: str) -> str:
         self.deps.store.append(self.task_id, "tool.called", {"tool_call_id": call["id"],

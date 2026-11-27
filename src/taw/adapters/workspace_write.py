@@ -15,6 +15,17 @@ from taw.adapters.workspace import SKIPPED_DIRS, TEXT_EXTENSIONS
 from taw.domain.actions import MAX_TEXT_BYTES, ActionError
 
 
+def workspace_dir(workspace_root: str) -> Path:
+    """The workspace an action belongs to, resolved; it must be an existing directory."""
+    try:
+        root = Path(workspace_root).resolve(strict=True)
+    except OSError as error:
+        raise ActionError("invalid", "Workspace does not exist") from error
+    if not root.is_dir():
+        raise ActionError("invalid", "Workspace is not a directory")
+    return root
+
+
 def resolve_target(root: Path, relative_path: str) -> Path:
     """The file a proposal names, only when writing it cannot leave or harm the workspace."""
     parts = Path(relative_path).parts

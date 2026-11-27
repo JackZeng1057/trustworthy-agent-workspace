@@ -5,7 +5,9 @@ Servers come only from the user's config file (`~/.taw/mcp.json` or
 that inherits only the SDK's minimal environment (PATH, HOME...), so provider
 keys are not passed on. Tools are treated as having side effects (no duplicate
 blocking, never collapsed by the context safety net) unless the server is marked
-`read_only` in the config. Their results are untrusted data like any other.
+`read_only` in the config; such a tool is not offered to observe tasks, and each call
+waits for a person's approval before it runs (harness/call_step.py). Their results
+are untrusted data like any other.
 
 The MCP SDK is async; the catalog is sync. One background event loop owns every
 connection, and each server is served by a single long-lived coroutine, because
@@ -20,6 +22,7 @@ import json
 import re
 import sys
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import Future
 from pathlib import Path
@@ -97,12 +100,14 @@ class McpTools:
         except TimeoutError as error:
             raise ToolFailure(f"MCP tool {tool} timed out after {CALL_TIMEOUT_S:.0f}s") from error
 
-    def close(self) -> None:
+    def close(self, wait_s: float = 10.0) -> None:
+        """Stop every server once the calls already sent to it are done, waiting `wait_s`."""
         for queue in self._queues.values():
             self._loop.call_soon_threadsafe(queue.put_nowait, None)
+        deadline = time.monotonic() + wait_s
         for task in self._tasks:
             with contextlib.suppress(Exception):  # shutting down: nothing left to report to
-                task.result(timeout=10)
+                task.result(timeout=max(0.0, deadline - time.monotonic()))
         self._loop.call_soon_threadsafe(self._loop.stop)
 
 
@@ -170,6 +175,7 @@ def load_mcp_tools(
                 description=f"[MCP {server}] {tool.description or tool.name}"[:2_000],
                 side_effect="network_read" if read_only else "local_write",
                 idempotent=read_only,
+                requires_approval=not read_only,
             )
             catalog.register(RegisteredTool(manifest, McpArgs, _handler(mcp, server, tool),
                                             parameters=tool.input_schema))  # fmt: skip

@@ -57,6 +57,8 @@ def render_diff(diff: str, color: bool) -> str:
 
 def describe(record: ActionRecord) -> str:
     action = record.action
+    if action.operation == "call":  # an external tool call (agent.md 5.3): its arguments follow
+        return f"调用外部工具 {action.path}（执行后不能撤销）"
     verb = "新建" if action.operation == "create" else "修改"
     return f"{verb} {action.path}（+{action.added_lines} −{action.removed_lines}）"
 
@@ -70,18 +72,20 @@ def review(session: ChatSession, task_id: str) -> bool:
     for record in waiting:
         session.say(f"\nAgent 提议{describe(record)}：", "amber")
         session.say(render_diff(record.diff, session.color))
+        call = record.action.operation == "call"  # an external tool call (agent.md 5.3)
         try:
             # The full input box ignores the prompt text, so the question is printed first.
-            session.say("批准这处修改吗？输入 y 批准，n 拒绝（Ctrl+C 先不决定）", "amber")
+            what = "这次调用" if call else "这处修改"
+            session.say(f"批准{what}吗？输入 y 批准，n 拒绝（Ctrl+C 先不决定）", "amber")
             reply = session.read("› ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             return False
         if reply in YES:
             actions.approve(actions.challenge(record.action.id), session.runtime.actor)
-            session.say("已批准，正在写入并核对。", "dim")
+            session.say("已批准，正在执行。" if call else "已批准，正在写入并核对。", "dim")
         else:
             actions.reject(record.action.id, session.runtime.actor)
-            session.say("已拒绝，文件没有改动。", "dim")
+            session.say("已拒绝，没有执行。" if call else "已拒绝，文件没有改动。", "dim")
     return True
 
 

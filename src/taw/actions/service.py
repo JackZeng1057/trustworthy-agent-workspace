@@ -8,17 +8,20 @@ a file that changed since the commit. The model can only propose.
 
 from __future__ import annotations
 
-import hashlib
 import secrets
 import threading
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
-from taw.adapters.workspace_write import atomic_write_text, read_optional_text, resolve_target
+from taw.actions.requests import CallProposal, Challenge, Proposal
+from taw.adapters.workspace_write import (
+    atomic_write_text,
+    read_optional_text,
+    resolve_target,
+    workspace_dir,
+)
 from taw.domain.actions import (
     MAX_TEXT_BYTES,
     UNDECIDED,
@@ -27,9 +30,10 @@ from taw.domain.actions import (
     ActionStatus,
     ActionStore,
     AuditEntry,
-    Autonomy,
     FileAction,
     apply_edit,
+    call_record,
+    call_text,
     digest,
     evaluate_policy,
     proposal_hash,
@@ -40,24 +44,7 @@ from taw.domain.actions import (
 from taw.domain.enterprise import Authorize, allow_all
 
 AUTO_ACTOR = "policy:auto"
-
-
-@dataclass(frozen=True)
-class Proposal:
-    workspace_root: str
-    path: str
-    content: str
-    autonomy: Autonomy
-    task_id: str | None = None
-
-
-@dataclass(frozen=True)
-class Challenge:
-    """What a person's approval must send back; the nonce works once."""
-
-    action_id: str
-    proposal_hash: str
-    nonce: str
+__all__ = ["AUTO_ACTOR", "ActionService", "CallProposal", "Challenge", "Proposal"]
 
 
 class ActionService:
@@ -87,7 +74,7 @@ class ActionService:
 
     def edited(self, workspace_root: str, path: str, old_text: str, new_text: str) -> str:
         """The file's text with one exact replacement applied (for `propose_file_edit`)."""
-        before = read_optional_text(resolve_target(_root(workspace_root), path))
+        before = read_optional_text(resolve_target(workspace_dir(workspace_root), path))
         if before is None:
             raise ActionError("invalid", f"File does not exist: {path}")
         return apply_edit(before, old_text, new_text)
@@ -97,7 +84,7 @@ class ActionService:
     def propose(self, proposal: Proposal) -> ActionRecord:
         if len(proposal.content.encode()) > MAX_TEXT_BYTES:
             raise ActionError("invalid", f"Proposed text exceeds {MAX_TEXT_BYTES} bytes")
-        root = _root(proposal.workspace_root)
+        root = workspace_dir(proposal.workspace_root)
         before = read_optional_text(resolve_target(root, proposal.path))
         decision = evaluate_policy(proposal.autonomy, "create" if before is None else "replace")
         if decision.effect == "deny":
@@ -115,6 +102,23 @@ class ActionService:
             self._audit(record, "action.proposed", {"policy": decision.model_dump()})
             if decision.effect == "allow":
                 record = self._decide(record, "approved", AUTO_ACTOR)
+        return record
+
+    def propose_call(self, call: CallProposal) -> ActionRecord:
+        """An external tool call (agent.md 5.3): recorded now, run only once approved."""
+        decision = evaluate_policy(call.autonomy, "call")
+        if decision.effect == "deny":
+            raise ActionError("denied", decision.reason)
+        text = call_text(call.arguments)
+        key = digest(f"{call.task_id}:{call.call_id}:{call.tool}:{digest(text)}")
+        with self._lock:
+            if existing := self._store.by_key(call.workspace_root, key):
+                return existing
+            record = call_record(action_id=str(uuid.uuid4()), task_id=call.task_id,
+                                 workspace_root=call.workspace_root, tool=call.tool, text=text,
+                                 key=key, decision=decision, now=self._now())  # fmt: skip
+            self._store.create(record)
+            self._audit(record, "action.proposed", {"policy": decision.model_dump()})
         return record
 
     def _new_record(
@@ -160,7 +164,7 @@ class ActionService:
             if record.action.status != "proposed":
                 raise ActionError("transition", "Only a proposed action can be approved")
             nonce = secrets.token_urlsafe(24)
-            self._store.update(record.model_copy(update={"nonce_hash": _sha(nonce)}))
+            self._store.update(record.model_copy(update={"nonce_hash": digest(nonce)}))
         return Challenge(action_id, record.action.proposal_hash, nonce)
 
     def approve(self, challenge: Challenge, actor: str) -> ActionRecord:
@@ -171,7 +175,7 @@ class ActionService:
                 raise ActionError("transition", f"Cannot approve from {record.action.status}")
             bound = (
                 record.nonce_hash is not None
-                and secrets.compare_digest(record.nonce_hash, _sha(challenge.nonce))
+                and secrets.compare_digest(record.nonce_hash, digest(challenge.nonce))
                 and secrets.compare_digest(record.action.proposal_hash, challenge.proposal_hash)
             )
             if not bound:
@@ -204,9 +208,11 @@ class ActionService:
             action = record.action
             if action.status == "verified":
                 return record
+            if action.operation == "call":  # runs through its tool (harness/call_step.py)
+                raise ActionError("transition", "An external call is run, not committed")
             if action.status != "approved":
                 raise ActionError("transition", f"Cannot commit from {action.status}")
-            target = resolve_target(_root(action.workspace_root), action.path)
+            target = resolve_target(workspace_dir(action.workspace_root), action.path)
             current = text_hash(read_optional_text(target))
             if current not in (action.before_hash, action.after_hash):
                 self._move(record, "stale", {"expected": action.before_hash, "actual": current})
@@ -231,9 +237,11 @@ class ActionService:
             action = record.action
             if action.status == "rolled_back":
                 return record
+            if action.operation == "call":
+                raise ActionError("transition", "An external call cannot be undone")
             if action.status != "verified":
                 raise ActionError("transition", f"Cannot roll back from {action.status}")
-            target = resolve_target(_root(action.workspace_root), action.path)
+            target = resolve_target(workspace_dir(action.workspace_root), action.path)
             if text_hash(read_optional_text(target)) != action.after_hash:
                 raise ActionError("stale", "The file changed after it was applied; not rolled back")
             if record.before_content is None:
@@ -243,6 +251,25 @@ class ActionService:
             if text_hash(read_optional_text(target)) != action.before_hash:
                 raise ActionError("failed", "Rollback did not restore the earlier content")
             return self._move(record, "rolled_back", {"actor": actor})
+
+    def start_call(self, action_id: str) -> ActionRecord:
+        """Mark an approved call as running, once; found already started, a crash cut it."""
+        with self._lock:
+            record = self._require(action_id)
+            if record.action.status != "approved":
+                return record
+            if any(e.type == "action.call_started" for e in self._store.audit_trail(action_id)):
+                return self._move(record, "failed", {"error": "interrupted; it may have run"})
+            self._audit(record, "action.call_started", {})
+            return record
+
+    def finish_call(self, action_id: str, error: str = "") -> ActionRecord:
+        """Record how a started call ended: `verified` means the tool reported success."""
+        with self._lock:
+            record = self._require(action_id)
+            if error:
+                return self._move(record, "failed", {"error": error[:500]})
+            return self._move(record, "verified", {"verification_hash": record.action.after_hash})
 
     # -- shared ------------------------------------------------------------------
 
@@ -268,17 +295,3 @@ class ActionService:
         facts = {"path": action.path, "operation": action.operation,
                  "proposal_hash": action.proposal_hash, "status": action.status}  # fmt: skip
         self._store.audit(action.id, type_, self._now(), {**facts, **payload})
-
-
-def _root(workspace_root: str) -> Path:
-    try:
-        root = Path(workspace_root).resolve(strict=True)
-    except OSError as error:
-        raise ActionError("invalid", "Workspace does not exist") from error
-    if not root.is_dir():
-        raise ActionError("invalid", "Workspace is not a directory")
-    return root
-
-
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()
