@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import sys
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -55,7 +56,7 @@ from taw.tools.browser_tool import register_browser_tool
 from taw.tools.builtin import register_builtin_tools
 from taw.tools.catalog import ToolCatalog
 from taw.tools.disclosure import register_more_tools
-from taw.tools.mcp_tools import McpTools, load_mcp_tools
+from taw.tools.mcp_tools import CALL_TIMEOUT_S, McpTools, load_mcp_tools
 from taw.tools.memory_tools import register_memory_tools
 from taw.tools.shell_tool import register_shell_tool
 from taw.tools.skill_tools import register_skill_tools
@@ -126,6 +127,8 @@ class Runtime:
     # Registered industry packs and which are in force; None when enterprise is off (5.22.4).
     industry: IndustryPacks | None = None
     _closers: list[Any] = field(default_factory=list)
+    # Settings pages may reload from several requests at once (agent.md 5.13).
+    _reloading: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     # Whether models come from the provider settings (False: adapters handed in, e.g. tests).
     configured: bool = True
@@ -144,19 +147,26 @@ class Runtime:
         """Re-read the provider settings and swap the models in (agent.md 5.13)."""
         if not self.configured:
             raise ValueError("This server runs on models handed in by code, not on settings")
-        self.fabric.adopt(from_config(load_provider_config(), self.fabric.store))
-        self.deps = replace(self.deps, model=self.fabric.adapter(self.fabric.default_model))
+        with self._reloading:
+            self.fabric.adopt(from_config(load_provider_config(), self.fabric.store))
+            self.deps = replace(self.deps, model=self.fabric.adapter(self.fabric.default_model))
 
     def reload_mcp(self) -> None:
-        """Reconnect MCP servers from the config file; their tools are replaced (agent.md 5.13)."""
-        if self.mcp:
-            self.deps.catalog.unregister(self.mcp.names)
-            self.mcp.close()
-            self._closers.remove(self.mcp.close)
-        self.mcp = load_mcp_tools(self.deps.catalog, refuse=_refuse(self.enterprise))
-        if self.mcp:
-            self._closers.append(self.mcp.close)
-        self.deps = replace(self.deps, extra_tools=self.mcp.names if self.mcp else ())
+        """Reconnect MCP servers from the config file; their tools are replaced (agent.md 5.13).
+
+        One reload at a time. The old servers are let go in the background, so a call
+        already running on one finishes (within its own timeout) rather than being cut."""
+        with self._reloading:
+            old = self.mcp
+            if old:
+                self.deps.catalog.unregister(old.names)
+                self._closers.remove(old.close)
+                threading.Thread(target=old.close, args=(CALL_TIMEOUT_S + 5,), daemon=True,
+                                 name="mcp-retire").start()  # fmt: skip
+            self.mcp = load_mcp_tools(self.deps.catalog, refuse=_refuse(self.enterprise))
+            if self.mcp:
+                self._closers.append(self.mcp.close)
+            self.deps = replace(self.deps, extra_tools=self.mcp.names if self.mcp else ())
 
     def close(self) -> None:
         for close in reversed(self._closers):

@@ -1,8 +1,12 @@
 """Transactional file actions: propose, approve, commit, verify, roll back (agent.md 5.6).
 
-Ported from TAW's Workspace Action. Pure rules only: the policy, the state
-machine, hashes and diffs. Nothing here touches the disk or a database, and the
-model never holds what an approval needs (the one-time nonce).
+Ported from TAW's Workspace Action. An external tool call that writes (a non-read-only
+MCP tool, agent.md 5.3) is an action too, operation "call": the same proposal, nonce
+and approval, then the call runs once; it cannot be rolled back.
+
+Pure rules only: the policy, the state machine, hashes and diffs. Nothing here
+touches the disk or a database, and the model never holds what an approval needs
+(the one-time nonce).
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ConfigDict
 
 Autonomy = Literal["observe", "propose", "execute_safe"]
-Operation = Literal["create", "replace"]
+Operation = Literal["create", "replace", "call"]
 ActionStatus = Literal[
     "proposed", "approved", "rejected", "verified", "stale", "failed", "rolled_back"
 ]
@@ -52,6 +56,12 @@ class PolicyDecision(BaseModel):
 
 def evaluate_policy(autonomy: Autonomy, operation: Operation) -> PolicyDecision:
     """Same table as TAW: observe never writes, a new file may run under execute_safe."""
+    if operation == "call":  # writes outside the workspace: never automatic, never undone
+        if autonomy == "observe":
+            reason = "Observe autonomy cannot call tools that write outside the workspace."
+            return PolicyDecision(effect="deny", risk="medium", reason=reason)
+        reason = "A call that writes outside the workspace runs only after explicit approval."
+        return PolicyDecision(effect="require_approval", risk="medium", reason=reason)
     risk: Literal["low", "medium"] = "low" if operation == "create" else "medium"
     if autonomy == "observe":
         reason = "Observe autonomy cannot propose or apply workspace writes."
@@ -152,6 +162,31 @@ def digest(text: str) -> str:
 def proposal_hash(shape: dict[str, Any]) -> str:
     """What an approval is bound to: the path, both contents, the diff and the policy."""
     return digest(json.dumps(shape, sort_keys=True, ensure_ascii=False))
+
+
+def call_text(arguments: dict[str, Any]) -> str:
+    """The exact arguments a call runs with: what the person reviews and what is stored."""
+    return json.dumps(arguments, ensure_ascii=False, indent=2, sort_keys=True)
+
+
+def call_record(  # noqa: PLR0913  (keyword-only facts of one call)
+    *, action_id: str, task_id: str | None, workspace_root: str, tool: str, text: str,
+    key: str, decision: PolicyDecision, now: float,
+) -> ActionRecord:  # fmt: skip
+    """A proposed external call; `path` names the tool, the arguments stand in for content."""
+    shape: dict[str, Any] = {
+        "id": action_id, "task_id": task_id, "root_identity": digest(workspace_root),
+        "path": tool, "operation": "call", "before_hash": None, "after_hash": digest(text),
+        "diff_hash": digest(text), "risk": decision.risk,
+        "policy_version": decision.policy_version, "idempotency_key": key,
+    }  # fmt: skip
+    action = FileAction.model_validate({
+        **{k: v for k, v in shape.items() if k != "root_identity"},
+        "workspace_root": workspace_root, "status": "proposed", "requires_approval": True,
+        "proposal_hash": proposal_hash(shape), "added_lines": len(text.splitlines()),
+        "removed_lines": 0, "created": now, "updated": now,
+    })  # fmt: skip
+    return ActionRecord(action=action, proposed_content=text, before_content=None, diff=text)
 
 
 def unified_diff(path: str, before: str | None, after: str) -> tuple[str, int, int]:

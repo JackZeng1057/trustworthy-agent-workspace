@@ -41,8 +41,16 @@ export interface Proposal {
   replaces?: number | null;
 }
 
+// An external tool call (agent.md 5.3) is an action too: approved, it runs once and cannot be undone.
+const CALL_STATUS: Record<string, [string, string]> = { verified: ["已执行", "green"], failed: ["执行失败", "red"] };
+
+export const statusOf = (a: { operation: string; status: string }): [string, string] =>
+  (a.operation === "call" && CALL_STATUS[a.status]) || ACTION_STATUS[a.status] || [a.status, ""];
+
 export const actionTitle = (a: Action) =>
-  `${a.operation === "create" ? "新建" : "修改"} ${a.path}（+${a.added_lines} −${a.removed_lines}）`;
+  a.operation === "call"
+    ? `调用外部工具 ${a.path}（执行后不能撤销）`
+    : `${a.operation === "create" ? "新建" : "修改"} ${a.path}（+${a.added_lines} −${a.removed_lines}）`;
 
 export async function decideAction(action: Action, approve: boolean): Promise<any> {
   if (!approve) return post(`/actions/${action.id}/reject`);

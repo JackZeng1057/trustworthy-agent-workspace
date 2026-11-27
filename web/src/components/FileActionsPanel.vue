@@ -3,7 +3,7 @@
 import { onMounted, ref } from "vue";
 import { api, errorText, post } from "../api";
 import { clock, folderName } from "../format";
-import { ACTION_STATUS, type Action, actionTitle, decideAction } from "../stores/decisions";
+import { type Action, actionTitle, decideAction, statusOf } from "../stores/decisions";
 import DiffBlock from "./DiffBlock.vue";
 import PageFrame from "./PageFrame.vue";
 
@@ -45,10 +45,10 @@ function undo(row: Row) { // the second click confirms; no native dialog
           <div class="what"><b>{{ actionTitle(row.action) }}</b>
             <small>{{ folderName(row.action.workspace_root) }} · {{ clock(row.action.updated) }}{{
               row.action.decided_by ? ` · ${row.action.decided_by}` : "" }}</small></div>
-          <span :class="`badge ${ACTION_STATUS[row.action.status]?.[1] || ''}`">
-            {{ ACTION_STATUS[row.action.status]?.[0] || row.action.status }}</span>
+          <span :class="`badge ${statusOf(row.action)[1]}`">
+            {{ statusOf(row.action)[0] }}</span>
           <button type="button" class="ghost" @click="show(row)">查看改动</button>
-          <button v-if="row.action.status === 'verified'" type="button" class="ghost warn"
+          <button v-if="row.action.status === 'verified' && row.action.operation !== 'call'" type="button" class="ghost warn"
                   :title="`把 ${row.action.path} 恢复成修改前的样子`" @click="undo(row)">
             {{ row.armed ? "确认撤销？" : "撤销" }}</button>
           <template v-if="row.action.status === 'proposed'">

@@ -102,7 +102,7 @@ class OpenAICompatibleModel:
 
         def expire() -> None:
             expired.set()
-            _cut(chunks)
+            cut_stream(chunks)
 
         timer = threading.Timer(self.deadline_s, expire)
         timer.daemon = True
@@ -153,8 +153,8 @@ def _ignore(_text: str) -> None:
     return None
 
 
-def _cut(chunks: Any) -> None:
-    """Shut the stream's socket from another thread, then close the stream."""
+def cut_stream(chunks: Any) -> None:
+    """Shut the stream's socket from another thread, then close the stream (also Anthropic's)."""
     network = getattr(chunks, "response", None)
     stream = network.extensions.get("network_stream") if network is not None else None
     sock = stream.get_extra_info("socket") if stream is not None else None

@@ -54,12 +54,14 @@ class _Gate:
         record = self.runner.runtime.actions.get(action_id)
         if record is None:
             raise HTTPException(404, "Unknown action")
-        self.settings.workspace(record.action.workspace_root)
+        if record.action.workspace_root:  # an external call may belong to no workspace (5.3)
+            self.settings.workspace(record.action.workspace_root)
         return record
 
     def allowed(self, record: ActionRecord) -> bool:
         try:
-            self.settings.workspace(record.action.workspace_root)
+            if record.action.workspace_root:
+                self.settings.workspace(record.action.workspace_root)
         except HTTPException:
             return False
         return True
