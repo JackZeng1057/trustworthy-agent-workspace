@@ -131,3 +131,33 @@ def test_read_only_tasks_are_not_offered_the_write_tools(
     rt = runtime(model)
     run_contract(make_contract("look", workspace_root=str(workspace)), rt.deps, rt.saver)
     assert not model.offered() & {"propose_file_write", "propose_file_edit"}
+
+
+class _Terminal:
+    """Just enough of a chat session for `chat_actions.review`: scripted replies, kept output."""
+
+    def __init__(self, actions: ActionService, replies: list[str]) -> None:
+        self.runtime = self
+        self.actions, self.actor, self.color = actions, "user:test", False
+        self.replies = replies
+        self.said: list[str] = []
+
+    def say(self, text: str, _tone: str = "") -> None:
+        self.said.append(text)
+
+    def read(self, _prompt: str) -> str:
+        return self.replies.pop(0)
+
+
+def test_the_terminal_approves_only_what_it_showed_in_full(tmp_path: Path, workspace: Path) -> None:
+    from taw.chat_actions import DIFF_LINES, review  # noqa: PLC0415
+
+    actions = service(tmp_path)
+    long = "".join(f"line {i}\n" for i in range(DIFF_LINES + 20))
+    record = actions.propose(Proposal(str(workspace), "notes.md", long, "propose", task_id="t1"))
+    yes = _Terminal(actions, ["y"])
+    assert review(yes, "t1") is False  # type: ignore[arg-type]  # left undecided, not approved
+    assert actions.get(record.action.id).action.status == "proposed"  # type: ignore[union-attr]
+    assert any("taw action approve" in line for line in yes.said)
+    assert review(_Terminal(actions, ["n"]), "t1") is True  # type: ignore[arg-type]
+    assert actions.get(record.action.id).action.status == "rejected"  # type: ignore[union-attr]

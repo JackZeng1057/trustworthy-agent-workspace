@@ -43,7 +43,7 @@ def _show(record: ActionRecord) -> None:
     action = record.action
     print(f"{action.id}  {STATUS.get(action.status, action.status)}  {describe(record)}")
     print(f"  工作区 {action.workspace_root} · 任务 {action.task_id or '无'}")
-    print(render_diff(record.diff, sys.stdout.isatty()))
+    print(render_diff(record.diff, sys.stdout.isatty(), limit=None))  # all of it, before a yes
 
 
 def _approve(actions: ActionService, record: ActionRecord, assume_yes: bool, actor: str) -> None:
