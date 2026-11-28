@@ -167,9 +167,12 @@ class Runtime:
             return result
 
     def _reload_models_locked(self) -> None:
-        self.fabric.adopt(from_config(load_provider_config(), self.fabric.store))
-        model = self.fabric.adapter(self.fabric.default_model)
-        self.deps = replace(self.deps, model=model, provider=active())
+        # A new fabric, never the old one changed in place: tasks already running hold the
+        # old one in their deps, so their remaining turns stay on the provider they began on.
+        fabric = from_config(load_provider_config(), self.fabric.store)
+        model = fabric.adapter(fabric.default_model)
+        self.fabric = fabric
+        self.deps = replace(self.deps, model=model, fabric=fabric, provider=active())
 
     def reload_mcp(self) -> None:
         """Reconnect MCP servers from the config file; their tools are replaced (agent.md 5.13).
