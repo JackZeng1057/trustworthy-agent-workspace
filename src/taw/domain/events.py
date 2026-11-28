@@ -12,6 +12,7 @@ EventType = Literal[
     "run.started",
     "model.requested",
     "model.completed",
+    "model.failed",
     "tool.called",
     "tool.completed",
     "artifact.created",

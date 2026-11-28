@@ -101,8 +101,9 @@ def _edit(args: EditInput, context: ToolContext) -> Any:
 
 
 _WRITE = (
-    "Propose creating a text file or replacing a whole one. Nothing is written until the "
-    "user approves; the result gives the outcome."
+    "Propose creating a text file or replacing a whole one. Only a new plain document may "
+    "apply at once (execute_safe); anything else waits for the user. An applied write can "
+    "be rolled back; the result gives the outcome."
 )
 _EDIT = (
     "Propose replacing one exact passage of an existing file (cheaper than rewriting it). "
