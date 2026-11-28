@@ -22,8 +22,10 @@ from taw.adapters.provider_file import overlay_path, overridden, read_overlay
 from taw.chat import ChatSession
 from taw.chat_agents import agents
 from taw.chat_computer import computer
+from taw.chat_provider import shell as provider_shell
 from taw.chat_skills import show_rules, show_skills
 from taw.chat_tools import doctor, files, mcp, tools
+from taw.cli_probe import probe
 from taw.runtime import home_dir, open_runtime
 
 Handler = Callable[[list[str]], int]
@@ -177,6 +179,8 @@ def _serve(argv: list[str]) -> int:
 
 INFO: dict[str, Handler] = {
     "doctor": slash(doctor),
+    "probe": probe,
+    "provider": provider_shell,
     "tools": slash(tools, drop=("list",)),
     "mcp": slash(mcp, drop=("status",)),
     "skills": slash(show_skills, drop=("list",)),

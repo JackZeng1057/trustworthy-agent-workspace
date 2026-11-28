@@ -7,10 +7,13 @@ import { app, refreshInfo } from "../stores/app";
 import InfoRows from "./InfoRows.vue";
 import ModelCards from "./ModelCards.vue";
 import PageFrame from "./PageFrame.vue";
+import ProviderProfiles from "./ProviderProfiles.vue";
 
 interface Settings { base_url: string; default_model: string; configured: boolean; overridden: string[]; file: string;
   key_saved_here: boolean; models: { id: string; context_limit_tokens: number; images: string; documents: string }[] }
 const data = ref<Settings | null>(null);
+const profiles = ref<InstanceType<typeof ProviderProfiles> | null>(null);
+const cards = ref(0); // bumped after a change: the model cards load once, so they are rebuilt
 const f = ref({ url: "", key: "", models: "", fallback: "", limit: "", images: "", documents: "" });
 const problem = ref("");
 const saving = ref(false);
@@ -37,11 +40,18 @@ async function save() {
     await send("PUT", "/ui/config/provider", body);
     await refreshInfo();
     await load();
+    await profiles.value?.load(); // the profile in use may now differ from its file
+    cards.value += 1;
   } catch (error) {
     problem.value = `没有保存：${errorText(error)}`;
   } finally {
     saving.value = false;
   }
+}
+async function switched() {
+  await refreshInfo();
+  await load();
+  cards.value += 1;
 }
 const summary = (d: Settings): [string, string][] => [["Base URL", d.base_url || "—"], ["默认模型", d.default_model],
   ["上下文上限", `${tokens(app.info!.context_limit)} Token`],
@@ -50,6 +60,7 @@ const summary = (d: Settings): [string, string][] => [["Base URL", d.base_url ||
 
 <template>
   <PageFrame eyebrow="Local Provider" title="模型服务配置" lead="改完保存立即生效，不用重启。密钥只写不读：页面和接口都拿不到它。">
+    <ProviderProfiles ref="profiles" @changed="switched" />
     <section class="card">
       <h2>当前设置</h2>
       <template v-if="data">
@@ -75,6 +86,6 @@ const summary = (d: Settings): [string, string][] => [["Base URL", d.base_url ||
     </section>
     <h2 class="section-title">可用模型与战绩</h2>
     <p class="lead">自动选模型：先按硬条件筛掉不合适的，再按规则打分；同类任务攒够 5 次记录后，实测战绩也计入。</p>
-    <ModelCards />
+    <ModelCards :key="cards" />
   </PageFrame>
 </template>

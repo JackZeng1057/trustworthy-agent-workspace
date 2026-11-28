@@ -53,6 +53,35 @@ then a rule score, then measured results once a model has five runs of that kind
 `/good`, `/bad`; `taw models`). With `TAW_ESCALATION_MODEL` set to one of them, tasks still start on the
 cheaper default and only a retry after a failed answer check runs on the stronger model.
 
+Before using a new endpoint, a relay above all, run `taw probe [model…]`: a few small real calls per
+model (about 10k input tokens) check that it answers, reports token usage, calls a tool with the right
+arguments, reads the tool's result and hits the prompt cache, and note settings that do not fit the
+model (a Claude model over the OpenAI-compatible protocol loses its cache; a PDF sent to DeepSeek
+through a relay is refused). The exit code is 1 when a check failed.
+
+Several providers can be kept side by side as profiles in `~/.taw/providers/` (owner-only, keys
+included): `taw provider save NAME` keeps the settings in force, `taw provider add NAME --base-url …
+--model …` asks for a new key without echoing it, and `taw provider use NAME` (`/provider use` in the
+terminal chat, the "Provider 配置" page) switches at once. A profile in force is complete on its own:
+`config.env` then supplies no provider setting, so nothing of the previous provider carries over.
+`taw -p … --provider NAME` and `taw probe --provider NAME` use one for that run only.
+
+On the "Provider 配置" page each profile is a card, the one in use first. A card shows:
+
+- who sees the requests sent through it: the model maker itself, a third party, or this computer;
+- its last check;
+- its calls, tokens, cache hits and latest failure over the last 30 days.
+
+Each model call records the profile it went through, so these counts are per profile.
+
+"+ 添加服务商" starts from a preset (DeepSeek, Anthropic, OpenAI, Kimi, GLM, 百炼, 硅基流动, OpenRouter,
+Ollama, LM Studio, or a custom relay). The form previews the profile before saving, and the key is
+write-only. Editing keeps the stored key, but a profile whose address changes needs its key again.
+
+"检测" runs the `taw probe` checks on the profile's default model, about 10k input tokens, and keeps
+the result on the card. Switches are logged, keys never, in `~/.taw/providers/history.jsonl`. The
+profile in use cannot be deleted.
+
 Small tasks stay small: the tools for writing files, keeping notes, saving skills and running commands are
 shown only when the request asks for that kind of work (otherwise one short `more_tools` call brings them),
 a small workspace's file list comes with the request, and CSV/TSV files get an exact `aggregate_table`

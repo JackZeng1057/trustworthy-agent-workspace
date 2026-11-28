@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 from taw import action_cli, memory_cli
 from taw.adapters.enterprise_file import EnterpriseFileError
+from taw.adapters.provider_profiles import profile_path
 from taw.chat import chat
 from taw.chat_actions import AUTONOMY, parse_autonomy
 from taw.chat_models import table
@@ -29,12 +31,15 @@ from taw.runtime import Runtime, open_runtime
 MODES = ("general", "work", "research", "docs")
 USAGE = """subcommands (task, artifact and change ids may be shortened):
   conversation  taw · taw -c (continue the latest chat) · taw -p 问题 · taw --resume 任务
-  setup         taw init · taw doctor · taw config [show] · taw serve · taw version
+  setup         taw init · taw doctor · taw probe [模型…] · taw config [show] · taw serve
+                taw version
   tasks         taw task list [数量] | show 任务 | run 问题… | resume 任务 · taw ask 问题…
                 taw artifact show 存档
                 taw capsule pack 任务 [路径] | verify 路径 | rerun 模型 路径
   file changes  taw action list | show | approve | reject | rollback 编号
   models, tools taw models [list] · taw tools [list]
+                taw provider [list] | add | save | use | show | remove 名称
+                taw -p 问题 --provider 名称 · taw probe --provider 名称（只对这一次生效）
                 taw mcp [status] | add | add-readonly | remove
   memory        taw memory list | add | approve | reject | forget
   skills        taw skills [list] | yes | no | undo | on | off · taw packs [list]
@@ -94,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main(argv: list[str]) -> int:
+    argv = _one_run_provider(argv)
     routed = _route(argv)
     if not isinstance(routed, list):
         handler, rest = routed
@@ -126,6 +132,27 @@ def _main(argv: list[str]) -> int:
     if note and not args.json:
         print(f"[{note}]", file=sys.stderr)
     return 0 if result.status == "completed" else 1
+
+
+def _one_run_provider(argv: list[str]) -> list[str]:
+    """`--provider NAME` with `-p` or `probe`: that profile's settings for this run only.
+
+    The profile file stands in for provider.env in this process. Only one-off runs take it:
+    a chat or the page could write settings back, and must not write into a profile."""
+    if "--provider" not in argv:
+        return argv
+    at = argv.index("--provider")
+    if at + 1 >= len(argv):
+        raise SystemExit("--provider needs a profile name")
+    if argv[:1] != ["probe"] and not {"-p", "--prompt", "ask"} & set(argv):
+        raise SystemExit(
+            "--provider works with taw -p / taw ask / taw probe; to switch: taw provider use"
+        )
+    path = profile_path(argv[at + 1])
+    if not path.is_file():
+        raise SystemExit(f"no provider profile named {argv[at + 1]} (taw provider list)")
+    os.environ["TAW_PROVIDER_FILE"] = str(path)
+    return argv[:at] + argv[at + 2 :]
 
 
 def _route(argv: list[str]) -> tuple[Handler, list[str]] | list[str]:

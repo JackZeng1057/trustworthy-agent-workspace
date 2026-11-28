@@ -28,6 +28,7 @@ from taw.adapters.mcp_config import (
 from taw.adapters.provider_file import overlay_path, overridden, read_overlay, write_overlay
 from taw.env import env
 from taw.web.identity import requiring
+from taw.web.profile_routes import mount_profiles
 
 if TYPE_CHECKING:
     from taw.api import ApiSettings, TaskRunner
@@ -85,6 +86,7 @@ def mount_config(
     ]  # agent.md 5.22.1
     _mount_mcp(app, runner, guarded, changing)
     _mount_provider(app, runner, guarded, changing)
+    mount_profiles(app, runner, guarded, changing)
 
 
 def _mount_mcp(app: FastAPI, runner: TaskRunner, guarded: list[Any], changing: list[Any]) -> None:
@@ -178,8 +180,7 @@ def _mount_provider(
         values = _merged(request, current)
         try:
             load_provider_config(overlay=values)  # refuse what would not load
-            write_overlay(values)
-            runner.runtime.reload_models()
+            runner.runtime.swap_provider(lambda: write_overlay(values))
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
         return _provider_view(runner)

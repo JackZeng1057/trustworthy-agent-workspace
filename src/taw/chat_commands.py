@@ -15,6 +15,7 @@ from taw.chat_chats import delete, show_chats, switch
 from taw.chat_computer import computer
 from taw.chat_memory import forget, remember, show_memory
 from taw.chat_models import choose_model, verdict
+from taw.chat_provider import provider
 from taw.chat_skills import MODES, mode_command, show_rules, show_skills
 from taw.chat_tools import clear, doctor, files, mcp, tools
 from taw.chat_view import HELP, context_panel, tokens
@@ -70,6 +71,7 @@ _COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
     "/forget": forget,
     "/model": choose_model,
     "/models": choose_model,
+    "/provider": provider,
     "/good": lambda session, _arg: verdict(session, True),
     "/bad": lambda session, _arg: verdict(session, False),
     "/chats": show_chats,

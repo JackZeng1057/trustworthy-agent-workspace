@@ -14,7 +14,28 @@ from pathlib import Path
 import pytest
 from scripted import ScriptedModel
 
+from taw.adapters.provider_file import FIELDS
 from taw.runtime import Runtime, open_runtime
+
+_HOST_SETTINGS = (
+    *FIELDS,
+    "TAW_EXECUTOR_OCI_IMAGE",
+    "TAW_TEST_COMMAND",
+    "TAW_TEST_OCI_IMAGE",
+    "TAW_BROWSER_DRIVER_URL",
+    "TAW_BROWSER_ALLOWED_ORIGINS",
+)
+
+
+@pytest.fixture(autouse=True)
+def isolate_host_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep host ~/.taw files and provider env vars out of every public offline test."""
+    home = tmp_path / "taw_home"
+    monkeypatch.setenv("TAW_HOME", str(home))
+    monkeypatch.setenv("TAW_CONFIG_PATH", str(tmp_path / "no-config.env"))
+    monkeypatch.setenv("TAW_PROVIDER_FILE", str(home / "provider.env"))
+    for key in _HOST_SETTINGS:
+        monkeypatch.delenv(key, raising=False)
 
 
 @pytest.fixture
