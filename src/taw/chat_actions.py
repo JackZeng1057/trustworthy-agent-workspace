@@ -21,7 +21,7 @@ YES = frozenset({"y", "yes", "是", "批准", "好"})
 AUTONOMY: dict[Autonomy, str] = {
     "observe": "只读",
     "propose": "修改需批准",
-    "execute_safe": "新文件自动，覆盖需批准",
+    "execute_safe": "新文档自动，代码配置和覆盖需批准",
 }
 STATUS = {
     "proposed": "等待批准",

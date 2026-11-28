@@ -26,7 +26,7 @@ ActionStatus = Literal[
 ]
 Effect = Literal["deny", "allow", "require_approval"]
 
-POLICY_VERSION = "action-policy-v1"
+POLICY_VERSION = "action-policy-v2"  # v2: execute_safe auto-applies documents only
 MAX_TEXT_BYTES = 1_048_576
 # A decision is still owed for these; every other status is final for the run.
 UNDECIDED: frozenset[str] = frozenset({"proposed"})
@@ -54,26 +54,49 @@ class PolicyDecision(BaseModel):
     policy_version: str = POLICY_VERSION
 
 
-def evaluate_policy(autonomy: Autonomy, operation: Operation) -> PolicyDecision:
-    """Same table as TAW: observe never writes, a new file may run under execute_safe."""
+# A new file applies by itself under execute_safe only when nothing will run it or
+# read it as instructions: a plain document, outside hidden folders (.github,
+# .vscode, a venv), and not a file other agents load as their own rules.
+AUTO_SUFFIXES = frozenset({".md", ".txt", ".csv", ".log", ".rst"})
+STEERING_NAMES = frozenset(
+    {"agents.md", "agent.md", "claude.md", "gemini.md", "copilot-instructions.md"}
+)
+INSTALL_LISTS = ("requirements", "constraints")  # pip -r would install what they name
+
+
+def auto_safe(path: str) -> bool:
+    """Whether a new file at `path` is a document no tool runs. Case-folded, as on macOS."""
+    parts = [part.casefold() for part in re.split(r"[\\/]+", path) if part]
+    if not parts or any(part.startswith(".") for part in parts):
+        return False
+    stem, dot, suffix = parts[-1].rpartition(".")
+    return (bool(dot) and f".{suffix}" in AUTO_SUFFIXES and parts[-1] not in STEERING_NAMES
+            and not stem.startswith(INSTALL_LISTS))  # fmt: skip
+
+
+def evaluate_policy(autonomy: Autonomy, operation: Operation, path: str = "") -> PolicyDecision:
+    """Observe never writes; under execute_safe only a new plain document applies by itself."""
     if operation == "call":  # writes outside the workspace: never automatic, never undone
         if autonomy == "observe":
             reason = "Observe autonomy cannot call tools that write outside the workspace."
             return PolicyDecision(effect="deny", risk="medium", reason=reason)
         reason = "A call that writes outside the workspace runs only after explicit approval."
         return PolicyDecision(effect="require_approval", risk="medium", reason=reason)
-    risk: Literal["low", "medium"] = "low" if operation == "create" else "medium"
+    risk: Literal["low", "medium"] = (
+        "low" if operation == "create" and auto_safe(path) else "medium"
+    )
     if autonomy == "observe":
         reason = "Observe autonomy cannot propose or apply workspace writes."
         return PolicyDecision(effect="deny", risk=risk, reason=reason)
     if autonomy == "execute_safe" and risk == "low":
-        reason = "A new local text file is reversible and may apply under execute_safe."
+        reason = "A new plain document is reversible and nothing runs it; it may apply."
         return PolicyDecision(effect="allow", risk=risk, reason=reason)
-    reason = (
-        "Propose autonomy requires explicit approval before commit."
-        if autonomy == "propose"
-        else "Replacing an existing file requires explicit approval."
-    )
+    if autonomy == "propose":
+        reason = "Propose autonomy requires explicit approval before commit."
+    elif operation == "create":
+        reason = "A new code, config or hidden file may run or steer tools; it needs approval."
+    else:
+        reason = "Replacing an existing file requires explicit approval."
     return PolicyDecision(effect="require_approval", risk=risk, reason=reason)
 
 
