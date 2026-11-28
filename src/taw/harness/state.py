@@ -92,6 +92,9 @@ class RunDeps:
     # None: enterprise features are off. Otherwise every task and guarded tool call is
     # checked against the creator's roles and the organization policy (agent.md 5.22.1).
     enterprise: Enterprise | None = None
+    # The provider profile in force (adapters/provider_profiles.py), "" when none: each
+    # model call records it, so usage and failures add up per profile on the page.
+    provider: str = ""
 
 
 def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:

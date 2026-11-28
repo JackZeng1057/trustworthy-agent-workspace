@@ -5,5 +5,6 @@ import "./styles/base.css";
 import "./styles/sidebar.css";
 import "./styles/chat.css";
 import "./styles/pages.css";
+import "./styles/providers.css";
 
 createApp(App).mount("#app");

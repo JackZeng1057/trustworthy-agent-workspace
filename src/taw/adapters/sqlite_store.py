@@ -137,5 +137,30 @@ class SqliteStore:
             ).fetchone()
         return None if row is None else str(row[0])
 
+    def provider_usage(self, since: float) -> dict[str, dict[str, Any]]:
+        """Per provider profile since `since`: calls, tokens, failures and the latest of each."""
+        done = (
+            "SELECT json_extract(payload, '$.provider') AS p, count(*), "
+            "sum(json_extract(payload, '$.usage.input_tokens')), "
+            "sum(json_extract(payload, '$.usage.cached_input_tokens')), "
+            "sum(json_extract(payload, '$.usage.output_tokens')), max(at) "
+            "FROM events WHERE type = 'model.completed' AND at >= ? AND p != '' GROUP BY p"
+        )
+        failed = (  # SQLite takes the other columns from the row holding max(at)
+            "SELECT json_extract(payload, '$.provider') AS p, count(*), max(at), "
+            "json_extract(payload, '$.error') FROM events "
+            "WHERE type = 'model.failed' AND at >= ? AND p != '' GROUP BY p"
+        )
+        with self._lock:
+            ok, bad = (self._conn.execute(sql, (since,)).fetchall() for sql in (done, failed))
+        found: dict[str, dict[str, Any]] = {}
+        for name, calls, given, cached, wrote, last in ok:
+            found[name] = {"calls": calls, "input_tokens": given or 0, "output_tokens": wrote or 0,
+                           "cached_input_tokens": cached or 0, "last_ok": last}  # fmt: skip
+        for name, count, last, error in bad:
+            found.setdefault(name, {"calls": 0}).update(failures=count, last_failure=last,
+                                                        last_error=error)  # fmt: skip
+        return found
+
     def close(self) -> None:
         self._conn.close()

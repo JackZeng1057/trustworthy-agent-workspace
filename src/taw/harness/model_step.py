@@ -31,6 +31,7 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         {
             "call": counters["model_calls"],
             "model": model.model_id,
+            "provider": deps.provider,
             "tools": [spec.name for spec in request.tools],
         },
     )
@@ -39,6 +40,9 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     except Exception as error:  # provider failures end the run; they are not the model's to fix
         if deps.fabric:  # the next task is routed elsewhere for a while (agent.md 5.8)
             deps.fabric.mark_failed(model.model_id)
+        failure = {"call": counters["model_calls"], "model": model.model_id,
+                   "provider": deps.provider, "error": str(error)[:300]}  # fmt: skip
+        deps.store.append(state["task_id"], "model.failed", failure)
         return {"counters": counters, "status": "failed", "error": f"Provider error: {error}"}
 
     _completed(state, deps, counters["model_calls"], response, timing)
@@ -111,6 +115,7 @@ def _completed(
 ) -> None:
     payload: dict[str, Any] = {
         "call": call,
+        "provider": deps.provider,
         "finish_reason": response.finish_reason,
         "tool_calls": [c["name"] for c in response.tool_calls],
         "usage": response.usage.model_dump(),

@@ -46,7 +46,8 @@ def _ended(payload: dict[str, Any]) -> dict[str, Any]:
 TASK_EVENTS: dict[str, Detail] = {
     "run.started": _started,
     "model.routed": _pick("selected", "category"),
-    "model.completed": _pick("call", "finish_reason", "tool_calls", "usage"),
+    "model.completed": _pick("call", "provider", "finish_reason", "tool_calls", "usage"),
+    "model.failed": _pick("call", "model", "provider", "error"),
     "tool.called": _pick("name"),
     "tool.completed": lambda p: {
         "name": p.get("name"),

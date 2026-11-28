@@ -47,6 +47,7 @@ COMMANDS = {
     "/attach": "附一个文件随下一个问题发出",
     "/attachments": "看待发送的附件；clear 清空",
     "/model": "看模型和战绩；固定一个；auto",
+    "/provider": "服务商档案：list / save / use / show / remove",
     "/good": "上一个回答答得好",
     "/bad": "上一个回答答得不好",
     "/tools": "看工具目录",
