@@ -14,6 +14,12 @@ from pathlib import Path
 from taw.adapters.workspace import SKIPPED_DIRS, TEXT_EXTENSIONS
 from taw.domain.actions import MAX_TEXT_BYTES, ActionError
 
+# Compared case-folded: on macOS `.VENV` is `.venv`. A Python environment is refused
+# under any name (it holds `pyvenv.cfg`): a file there runs whenever that Python starts.
+BLOCKED_DIRS = frozenset(
+    {*(name.casefold() for name in SKIPPED_DIRS), "venv", "site-packages", "dist-packages"}
+)
+
 
 def workspace_dir(workspace_root: str) -> Path:
     """The workspace an action belongs to, resolved; it must be an existing directory."""
@@ -26,12 +32,16 @@ def workspace_dir(workspace_root: str) -> Path:
     return root
 
 
-def resolve_target(root: Path, relative_path: str) -> Path:
-    """The file a proposal names, only when writing it cannot leave or harm the workspace."""
+def resolve_target(root: Path, relative_path: str, *, undoing: bool = False) -> Path:
+    """The file a proposal names, only when writing it cannot leave or harm the workspace.
+
+    `undoing` puts back what a recorded action replaced, so the folders closed to new
+    writes stay open to it: a change made before they were closed can still be undone.
+    """
     parts = Path(relative_path).parts
     if not parts or "\x00" in relative_path or Path(relative_path).is_absolute() or ".." in parts:
         raise ActionError("invalid", f"Path must be relative to the workspace: {relative_path}")
-    if any(part in SKIPPED_DIRS for part in parts):
+    if not undoing and any(part.casefold() in BLOCKED_DIRS for part in parts):
         raise ActionError("invalid", f"Writes under {parts[0]} are not allowed: {relative_path}")
     candidate = root / relative_path
     if candidate.suffix.lower() not in TEXT_EXTENSIONS:
@@ -42,6 +52,9 @@ def resolve_target(root: Path, relative_path: str) -> Path:
     resolved = existing.resolve()
     if resolved != root and root not in resolved.parents:
         raise ActionError("invalid", f"Path is outside the workspace: {relative_path}")
+    inside = (resolved, *(p for p in resolved.parents if p == root or root in p.parents))
+    if not undoing and any((folder / "pyvenv.cfg").exists() for folder in inside):
+        raise ActionError("invalid", f"Writes inside a Python environment: {relative_path}")
     if candidate.is_symlink() or (candidate.exists() and not candidate.is_file()):
         raise ActionError("invalid", f"Not a regular file: {relative_path}")
     return candidate

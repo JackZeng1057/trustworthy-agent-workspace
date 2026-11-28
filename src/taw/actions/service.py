@@ -16,12 +16,7 @@ from collections.abc import Callable
 from typing import Any
 
 from taw.actions.requests import CallProposal, Challenge, Proposal
-from taw.adapters.workspace_write import (
-    atomic_write_text,
-    read_optional_text,
-    resolve_target,
-    workspace_dir,
-)
+from taw.adapters import workspace_write as disk
 from taw.domain.actions import (
     MAX_TEXT_BYTES,
     UNDECIDED,
@@ -31,7 +26,9 @@ from taw.domain.actions import (
     ActionStore,
     AuditEntry,
     FileAction,
+    Operation,
     apply_edit,
+    auto_safe,
     call_record,
     call_text,
     digest,
@@ -74,7 +71,8 @@ class ActionService:
 
     def edited(self, workspace_root: str, path: str, old_text: str, new_text: str) -> str:
         """The file's text with one exact replacement applied (for `propose_file_edit`)."""
-        before = read_optional_text(resolve_target(workspace_dir(workspace_root), path))
+        target = disk.resolve_target(disk.workspace_dir(workspace_root), path)
+        before = disk.read_optional_text(target)
         if before is None:
             raise ActionError("invalid", f"File does not exist: {path}")
         return apply_edit(before, old_text, new_text)
@@ -84,9 +82,10 @@ class ActionService:
     def propose(self, proposal: Proposal) -> ActionRecord:
         if len(proposal.content.encode()) > MAX_TEXT_BYTES:
             raise ActionError("invalid", f"Proposed text exceeds {MAX_TEXT_BYTES} bytes")
-        root = workspace_dir(proposal.workspace_root)
-        before = read_optional_text(resolve_target(root, proposal.path))
-        decision = evaluate_policy(proposal.autonomy, "create" if before is None else "replace")
+        root = disk.workspace_dir(proposal.workspace_root)
+        before = disk.read_optional_text(disk.resolve_target(root, proposal.path))
+        operation: Operation = "create" if before is None else "replace"
+        decision = evaluate_policy(proposal.autonomy, operation, proposal.path)
         if decision.effect == "deny":
             raise ActionError("denied", decision.reason)
         if before == proposal.content:
@@ -125,7 +124,7 @@ class ActionService:
         self, proposal: Proposal, root: str, before: str | None, key: str
     ) -> ActionRecord:
         operation = "create" if before is None else "replace"
-        decision = evaluate_policy(proposal.autonomy, operation)  # type: ignore[arg-type]
+        decision = evaluate_policy(proposal.autonomy, operation, proposal.path)  # type: ignore[arg-type]
         diff, added, removed = unified_diff(proposal.path, before, proposal.content)
         now, action_id = self._now(), str(uuid.uuid4())
         shape: dict[str, Any] = {
@@ -212,15 +211,18 @@ class ActionService:
                 raise ActionError("transition", "An external call is run, not committed")
             if action.status != "approved":
                 raise ActionError("transition", f"Cannot commit from {action.status}")
-            target = resolve_target(workspace_dir(action.workspace_root), action.path)
-            current = text_hash(read_optional_text(target))
+            if record.decided_by == AUTO_ACTOR and not auto_safe(action.path):  # approved by v1
+                self._move(record, "stale", {"reason": "auto-approval no longer allowed"})
+                raise ActionError("stale", "A person must approve this file now; propose it again")
+            target = disk.resolve_target(disk.workspace_dir(action.workspace_root), action.path)
+            current = text_hash(disk.read_optional_text(target))
             if current not in (action.before_hash, action.after_hash):
                 self._move(record, "stale", {"expected": action.before_hash, "actual": current})
                 raise ActionError("stale", "The file changed after the proposal; propose again")
             try:
                 if current != action.after_hash:  # else a crash interrupted an earlier commit
-                    atomic_write_text(target, record.proposed_content)
-                verification = text_hash(read_optional_text(target))
+                    disk.atomic_write_text(target, record.proposed_content)
+                verification = text_hash(disk.read_optional_text(target))
             except OSError as error:
                 self._move(record, "failed", {"error": str(error)[:500]})
                 raise ActionError("failed", f"Write failed: {error}") from error
@@ -241,14 +243,15 @@ class ActionService:
                 raise ActionError("transition", "An external call cannot be undone")
             if action.status != "verified":
                 raise ActionError("transition", f"Cannot roll back from {action.status}")
-            target = resolve_target(workspace_dir(action.workspace_root), action.path)
-            if text_hash(read_optional_text(target)) != action.after_hash:
+            root = disk.workspace_dir(action.workspace_root)
+            target = disk.resolve_target(root, action.path, undoing=True)
+            if text_hash(disk.read_optional_text(target)) != action.after_hash:
                 raise ActionError("stale", "The file changed after it was applied; not rolled back")
             if record.before_content is None:
                 target.unlink()
             else:
-                atomic_write_text(target, record.before_content)
-            if text_hash(read_optional_text(target)) != action.before_hash:
+                disk.atomic_write_text(target, record.before_content)
+            if text_hash(disk.read_optional_text(target)) != action.before_hash:
                 raise ActionError("failed", "Rollback did not restore the earlier content")
             return self._move(record, "rolled_back", {"actor": actor})
 

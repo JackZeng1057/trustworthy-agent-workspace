@@ -16,7 +16,7 @@ const MODES: [string, string, string][] = [
 ];
 const AUTONOMY: [string, string, string][] = [
   ["propose", "修改需批准", "Agent 可以提议改文件；每一处都要你批准才写入"],
-  ["execute_safe", "新文件自动", "新建文件直接写入；覆盖已有文件仍要你批准"],
+  ["execute_safe", "新文档自动", "新建 .md/.txt 等普通文档直接写入；代码、配置、隐藏目录和覆盖已有文件仍要你批准"],
   ["observe", "只读", "只能列出、读取、统计、搜索文件，不能提议修改"],
 ];
 
