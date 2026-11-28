@@ -18,6 +18,7 @@ from taw.adapters.provider_profiles import active, read_profile
 from taw.domain.contract import make_contract
 from taw.domain.messages import ModelRequest, ModelResponse
 from taw.harness.graph import run_contract
+from taw.harness.state import model_of
 from taw.runtime import Runtime
 
 KEY = "sk-page-test-key-never-shown-0001"
@@ -87,3 +88,17 @@ def test_each_model_call_counts_toward_the_profile_it_went_through(page: Any) ->
     usage = card["usage"]
     assert usage["calls"] == 1 and usage["failures"] == 1
     assert "502 Bad Gateway" in usage["last_error"] and usage["last_failure"] >= usage["last_ok"]
+
+
+def test_a_task_already_running_keeps_the_provider_it_began_on(page: Any) -> None:
+    client, rt = page
+    client.post("/ui/config/providers", json=form("alpha"), headers=HEADERS)
+    client.post("/ui/config/providers", json=form("beta", "https://other.example.test/v1",
+                models=["b-1"], default_model="b-1"), headers=HEADERS)  # fmt: skip
+    client.post("/ui/config/providers/alpha/use", headers=HEADERS)
+    running = rt.deps  # what a task started now holds for its whole run
+    client.post("/ui/config/providers/beta/use", headers=HEADERS)
+    assert running.fabric is not None and running.fabric is not rt.deps.fabric
+    assert running.fabric.model_ids() == ["m-1", "m-2"] and running.provider == "alpha"
+    assert model_of(running, {"model_id": "m-1"}).model_id == "m-1"  # type: ignore[typeddict-item]
+    assert rt.fabric.model_ids() == ["b-1"] and rt.deps.provider == "beta"
