@@ -31,6 +31,7 @@ from taw.domain.actions import (
     ActionStore,
     AuditEntry,
     FileAction,
+    Operation,
     apply_edit,
     call_record,
     call_text,
@@ -86,7 +87,8 @@ class ActionService:
             raise ActionError("invalid", f"Proposed text exceeds {MAX_TEXT_BYTES} bytes")
         root = workspace_dir(proposal.workspace_root)
         before = read_optional_text(resolve_target(root, proposal.path))
-        decision = evaluate_policy(proposal.autonomy, "create" if before is None else "replace")
+        operation: Operation = "create" if before is None else "replace"
+        decision = evaluate_policy(proposal.autonomy, operation, proposal.path)
         if decision.effect == "deny":
             raise ActionError("denied", decision.reason)
         if before == proposal.content:
@@ -125,7 +127,7 @@ class ActionService:
         self, proposal: Proposal, root: str, before: str | None, key: str
     ) -> ActionRecord:
         operation = "create" if before is None else "replace"
-        decision = evaluate_policy(proposal.autonomy, operation)  # type: ignore[arg-type]
+        decision = evaluate_policy(proposal.autonomy, operation, proposal.path)  # type: ignore[arg-type]
         diff, added, removed = unified_diff(proposal.path, before, proposal.content)
         now, action_id = self._now(), str(uuid.uuid4())
         shape: dict[str, Any] = {
