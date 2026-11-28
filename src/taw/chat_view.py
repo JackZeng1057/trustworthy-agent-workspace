@@ -65,6 +65,7 @@ HELP = """/new              开始新对话（忘掉前面的问答）
 /attachments      看待发送的附件；/attachments clear 清空
 /model            看有哪些模型和各自的战绩；/model 名字 固定一个；/model auto 交回自动
 /good  /bad       评价上一个回答（会影响以后自动选模型）
+/provider [use 名] 看服务商档案；save 名 存当前设置；use 名 切换；remove 名 --yes 删除
 /files [关键字]   看工作区文件；/tools 工具目录；/mcp 看或增删 MCP 服务；/doctor 环境诊断
 /computer         看受控浏览器的状态和最近执行
 /agents [甲 | 乙]  看多 Agent 状态；带子任务时分给最多 3 个只读助手同时做

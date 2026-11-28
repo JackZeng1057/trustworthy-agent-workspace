@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from taw.adapters.provider_file import read_overlay
+from taw.adapters.provider_file import FIELDS, PROFILE, read_overlay
 
 DEFAULT_CONFIG = Path.home() / ".taw" / "config.env"
 DEFAULT_CONTEXT_LIMIT = 128_000
@@ -87,20 +87,30 @@ def _limits(text: str) -> tuple[int, dict[str, int]]:
     return DEFAULT_CONTEXT_LIMIT, {name.strip(): int(value) for name, value in pairs}
 
 
-def load_provider_config(
-    path: Path | None = None, overlay: dict[str, str] | None = None
-) -> ProviderConfig:
-    """Process environment wins, then `provider.env` (written by the page), then `config.env`.
+def _lookup(
+    path: Path | None, overlay: dict[str, str] | None, use_env: bool
+) -> tuple[dict[str, str], dict[str, str]]:
+    active_overlay = ({} if path else read_overlay()) if overlay is None else overlay
+    file_values = shared_values(_read_env_file(path or shared_config_path()), active_overlay)
+    env_values = dict(os.environ) if use_env else {}
+    return {
+        **file_values,
+        **active_overlay,
+        **{k: v for k, v in env_values.items() if v},
+    }, file_values
 
-    `overlay`: settings to use instead of `~/.taw/provider.env` (to check a
-    change before saving it). An explicit `path` alone reads only that file.
-    """
-    file_values = _read_env_file(path or Path(os.environ.get("TAW_CONFIG_PATH", DEFAULT_CONFIG)))
-    if overlay is None:
-        overlay = {} if path else read_overlay()
+
+def load_provider_config(
+    path: Path | None = None,
+    overlay: dict[str, str] | None = None,
+    *,
+    use_env: bool = True,
+) -> ProviderConfig:
+    """Env wins, then `provider.env`, then `config.env`; `use_env=False` ignores process env."""
+    merged, _ = _lookup(path, overlay, use_env)
 
     def get(name: str, default: str = "") -> str:
-        return os.environ.get(name) or overlay.get(name) or file_values.get(name) or default
+        return merged.get(name) or default
 
     def need(name: str, default: str = "") -> str:
         value = get(name, default)
@@ -149,5 +159,18 @@ def _escalation(name: str, models: tuple[str, ...]) -> str:
 def setting(name: str) -> str:
     """One setting outside the provider block, looked up the same way: process environment,
     then `~/.taw/provider.env`, then `~/.taw/config.env` (agent.md 5.13, 5.15)."""
-    file_values = _read_env_file(Path(os.environ.get("TAW_CONFIG_PATH", DEFAULT_CONFIG)))
-    return os.environ.get(name) or read_overlay().get(name) or file_values.get(name) or ""
+    overlay = read_overlay()
+    file_values = shared_values(_read_env_file(shared_config_path()), overlay)
+    return os.environ.get(name) or overlay.get(name) or file_values.get(name) or ""
+
+
+def shared_config_path() -> Path:
+    return Path(os.environ.get("TAW_CONFIG_PATH", DEFAULT_CONFIG))
+
+
+def shared_values(file_values: dict[str, str], overlay: dict[str, str]) -> dict[str, str]:
+    """What config.env may still supply: no provider setting while a profile is in use, so a
+    profile without, say, TAW_HARNESS_MODEL never picks up another provider's model."""
+    if not overlay.get(PROFILE):
+        return file_values
+    return {key: value for key, value in file_values.items() if key not in FIELDS}

@@ -32,6 +32,8 @@ from taw.adapters.industry_store import IndustryStore
 from taw.adapters.memory_store import SqliteMemoryStore
 from taw.adapters.observation_store import SqliteObservationStore
 from taw.adapters.orchestration_store import SqliteOrchestrationStore
+from taw.adapters.provider_file import restore_overlay, snapshot_overlay
+from taw.adapters.provider_profiles import active
 from taw.adapters.sandbox import choose_sandbox
 from taw.adapters.skill_store import SqliteSkillStore
 from taw.adapters.sqlite_store import SqliteStore
@@ -148,8 +150,26 @@ class Runtime:
         if not self.configured:
             raise ValueError("This server runs on models handed in by code, not on settings")
         with self._reloading:
-            self.fabric.adopt(from_config(load_provider_config(), self.fabric.store))
-            self.deps = replace(self.deps, model=self.fabric.adapter(self.fabric.default_model))
+            self._reload_models_locked()
+
+    def swap_provider(self, write: Callable[[], Any]) -> Any:
+        """Write provider settings and reload under one lock; roll back provider.env on error."""
+        if not self.configured:
+            raise ValueError("This server runs on models handed in by code, not on settings")
+        with self._reloading:
+            saved = snapshot_overlay()
+            result = write()
+            try:
+                self._reload_models_locked()
+            except Exception:
+                restore_overlay(saved)
+                raise
+            return result
+
+    def _reload_models_locked(self) -> None:
+        self.fabric.adopt(from_config(load_provider_config(), self.fabric.store))
+        model = self.fabric.adapter(self.fabric.default_model)
+        self.deps = replace(self.deps, model=model, provider=active())
 
     def reload_mcp(self) -> None:
         """Reconnect MCP servers from the config file; their tools are replaced (agent.md 5.13).
@@ -225,7 +245,7 @@ def open_runtime(
                    fabric=fabric, route_location=route_location(),
                    deltas=DeltaHub() if stream and streaming_setting() else None,
                    skills=skills, attachments=AttachmentStore(home / "attachments"),
-                   enterprise=enterprise)  # fmt: skip
+                   enterprise=enterprise, provider=active() if model is None else "")  # fmt: skip
     conversations = ConversationStore(home / "taw.sqlite")
     closers: list[Any] = [store.close, checkpoints.close, conversations.close, action_store.close,
                           memory_store.close, skill_store.close, observations.close,
