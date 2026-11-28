@@ -64,3 +64,33 @@ def test_a_python_environment_is_refused_under_any_name(tmp_path: Path, workspac
     (workspace / "py313" / "lib" / "notes.md").parent.mkdir(exist_ok=True)
     with pytest.raises(ActionError, match="Python environment"):
         create(tmp_path, workspace, "py313/lib/notes.md")
+
+
+def test_a_file_approved_by_the_old_rule_waits_for_a_person(
+    tmp_path: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """v1 auto-approved any new file; one still waiting to commit must not land unasked."""
+    actions = ActionService(SqliteActionStore(tmp_path / "actions.sqlite"))
+    with monkeypatch.context() as old_rule:
+        old_rule.setattr("taw.domain.actions.auto_safe", lambda _path: True)
+        record = actions.propose(Proposal(str(workspace), "tool.py", "x = 1\n", "execute_safe"))
+    assert record.action.status == "approved"  # as a v1 record left by a restart
+    with pytest.raises(ActionError, match="must approve"):
+        actions.commit(record.action.id)
+    assert not (workspace / "tool.py").exists()
+    assert actions.get(record.action.id).action.status == "stale"  # type: ignore[union-attr]
+
+
+def test_a_change_made_before_a_folder_was_closed_can_still_be_undone(
+    tmp_path: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    actions = ActionService(SqliteActionStore(tmp_path / "actions.sqlite"))
+    with monkeypatch.context() as open_folder:
+        open_folder.setattr("taw.adapters.workspace_write.BLOCKED_DIRS", frozenset())
+        record = actions.propose(Proposal(str(workspace), "venv/notes.md", "x\n", "propose"))
+        actions.approve(actions.challenge(record.action.id), "user:test")
+        actions.commit(record.action.id)
+    with pytest.raises(ActionError, match="not allowed"):  # closed to new writes now
+        actions.propose(Proposal(str(workspace), "venv/other.md", "y\n", "propose"))
+    assert actions.rollback(record.action.id, "user:test").action.status == "rolled_back"
+    assert not (workspace / "venv" / "notes.md").exists()
