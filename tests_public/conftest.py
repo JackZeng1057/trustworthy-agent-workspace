@@ -12,10 +12,10 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from scripted import ScriptedModel
 
 from taw.adapters.provider_file import FIELDS
 from taw.runtime import Runtime, open_runtime
+from tests_public.scripted import ScriptedModel
 
 _HOST_SETTINGS = (
     *FIELDS,
