@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import pytest
-from scripted import ScriptedModel, answer
 
 from taw.adapters.config import ProviderConfig, load_provider_config
 from taw.adapters.provider_file import overlay_path, read_overlay
@@ -21,6 +20,7 @@ from taw.adapters.provider_profiles import (
 from taw.chat_provider import run_provider
 from taw.domain.messages import ModelRequest, ModelResponse, ToolCall, Usage
 from taw.models.probe import LOOKUP, ORDER, probe_model
+from tests_public.scripted import ScriptedModel, answer
 
 SECRET_KEY = "sk-secret-value-never-return-123456"
 

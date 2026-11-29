@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripted import ScriptedModel, answer, call, last_tool_result
 
 from taw.domain.audit import AuditBroken, AuditItem, chain, verify
 from taw.domain.contract import Budget, make_contract
@@ -18,6 +17,7 @@ from taw.domain.messages import ModelRequest, user
 from taw.harness.graph import run_contract
 from taw.harness.policy import fence, first_messages
 from taw.runtime import Runtime
+from tests_public.scripted import ScriptedModel, answer, call, last_tool_result
 
 
 @pytest.mark.parametrize("path", ["../secret.md", "escape.md", "/etc/passwd"])
