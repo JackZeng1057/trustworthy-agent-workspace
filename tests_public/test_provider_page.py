@@ -11,7 +11,6 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from scripted import ScriptedModel, answer
 
 from taw.adapters.provider_ledger import last_check, save_check
 from taw.adapters.provider_profiles import active, read_profile
@@ -20,6 +19,7 @@ from taw.domain.messages import ModelRequest, ModelResponse
 from taw.harness.graph import run_contract
 from taw.harness.state import model_of
 from taw.runtime import Runtime
+from tests_public.scripted import ScriptedModel, answer
 
 KEY = "sk-page-test-key-never-shown-0001"
 HEADERS = {"Authorization": "Bearer t"}

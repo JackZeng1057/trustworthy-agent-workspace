@@ -13,13 +13,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from scripted import ScriptedModel, answer, call, last_tool_result
 
 from taw.actions.service import Challenge
 from taw.domain.actions import ActionError
 from taw.domain.contract import make_contract
 from taw.harness.graph import resume_task, run_contract
 from taw.runtime import Runtime
+from tests_public.scripted import ScriptedModel, answer, call, last_tool_result
 
 pytest.importorskip("mcp")
 SERVER = Path(__file__).with_name("crm_server.py").resolve()

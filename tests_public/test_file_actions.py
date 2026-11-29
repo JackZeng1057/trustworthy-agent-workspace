@@ -6,7 +6,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from scripted import ScriptedModel, answer, call, last_tool_result
 
 from taw.actions.service import ActionService, Challenge, Proposal
 from taw.adapters.action_store import SqliteActionStore
@@ -14,6 +13,7 @@ from taw.domain.actions import ActionError, ActionRecord, Autonomy
 from taw.domain.contract import make_contract
 from taw.harness.graph import resume_task, run_contract
 from taw.runtime import Runtime
+from tests_public.scripted import ScriptedModel, answer, call, last_tool_result
 
 
 def service(tmp_path: Path) -> ActionService:
