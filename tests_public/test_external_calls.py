@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from taw import action_cli
 from taw.actions.service import Challenge
 from taw.domain.actions import ActionError
 from taw.domain.contract import make_contract
@@ -90,6 +91,30 @@ def test_a_rejected_write_never_runs(runtime: Make, notes: Callable[[bool], Path
     done = resume_task(paused.task_id, rt.deps, rt.saver)
     assert done.status == "completed" and sent(out) == []
     assert last_tool_result(model.requests[1])["status"] == "rejected"
+
+
+def test_the_terminal_asks_about_a_call_not_a_file_change(
+    runtime: Make,
+    notes: Callable[[bool], Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    # capfd, not capsys: the MCP server's stderr needs a real file descriptor.
+    notes(False)
+    rt = runtime(ScriptedModel([call(TOOL, text="hello")]))
+    paused = run_contract(make_contract("say hello", autonomy="propose"), rt.deps, rt.saver)
+    (record,) = rt.actions.listing(task_id=paused.task_id)
+    asked: list[str] = []
+
+    def reply(prompt: str) -> str:
+        asked.append(prompt)
+        return "y"
+
+    monkeypatch.setattr("builtins.input", reply)
+    action_cli._approve(rt.actions, record, assume_yes=False, actor="user:test")
+    shown = capfd.readouterr().out
+    assert "不能撤销" in asked[0] and "修改" not in asked[0]
+    assert "执行这次调用" in shown and "写入" not in shown
 
 
 def test_a_call_cut_off_mid_run_is_not_run_again(

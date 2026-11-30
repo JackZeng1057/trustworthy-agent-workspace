@@ -1,4 +1,4 @@
-"""`taw action ...`: review and decide file changes outside a conversation (agent.md 5.6).
+"""`taw action ...`: review and decide file changes and external tool calls (agent.md 5.6, 5.3).
 
 For tasks started with `taw -p --autonomy propose`: the run stops at a proposal,
 these commands decide it, and `taw --resume TASK_ID` carries on.
@@ -48,18 +48,21 @@ def _show(record: ActionRecord) -> None:
 
 def _approve(actions: ActionService, record: ActionRecord, assume_yes: bool, actor: str) -> None:
     _show(record)
-    if not assume_yes and input("批准这处修改吗？y 批准 / 其他取消 › ").strip().lower() not in YES:
+    call = record.action.operation == "call"  # an external tool call (agent.md 5.3): runs once
+    question = "批准这次调用吗（执行后不能撤销）？" if call else "批准这处修改吗？"
+    if not assume_yes and input(f"{question}y 批准 / 其他取消 › ").strip().lower() not in YES:
         print("没有批准。")
         return
     actions.approve(actions.challenge(record.action.id), actor)
-    task = record.action.task_id
-    print("已批准。" + (f"运行 taw --resume {task} 写入并继续任务。" if task else ""))
+    task, then = record.action.task_id, "执行这次调用" if call else "写入"
+    print("已批准。" + (f"运行 taw --resume {task} {then}并继续任务。" if task else ""))
 
 
 def awaiting_hint(task_id: str) -> str:
     """What `taw -p` prints when the run stopped at a proposal."""
     return (
-        f"任务停下来等你批准文件修改。\n  看提议：taw action list --task {task_id}\n"
+        "任务停下来等你批准（文件修改或外部工具调用）。\n"
+        f"  看提议：taw action list --task {task_id}\n"
         f"  批准：taw action approve 编号\n  然后继续：taw --resume {task_id}"
     )
 

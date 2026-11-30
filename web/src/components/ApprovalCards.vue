@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The file changes a waiting task proposed: what each changes, the diff, yes or no.
+// What a waiting task proposed (file changes, external tool calls): what each does, yes or no.
 // Once nothing waits any more the task carries on (`resumed`).
 import { onMounted, ref } from "vue";
 import { api, errorText, post } from "../api";
@@ -33,6 +33,8 @@ onMounted(async () => {
 });
 
 const shownInFull = (card: (typeof cards.value)[number]) => !!card.diff && !card.diff.diff_truncated;
+// An external tool call (agent.md 5.3) runs once when approved and cannot be undone.
+const isCall = (card: (typeof cards.value)[number]) => card.action.operation === "call";
 
 async function act(card: (typeof cards.value)[number], approve: boolean) {
   card.busy = true;
@@ -67,9 +69,10 @@ async function act(card: (typeof cards.value)[number], approve: boolean) {
         <div class="approval-actions">
           <!-- Only a change shown in full may be approved here; rejecting needs no diff. -->
           <button type="button" class="primary" :disabled="card.busy || !shownInFull(card)"
-                  @click="act(card, true)">批准并写入</button>
+                  @click="act(card, true)">{{ isCall(card) ? "批准并执行" : "批准并写入" }}</button>
           <button type="button" class="ghost" :disabled="card.busy" @click="act(card, false)">拒绝</button>
-          <span v-if="card.diff?.diff_truncated" class="note">改动太长，网页显示不全，不能在这里批准：请在终端用 taw action show / approve 查看并批准。</span>
+          <span v-if="card.diff?.diff_truncated" class="note">{{ isCall(card) ? "参数" : "改动" }}太长，网页显示不全，不能在这里批准：请在终端用 taw action show / approve 查看并批准。</span>
+          <span v-else-if="isCall(card)" class="note">批准后会用上面这些参数调用一次外部工具；执行后不能撤销。</span>
           <span v-else class="note">批准后才会写入文件，写完会回读核对；之后可以在「文件操作」里撤销。</span>
         </div>
         <p class="problem">{{ card.problem }}</p>

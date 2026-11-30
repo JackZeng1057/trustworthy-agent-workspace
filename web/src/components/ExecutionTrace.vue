@@ -10,7 +10,7 @@ const HEADLINE: Record<string, string> = {
   failed: "执行失败 · 查看过程",
   budget_exceeded: "超出预算 · 查看过程",
   interrupted: "已中断 · 查看过程",
-  awaiting_approval: "等你批准文件修改 · 查看过程",
+  awaiting_approval: "等你批准 · 查看过程",
 };
 const KIND_ICON: Record<string, string> = { failed: "alert", compacted: "fold", tool: "tools" };
 
