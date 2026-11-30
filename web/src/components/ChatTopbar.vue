@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Top bar: sidebar toggle, where you are, connection, run details.
 import { computed } from "vue";
+import { link } from "../api";
 import { folderName } from "../format";
 import { app, PAGES, toggleSidebar } from "../stores/app";
 import AppIcon from "./AppIcon.vue";
@@ -26,8 +27,8 @@ function inspect() {
       <span class="sep">/</span>
       <span class="title" :title="title">{{ title }}</span>
     </div>
-    <span class="conn"><span :class="`dot ${app.online ? 'ok' : 'bad'}`"></span>
-      <span class="label">{{ app.online ? "已连接" : "连不上" }}</span></span>
+    <span class="conn"><span :class="`dot ${link.online ? 'ok' : 'bad'}`"></span>
+      <span class="label">{{ link.online ? "已连接" : "连不上" }}</span></span>
     <button type="button" class="icon-btn" :class="{ on: app.inspecting }" :disabled="!lastTask" title="运行详情"
             aria-label="运行详情" @click="inspect"><AppIcon name="panel" /></button>
   </header>

@@ -1,7 +1,10 @@
 // Talks to taw-api. A 401 opens the access-token box; the token lives only in this
-// tab's sessionStorage.
+// tab's sessionStorage. Every request goes through net.ts, which keeps `link.online`.
 import { reactive } from "vue";
 import { stored } from "./format";
+import { reach } from "./net";
+
+export { link, Offline } from "./net";
 
 export const gate = reactive({ open: false, message: "" });
 let token = stored("session", "taw-token") || "";
@@ -27,7 +30,7 @@ function openGate(): never {
 export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(path, { ...options, headers });
+  const response = await reach(path, { ...options, headers });
   if (response.status === 401) openGate();
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -45,7 +48,7 @@ export const send = <T = any>(method: string, path: string, body?: unknown) =>
 
 /** A streaming GET with the access token; the caller reads `response.body`. */
 export async function openStream(path: string, signal?: AbortSignal): Promise<Response> {
-  const response = await fetch(path, {
+  const response = await reach(path, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     signal,
   });

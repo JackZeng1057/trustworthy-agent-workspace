@@ -2,7 +2,7 @@
 // The shell: sidebar, top bar, the page for the URL, status bar, run drawer, search and
 // the access-token box. State lives in stores/; this file only lays things out and routes.
 import { computed, onMounted, onUnmounted, ref, type Component } from "vue";
-import { api, errorText, Unauthorized } from "./api";
+import { api, errorText, link, Offline, Unauthorized } from "./api";
 import { app, narrow, parseRoute, refreshConversations } from "./stores/app";
 import type { Info, Page } from "./types";
 import AccessGate from "./components/AccessGate.vue";
@@ -33,10 +33,8 @@ async function boot() {
     app.info = await api<Info>("/ui/info");
     app.problem = "";
   } catch (error) {
-    if (!(error instanceof Unauthorized)) {
-      app.online = false;
-      app.problem = `连不上 TAW 服务：${errorText(error)}`;
-    }
+    if (error instanceof Offline) app.problem = errorText(error);
+    else if (!(error instanceof Unauthorized)) app.problem = `连不上 TAW 服务：${errorText(error)}`;
     return;
   }
   await refreshConversations();
@@ -58,16 +56,31 @@ function keys(event: KeyboardEvent) {
 }
 const resized = () => { isNarrow.value = narrow(); };
 
+// While the server does not answer, ask again every few seconds, so the status comes back
+// by itself once taw-api runs again (and a page that never loaded gets loaded).
+let recheck = 0;
+async function reconnect() {
+  if (link.online) return;
+  try {
+    await api("/health");
+    if (app.problem) await boot();
+  } catch {
+    /* still away */
+  }
+}
+
 onMounted(() => {
   window.addEventListener("hashchange", route);
   window.addEventListener("resize", resized);
   document.addEventListener("keydown", keys);
   void boot();
+  recheck = window.setInterval(reconnect, 5000);
 });
 onUnmounted(() => {
   window.removeEventListener("hashchange", route);
   window.removeEventListener("resize", resized);
   document.removeEventListener("keydown", keys);
+  window.clearInterval(recheck);
 });
 </script>
 

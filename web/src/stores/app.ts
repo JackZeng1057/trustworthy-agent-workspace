@@ -31,7 +31,6 @@ export const app = reactive({
   mode: "general",
   autonomy: null as string | null, // observe | propose | execute_safe
   expanded: new Set<string>(), // projects showing all their conversations
-  online: true,
   problem: "", // the page could not be drawn
   // layout
   collapsed: false,
@@ -56,11 +55,10 @@ export function go(page: Page, id: string | null = null): void {
 export async function refreshConversations(): Promise<void> {
   try {
     app.conversations = await api<Conversation[]>("/ui/conversations");
-    app.online = true;
     const fresh = app.conversations.find((c) => c.id === app.current?.id);
     if (fresh && app.current) app.current.title = fresh.title; // renamed from the sidebar
   } catch {
-    app.online = false;
+    /* link.online already says whether the server answered */
   }
 }
 
