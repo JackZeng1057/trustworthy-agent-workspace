@@ -161,3 +161,23 @@ def test_open_runtime_cleans_up_on_mid_init_failure(
     with pytest.raises(RuntimeError, match="orchestration init failed"):
         open_runtime(home=tmp_path, model=ScriptedModel([]))
     assert closed == 1
+
+
+def test_sqlite_store_first_and_last_event_lookup(tmp_path: Path) -> None:
+    store = SqliteStore(tmp_path / "taw.sqlite")
+    try:
+        assert store.first_event("missing") is None
+        assert store.last_event("missing") is None
+        store.append("t1", "run.started", {"step": 1})
+        store.append("t1", "tool.called", {"step": 2})
+        store.append("t1", "run.completed", {"status": "completed"})
+        store.append("t1", "tool.completed", {"late": True})
+
+        first = store.first_event("t1")
+        latest = store.last_event("t1")
+        terminal = store.last_event("t1", ("run.completed", "run.failed", "budget.exceeded"))
+        assert first is not None and first.sequence == 1 and first.type == "run.started"
+        assert latest is not None and latest.sequence == 4 and latest.type == "tool.completed"
+        assert terminal is not None and terminal.sequence == 3 and terminal.type == "run.completed"
+    finally:
+        store.close()

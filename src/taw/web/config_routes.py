@@ -31,7 +31,7 @@ from taw.web.identity import requiring
 from taw.web.profile_routes import mount_profiles
 
 if TYPE_CHECKING:
-    from taw.api import ApiSettings, TaskRunner
+    from taw.web.runner import ApiSettings, TaskRunner
 
 SERVER = PathParam(pattern=NAME)
 

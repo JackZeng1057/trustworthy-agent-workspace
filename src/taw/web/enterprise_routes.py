@@ -20,7 +20,7 @@ from taw.domain.enterprise import Permission
 from taw.web.identity import Actor, requiring
 
 if TYPE_CHECKING:
-    from taw.api import TaskRunner
+    from taw.web.runner import TaskRunner
 
 DOWNLOAD = {"Content-Disposition": 'attachment; filename="taw-audit.jsonl"'}
 OFF = {"enabled": False, "default_decision": "allow (single person)"}

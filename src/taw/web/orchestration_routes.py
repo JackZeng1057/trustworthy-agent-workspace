@@ -18,7 +18,7 @@ from taw.orchestration.service import OrchestrationService
 from taw.web.identity import Actor
 
 if TYPE_CHECKING:
-    from taw.api import ApiSettings, TaskRunner
+    from taw.web.runner import ApiSettings, TaskRunner
 
 UUID = r"^[0-9a-f-]{36}$"
 

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from taw.adapters.browser_driver import Browser
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 RUNS_SHOWN = 10
 _HOW = ("在 ~/.taw/provider.env 或环境变量里设 TAW_BROWSER_ALLOWED_ORIGINS"
@@ -24,7 +24,7 @@ def browser_state(browser: Browser) -> str:
     return "驱动就绪" if browser.ready else f"未启用（{browser.reason}）"
 
 
-def computer(session: ChatSession, _arg: str) -> None:
+def computer(session: Session, _arg: str) -> None:
     runtime = session.runtime
     browser = runtime.browser
     origins = "、".join(sorted(browser.policy.allowed)) if browser.policy else "未设置"

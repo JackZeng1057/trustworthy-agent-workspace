@@ -21,7 +21,7 @@ from taw.domain.orchestration import (
 )
 
 if TYPE_CHECKING:
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 DEFAULT_BUDGET = SharedBudget(max_tokens=300_000, max_tool_calls=60, max_duration_s=600)
 RUNS_SHOWN = 5
@@ -30,7 +30,7 @@ _STATUS = {"running": "进行中", "completed": "全部完成", "partial": "部�
 _USAGE = "用法：/agents 看状态 · /agents 子任务一 | 子任务二 [| 子任务三] 分给几个助手同时做"
 
 
-def agents(session: ChatSession, arg: str) -> None:
+def agents(session: Session, arg: str) -> None:
     service = session.runtime.orchestration
     if service is None:
         session.say("多 Agent 没有装配。", "red")
@@ -51,7 +51,7 @@ def agents(session: ChatSession, arg: str) -> None:
         _show(session, result)
 
 
-def _run(session: ChatSession, given: PlanInput) -> OrchestrationResult | None:
+def _run(session: Session, given: PlanInput) -> OrchestrationResult | None:
     service = session.runtime.orchestration
     assert service is not None
     service.coordinator.plan(given)  # refuse before printing anything
@@ -84,7 +84,7 @@ def _run(session: ChatSession, given: PlanInput) -> OrchestrationResult | None:
     return outcome.get("result")
 
 
-def _show(session: ChatSession, result: OrchestrationResult) -> None:
+def _show(session: Session, result: OrchestrationResult) -> None:
     session.say(f"结果：{_STATUS.get(result.status, result.status)} · 共用 "
                 f"{result.tokens_used:,} Token", "dim")  # fmt: skip
     for item in result.results:
@@ -95,7 +95,7 @@ def _show(session: ChatSession, result: OrchestrationResult) -> None:
             session.say(f"  {item.error}", "red")
 
 
-def _status(session: ChatSession, enabled: bool, runs: list[dict[str, Any]]) -> None:
+def _status(session: Session, enabled: bool, runs: list[dict[str, Any]]) -> None:
     state = "开启" if enabled else "关闭（设 TAW_MULTI_AGENT_ENABLED=true 开启）"
     session.say(f"多 Agent：{state}", "dim")
     session.say("  最多 3 个助手、只派一层；助手只能读，不能改文件、批准或再派助手；预算平分")

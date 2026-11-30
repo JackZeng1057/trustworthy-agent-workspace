@@ -23,13 +23,14 @@ from taw.chat import ChatSession
 from taw.chat_agents import agents
 from taw.chat_computer import computer
 from taw.chat_provider import shell as provider_shell
+from taw.chat_session import Session
 from taw.chat_skills import show_rules, show_skills
 from taw.chat_tools import doctor, files, mcp, tools
 from taw.cli_probe import probe
 from taw.runtime import home_dir, open_runtime
 
 Handler = Callable[[list[str]], int]
-SlashCommand = Callable[[ChatSession, str], None]
+SlashCommand = Callable[[Session, str], None]
 
 
 # Hints the slash commands print, in the words the shell takes (`/mcp add` → `taw mcp add`).

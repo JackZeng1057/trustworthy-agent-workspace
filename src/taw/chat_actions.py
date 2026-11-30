@@ -14,7 +14,7 @@ from taw.domain.actions import ActionError, ActionRecord, Autonomy
 from taw.env import env
 
 if TYPE_CHECKING:
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 DIFF_LINES = 80
 YES = frozenset({"y", "yes", "是", "批准", "好"})
@@ -69,7 +69,7 @@ def describe(record: ActionRecord) -> str:
     return f"{verb} {action.path}（+{action.added_lines} −{action.removed_lines}）"
 
 
-def review(session: ChatSession, task_id: str) -> bool:
+def review(session: Session, task_id: str) -> bool:
     """Ask about each undecided proposal of the task; False when the person walked away."""
     actions = session.runtime.actions
     waiting = [
@@ -101,7 +101,7 @@ def review(session: ChatSession, task_id: str) -> bool:
     return True
 
 
-def list_actions(session: ChatSession, _arg: str) -> None:
+def list_actions(session: Session, _arg: str) -> None:
     records = session.runtime.actions.listing(workspace_root=session.workspace, limit=10)
     if not session.workspace or not records:
         session.say("这个工作区还没有文件修改记录。", "dim")
@@ -112,7 +112,7 @@ def list_actions(session: ChatSession, _arg: str) -> None:
     session.say("撤销已写入的修改：/rollback 编号", "dim")
 
 
-def rollback(session: ChatSession, arg: str) -> None:
+def rollback(session: Session, arg: str) -> None:
     actions = session.runtime.actions
     records = (
         actions.listing(workspace_root=session.workspace, limit=200) if session.workspace else []
@@ -129,7 +129,7 @@ def rollback(session: ChatSession, arg: str) -> None:
     session.say(f"已撤销，{matches[0].action.path} 恢复成修改前的样子。", "dim")
 
 
-def permissions(session: ChatSession, arg: str) -> None:
+def permissions(session: Session, arg: str) -> None:
     if arg:
         chosen = parse_autonomy(arg)
         if chosen is None:

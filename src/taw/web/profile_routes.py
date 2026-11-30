@@ -34,7 +34,7 @@ from taw.web.profile_views import profiles_view
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from taw.api import TaskRunner
+    from taw.web.runner import TaskRunner
 
 PROFILE_NAME = PathParam(pattern=NAME.pattern)
 PROTOCOL = r"^(openai-compatible|ollama|lmstudio|anthropic-native)$"

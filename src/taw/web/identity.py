@@ -15,7 +15,7 @@ from fastapi import Depends, Request
 from taw.domain.enterprise import Permission
 
 if TYPE_CHECKING:
-    from taw.api import TaskRunner
+    from taw.web.runner import TaskRunner
 
 API_ACTOR = "user:api"
 

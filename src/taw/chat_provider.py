@@ -27,7 +27,7 @@ from taw.adapters.provider_profiles import (
     summary,
     use_profile,
 )
-from taw.chat import ChatSession
+from taw.chat_session import Session
 
 Say = Callable[..., None]
 Reload = Callable[[], None] | None
@@ -35,7 +35,7 @@ _SLASH = re.compile(r"(?<![\w./~-])/provider(?![\w./-])")  # the command, not a 
 USAGE = "用法：/provider [list] · save 名称 · use 名称 · show 名称 · remove 名称 --yes"
 
 
-def provider(session: ChatSession, arg: str) -> None:
+def provider(session: Session, arg: str) -> None:
     reload = session.runtime.reload_models if session.runtime.configured else None
     run_provider(session.say, arg, reload)
 

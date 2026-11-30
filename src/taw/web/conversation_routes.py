@@ -21,7 +21,7 @@ from taw.web.model_routes import known_model
 
 if TYPE_CHECKING:
     from taw.adapters.conversations import Conversation, ConversationStore
-    from taw.api import ApiSettings, TaskRunner
+    from taw.web.runner import ApiSettings, TaskRunner
 
 UUID = r"^[0-9a-f-]{36}$"
 ID = PathParam(pattern=UUID)

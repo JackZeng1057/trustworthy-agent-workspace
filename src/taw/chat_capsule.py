@@ -20,7 +20,7 @@ from taw.harness.graph import run_contract
 from taw.runtime import home_dir
 
 if TYPE_CHECKING:
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 _LABELS = {"model": "模型", "status": "结果", "input tokens": "输入 Token",
            "uncached input": "未命中缓存", "output tokens": "输出 Token", "model calls": "模型调用",
@@ -32,7 +32,7 @@ def _home() -> Path:
     return home_dir() / "capsules"
 
 
-def capsule(session: ChatSession, arg: str) -> None:
+def capsule(session: Session, arg: str) -> None:
     if not session.last_task:
         session.say("还没有做完的问题可以打包。先问一个问题。", "dim")
         return
@@ -50,7 +50,7 @@ def capsule(session: ChatSession, arg: str) -> None:
     session.say("  不含密钥和工具输出；用 /rerun 模型名 路径 换模型重跑。", "dim")
 
 
-def rerun(session: ChatSession, arg: str) -> None:
+def rerun(session: Session, arg: str) -> None:
     model, _, where = arg.partition(" ")
     if not model:
         names = "、".join(session.runtime.fabric.model_ids())
@@ -78,13 +78,13 @@ def rerun(session: ChatSession, arg: str) -> None:
     _table(session, original, pack(deps.store, task_id))
 
 
-def _last(session: ChatSession) -> WorkCapsule:
+def _last(session: Session) -> WorkCapsule:
     if not session.last_task:
         raise CapsuleRefused("还没有做完的问题；或者给出胶囊路径")
     return pack(session.runtime.deps.store, session.last_task)
 
 
-def _table(session: ChatSession, original: WorkCapsule, again: WorkCapsule) -> None:
+def _table(session: Session, original: WorkCapsule, again: WorkCapsule) -> None:
     session.say(f"\n{pad('', 14)}{pad('原来', 24)}重跑", "dim")
     for label, before, after in compared(original.outcome, again.outcome):
         session.say(f"{pad(_LABELS[label], 14)}{pad(before[:22], 24)}{after[:40]}")

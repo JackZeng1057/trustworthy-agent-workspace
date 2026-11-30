@@ -15,7 +15,7 @@ from taw.env import env
 from taw.skills.project import project_rules, project_skills
 
 if TYPE_CHECKING:
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 MODES: dict[str, Mode] = {"/work": "work", "/research": "research", "/docs": "docs"}
 _USAGE = "用法：/skills on|off [包名] · /skills yes|no 编号 · /skills undo 名字"
@@ -38,7 +38,7 @@ def _proposal_text(proposal: SkillProposal) -> str:
             f"  做法：{draft.instructions}\n  起因：{draft.reason}")  # fmt: skip
 
 
-def review_skills(session: ChatSession, task_id: str) -> None:
+def review_skills(session: Session, task_id: str) -> None:
     """Ask about each skill the task proposed; unanswered ones wait under /skills."""
     skills = session.runtime.skills
     for proposal in reversed(skills.proposals(task_id=task_id, status="proposed")):
@@ -52,7 +52,7 @@ def review_skills(session: ChatSession, task_id: str) -> None:
         _settle(session, proposal, reply in YES)
 
 
-def _settle(session: ChatSession, proposal: SkillProposal, approve: bool) -> None:
+def _settle(session: Session, proposal: SkillProposal, approve: bool) -> None:
     skills = session.runtime.skills
     try:
         if approve:
@@ -65,7 +65,7 @@ def _settle(session: ChatSession, proposal: SkillProposal, approve: bool) -> Non
         session.say(f"没办成：{error}", "red")
 
 
-def _decide(session: ChatSession, approve: bool, prefix: str) -> None:
+def _decide(session: Session, approve: bool, prefix: str) -> None:
     waiting = session.runtime.skills.proposals(status="proposed")
     matches = [p for p in waiting if prefix and p.id.startswith(prefix)]
     if len(matches) != 1:
@@ -74,7 +74,7 @@ def _decide(session: ChatSession, approve: bool, prefix: str) -> None:
     _settle(session, matches[0], approve)
 
 
-def _undo(session: ChatSession, name: str) -> None:
+def _undo(session: Session, name: str) -> None:
     try:
         restored = session.runtime.skills.revoke(name, session.runtime.actor)
     except SkillRefused as error:
@@ -84,7 +84,7 @@ def _undo(session: ChatSession, name: str) -> None:
     session.say(f"已撤销「{name}」当前版本{back}。", "dim")
 
 
-def _switch(session: ChatSession, word: str, pack: str) -> None:
+def _switch(session: Session, word: str, pack: str) -> None:
     if not pack:
         session.skills = word == "on"
         return
@@ -94,7 +94,7 @@ def _switch(session: ChatSession, word: str, pack: str) -> None:
         session.say(f"没办成：{error}", "red")
 
 
-def show_skills(session: ChatSession, arg: str) -> None:
+def show_skills(session: Session, arg: str) -> None:
     """`/skills`, `/skills on|off [包名]`, `/skills yes|no 编号`, `/skills undo 名字`."""
     word, _, rest = arg.partition(" ")
     rest = rest.strip()
@@ -112,7 +112,7 @@ def show_skills(session: ChatSession, arg: str) -> None:
     _listing(session)
 
 
-def _listing(session: ChatSession) -> None:
+def _listing(session: Session) -> None:
     skills = session.runtime.skills
     session.say(
         f"技能：{'开' if session.skills else '关'}（每个任务按问题挑最合适的，最多 3 个）", "dim"
@@ -132,7 +132,7 @@ def _listing(session: ChatSession) -> None:
     session.say(_USAGE, "dim")
 
 
-def show_rules(session: ChatSession, _arg: str) -> None:
+def show_rules(session: Session, _arg: str) -> None:
     """`/instructions`: which project rule files every task in this workspace follows."""
     rules = project_rules(session.workspace)
     if not rules.sources:
@@ -144,11 +144,11 @@ def show_rules(session: ChatSession, _arg: str) -> None:
         session.say(f"  {source}")
 
 
-def mode_command(name: str) -> Callable[[ChatSession, str], None]:
+def mode_command(name: str) -> Callable[[Session, str], None]:
     return lambda session, arg: ask_in_mode(session, name, arg)
 
 
-def ask_in_mode(session: ChatSession, name: str, arg: str) -> None:
+def ask_in_mode(session: Session, name: str, arg: str) -> None:
     """`/work 任务`, `/research 任务`, `/docs 任务`: ask with that mode's pack."""
     if not arg:
         session.say(f"用法：{name} 任务描述", "red")

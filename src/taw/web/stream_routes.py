@@ -20,7 +20,7 @@ from fastapi.responses import StreamingResponse
 from taw.web.conversation_routes import UUID, latest_check, steps_of
 
 if TYPE_CHECKING:
-    from taw.api import TaskRunner
+    from taw.web.runner import TaskRunner
 
 STREAM_TASK = PathParam(pattern=UUID)
 WAIT_S = 0.25

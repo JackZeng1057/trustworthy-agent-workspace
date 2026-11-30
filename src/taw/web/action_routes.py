@@ -21,7 +21,7 @@ from taw.domain.actions import UNDECIDED, ActionError, ActionRecord
 from taw.web.identity import Actor
 
 if TYPE_CHECKING:
-    from taw.api import ApiSettings, TaskRunner
+    from taw.web.runner import ApiSettings, TaskRunner
 
 UUID = r"^[0-9a-f-]{36}$"
 ID = PathParam(pattern=UUID)

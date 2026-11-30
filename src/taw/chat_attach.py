@@ -11,12 +11,12 @@ from typing import TYPE_CHECKING
 from taw.domain.attachments import MAX_ATTACHMENTS, AttachmentRefused, check_set
 
 if TYPE_CHECKING:
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 KINDS = {"text": "文本", "image": "图片", "document": "PDF"}
 
 
-def attach(session: ChatSession, arg: str) -> None:
+def attach(session: Session, arg: str) -> None:
     store = session.runtime.deps.attachments
     if not arg:
         session.say("用法：/attach 文件路径（文本文件或 PNG / JPEG / WebP 图片）", "red")
@@ -38,7 +38,7 @@ def attach(session: ChatSession, arg: str) -> None:
                 f" · {len(session.files)}/{MAX_ATTACHMENTS}", "dim")  # fmt: skip
 
 
-def attachments(session: ChatSession, arg: str) -> None:
+def attachments(session: Session, arg: str) -> None:
     if arg == "clear":
         session.files.clear()
         session.say("已清空待发送的附件。", "dim")

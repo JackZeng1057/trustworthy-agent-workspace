@@ -22,13 +22,13 @@ from taw.domain.tools import ToolFailure
 from taw.env import env, home_path
 
 if TYPE_CHECKING:
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 FILES_SHOWN = 50
 _MCP_USAGE = "用法：/mcp · /mcp add 名字 命令 [参数…] · /mcp add-readonly … · /mcp remove 名字"
 
 
-def files(session: ChatSession, arg: str) -> None:
+def files(session: Session, arg: str) -> None:
     """`/files [筛选]`: the workspace's text files the tools can read."""
     if not session.workspace:
         session.say("现在不用工作区。用 /workspace 路径 选一个。", "dim")
@@ -47,7 +47,7 @@ def files(session: ChatSession, arg: str) -> None:
         session.say(f"  … 还有 {len(wanted) - FILES_SHOWN} 个，用 /files 关键字 缩小范围", "dim")
 
 
-def tools(session: ChatSession, _arg: str) -> None:
+def tools(session: Session, _arg: str) -> None:
     """`/tools`: every registered tool, and whether it only reads."""
     catalog = session.runtime.deps.catalog
     session.say("工具目录（✓ 只读 · ! 可能有副作用；按任务需要才交给模型）：", "dim")
@@ -59,7 +59,7 @@ def tools(session: ChatSession, _arg: str) -> None:
         session.say(f"  {mark} {name:<28} {manifest.description[:70]}")
 
 
-def mcp(session: ChatSession, arg: str) -> None:
+def mcp(session: Session, arg: str) -> None:
     """`/mcp` status; `/mcp add|add-readonly 名字 命令 [参数…]`; `/mcp remove 名字`."""
     try:
         words = shlex.split(arg)
@@ -84,7 +84,7 @@ def mcp(session: ChatSession, arg: str) -> None:
     _mcp_status(session)
 
 
-def _mcp_status(session: ChatSession) -> None:
+def _mcp_status(session: Session) -> None:
     servers = session.runtime.mcp.servers if session.runtime.mcp else {}
     session.say(f"MCP 服务（配置文件 {config_path()}）：", "dim")
     if not servers:
@@ -98,7 +98,7 @@ def _mcp_status(session: ChatSession) -> None:
     session.say(_MCP_USAGE, "dim")
 
 
-def doctor(session: ChatSession, _arg: str) -> None:
+def doctor(session: Session, _arg: str) -> None:
     """`/doctor`: what this terminal runs on, checked locally (no network calls)."""
     runtime, deps = session.runtime, session.runtime.deps
     fabric = runtime.fabric
@@ -162,7 +162,7 @@ def _home_state() -> str:
     return f"{home}（{'可写' if writable else '写不了'}）"
 
 
-def clear(session: ChatSession, _arg: str) -> None:
+def clear(session: Session, _arg: str) -> None:
     """`/clear`: wipe the screen (the conversation itself is kept)."""
     if session.out.isatty():
         session.out.write("\033[2J\033[3J\033[H")

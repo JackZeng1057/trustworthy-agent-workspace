@@ -24,7 +24,7 @@ from taw.domain.memory import (
 from taw.env import env
 
 if TYPE_CHECKING:
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 KINDS: dict[MemoryKind, str] = {"procedural": "做法", "semantic": "知识", "episodic": "经历"}
 GLOBAL = "全局"
@@ -46,7 +46,7 @@ def _where(scope: str) -> str:
     return GLOBAL if is_personal(scope) else "本工作区"
 
 
-def _scopes(session: ChatSession) -> tuple[str, ...]:
+def _scopes(session: Session) -> tuple[str, ...]:
     """This workspace's and the person's own notes, and their teams' (agent.md 5.22.3)."""
     runtime = session.runtime
     config = runtime.enterprise.config if runtime.enterprise else None
@@ -62,7 +62,7 @@ def _pending(proposal: MemoryProposal) -> str:
     return f"（{KINDS[draft.kind]}·{_where(draft.scope)}）{draft.content}    来源：{draft.source}"
 
 
-def review_memory(session: ChatSession, task_id: str) -> None:
+def review_memory(session: Session, task_id: str) -> None:
     """Ask about each note the task proposed; unanswered ones wait under /memory."""
     memory = session.runtime.memory
     for proposal in reversed(memory.proposals(task_id=task_id, status="proposed")):
@@ -81,7 +81,7 @@ def review_memory(session: ChatSession, task_id: str) -> None:
             session.say("没有记。", "dim")
 
 
-def remember(session: ChatSession, arg: str) -> None:
+def remember(session: Session, arg: str) -> None:
     """`/remember [全局] [做法|知识|经历] 文本`: a note the person writes takes effect at once."""
     words = arg.split()
     everywhere = bool(words) and words[0] == GLOBAL
@@ -101,7 +101,7 @@ def remember(session: ChatSession, arg: str) -> None:
     session.say(f"已记住（{KINDS[saved.kind]}·{_where(saved.scope)}）。{HOW}。", "dim")
 
 
-def forget(session: ChatSession, arg: str) -> None:
+def forget(session: Session, arg: str) -> None:
     memory = session.runtime.memory
     live = [m for m in memory.memories(_scopes(session)) if m.status == "active"]
     matches = [m for m in live if arg and m.id.startswith(arg)]
@@ -112,7 +112,7 @@ def forget(session: ChatSession, arg: str) -> None:
     session.say(f"已忘掉：{matches[0].content}", "dim")
 
 
-def _decide(session: ChatSession, approve: bool, prefix: str) -> None:
+def _decide(session: Session, approve: bool, prefix: str) -> None:
     memory = session.runtime.memory
     actor = session.runtime.actor
     matches = [p for p in memory.proposals(status="proposed") if prefix
@@ -127,7 +127,7 @@ def _decide(session: ChatSession, approve: bool, prefix: str) -> None:
         session.say("没有记。", "dim")
 
 
-def show_memory(session: ChatSession, arg: str) -> None:
+def show_memory(session: Session, arg: str) -> None:
     """`/memory`, `/memory on|off`, `/memory yes|no 编号`."""
     word, _, rest = arg.partition(" ")
     if word in {"on", "off"}:

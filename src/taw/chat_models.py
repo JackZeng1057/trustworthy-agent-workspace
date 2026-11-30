@@ -9,7 +9,7 @@ from taw.domain.models import MIN_SAMPLES, EvalProfile
 from taw.models.fabric import ModelFabric
 
 if TYPE_CHECKING:
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 KINDS = {"chat": "闲聊问答", "workspace_read": "读工作区", "workspace_write": "改工作区"}
 AUTO = "自动"
@@ -52,7 +52,7 @@ def table(fabric: ModelFabric, pinned: str | None) -> list[str]:
     return lines
 
 
-def choose_model(session: ChatSession, arg: str) -> None:
+def choose_model(session: Session, arg: str) -> None:
     """`/model` shows the choice; `/model 名字` fixes one; `/model auto` lets the router pick."""
     fabric = session.runtime.fabric
     if arg in {"auto", AUTO}:
@@ -71,7 +71,7 @@ def choose_model(session: ChatSession, arg: str) -> None:
     )
 
 
-def verdict(session: ChatSession, good: bool) -> None:
+def verdict(session: Session, good: bool) -> None:
     """`/good` and `/bad`: the person's judgement of the last answer feeds the router."""
     if session.last_task is None:
         session.say("还没有可以评价的回答。", "dim")

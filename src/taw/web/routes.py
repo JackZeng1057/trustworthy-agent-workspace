@@ -21,7 +21,7 @@ from taw.web.stream_routes import mount_stream
 from taw.web.workbench_routes import mount_workbench
 
 if TYPE_CHECKING:
-    from taw.api import ApiSettings, TaskRunner
+    from taw.web.runner import ApiSettings, TaskRunner
 
 MEDIA = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}
 ASSET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.(js|css)$")

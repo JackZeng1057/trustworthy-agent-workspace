@@ -22,7 +22,7 @@ from taw.domain.attachments import (
 
 if TYPE_CHECKING:
     from taw.adapters.attachment_store import AttachmentStore
-    from taw.api import TaskRunner
+    from taw.web.runner import TaskRunner
 
 # base64 of the largest accepted file, with room for padding.
 MAX_ENCODED = MAX_IMAGE_BYTES * 4 // 3 + 8

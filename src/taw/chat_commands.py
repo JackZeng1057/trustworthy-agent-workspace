@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from taw.chat import ChatSession
 from taw.chat_actions import list_actions, permissions
 from taw.chat_actions import rollback as undo
 from taw.chat_agents import agents
@@ -16,23 +15,24 @@ from taw.chat_computer import computer
 from taw.chat_memory import forget, remember, show_memory
 from taw.chat_models import choose_model, verdict
 from taw.chat_provider import provider
+from taw.chat_session import Session
 from taw.chat_skills import MODES, mode_command, show_rules, show_skills
 from taw.chat_tools import clear, doctor, files, mcp, tools
 from taw.chat_view import HELP, context_panel, tokens
 from taw.enterprise.service import EnterpriseDenied
 
 
-def _new(session: ChatSession, _arg: str) -> None:
+def _new(session: Session, _arg: str) -> None:
     session.history, session.pending, session.conversation_id = (), None, None
     session.say("已开始新对话。", "dim")
 
 
-def _context(session: ChatSession, _arg: str) -> None:
+def _context(session: Session, _arg: str) -> None:
     panel = context_panel(session.last_input, session.limit, len(session.history), session.color)
     session.say(panel)
 
 
-def _switch_workspace(session: ChatSession, arg: str) -> None:
+def _switch_workspace(session: Session, arg: str) -> None:
     session.conversation_id = None  # the next question starts a new saved conversation
     if arg in {"", "off"}:
         session.workspace = None
@@ -46,7 +46,7 @@ def _switch_workspace(session: ChatSession, arg: str) -> None:
     session.say(f"工作区：{path}", "dim")
 
 
-def _status(session: ChatSession) -> None:
+def _status(session: Session) -> None:
     t = session.totals
     session.say(
         f"本次会话：{session.tasks} 个问题 · 对话里记着 {len(session.history)} 轮问答"
@@ -57,7 +57,7 @@ def _status(session: ChatSession) -> None:
     )
 
 
-_COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
+_COMMANDS: dict[str, Callable[[Session, str], None]] = {
     "/new": _new,
     "/workspace": _switch_workspace,
     "/resume": lambda session, _arg: session.resume(),
@@ -97,7 +97,7 @@ _COMMANDS: dict[str, Callable[[ChatSession, str], None]] = {
 }
 
 
-def command(session: ChatSession, line: str) -> bool:
+def command(session: Session, line: str) -> bool:
     """Handle a slash command; False means leave the conversation."""
     name, _, arg = line.partition(" ")
     if name in {"/exit", "/quit"}:

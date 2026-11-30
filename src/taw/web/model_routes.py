@@ -9,7 +9,7 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
-    from taw.api import TaskRunner
+    from taw.web.runner import TaskRunner
 
 FEEDBACK_TASK = PathParam(pattern=r"^[0-9a-f-]{36}$")
 

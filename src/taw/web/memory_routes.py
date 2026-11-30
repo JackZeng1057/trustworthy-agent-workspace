@@ -30,7 +30,7 @@ from taw.domain.memory import (
 from taw.web.identity import Actor
 
 if TYPE_CHECKING:
-    from taw.api import ApiSettings, TaskRunner
+    from taw.web.runner import ApiSettings, TaskRunner
 
 UUID = r"^[0-9a-f-]{36}$"
 # One object per parameter name: FastAPI binds a Path object to the first name it sees.

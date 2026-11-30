@@ -18,8 +18,8 @@ from taw.domain.browser import BrowserPlan, BrowserPolicy, BrowserRefused
 from taw.web.identity import Actor
 
 if TYPE_CHECKING:
-    from taw.api import TaskRunner
     from taw.runtime import Runtime
+    from taw.web.runner import TaskRunner
 
 PAGE_CHARS = 12_000
 _STATUS = {"invalid": 400, "approval": 403, "driver": 502}

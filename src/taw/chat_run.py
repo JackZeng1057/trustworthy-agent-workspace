@@ -15,13 +15,13 @@ from taw.domain.events import Event
 from taw.harness.graph import RunResult
 
 if TYPE_CHECKING:
-    from taw.chat import ChatSession
+    from taw.chat_session import Session
 
 
 class _Screen:
     """What is on screen for the running task: steps, the spinner, streamed text."""
 
-    def __init__(self, session: ChatSession, task_id: str, spinner: Spinner) -> None:
+    def __init__(self, session: Session, task_id: str, spinner: Spinner) -> None:
         self.session, self.task_id, self.spinner = session, task_id, spinner
         self.writing = False
 
@@ -65,7 +65,7 @@ class _Screen:
 
 
 def watched(
-    session: ChatSession, task_id: str, spinner: Spinner, work: Callable[[], RunResult]
+    session: Session, task_id: str, spinner: Spinner, work: Callable[[], RunResult]
 ) -> RunResult | None:
     """Run `work`, mirroring it on screen; None when the user pressed Ctrl+C."""
     deps = session.runtime.deps

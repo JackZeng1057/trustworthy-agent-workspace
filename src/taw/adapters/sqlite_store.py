@@ -8,7 +8,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +94,41 @@ class SqliteStore:
             Event(task_id=task_id, sequence=seq, type=type_, payload=json.loads(payload), at=at)
             for seq, type_, payload, at in rows
         ]
+
+    def first_event(self, task_id: str) -> Event | None:
+        """The earliest event for `task_id`, without loading the rest of the log."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT sequence, type, payload, at FROM events WHERE task_id = ? "
+                "ORDER BY sequence ASC LIMIT 1",
+                (task_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        seq, type_, payload, at = row
+        return Event(task_id=task_id, sequence=seq, type=type_, payload=json.loads(payload), at=at)
+
+    def last_event(self, task_id: str, types: Collection[EventType] | None = None) -> Event | None:
+        """The latest event for `task_id`, optionally filtered to `types`."""
+        with self._lock:
+            if types:
+                placeholders = ", ".join("?" for _ in types)
+                query = (
+                    "SELECT sequence, type, payload, at FROM events "  # noqa: S608
+                    f"WHERE task_id = ? AND type IN ({placeholders}) "
+                    "ORDER BY sequence DESC LIMIT 1"
+                )
+                row = self._conn.execute(query, (task_id, *types)).fetchone()
+            else:
+                row = self._conn.execute(
+                    "SELECT sequence, type, payload, at FROM events WHERE task_id = ? "
+                    "ORDER BY sequence DESC LIMIT 1",
+                    (task_id,),
+                ).fetchone()
+        if row is None:
+            return None
+        seq, type_, payload, at = row
+        return Event(task_id=task_id, sequence=seq, type=type_, payload=json.loads(payload), at=at)
 
     def save_artifact(self, task_id: str, content: str, *, media_type: str, role: str) -> Artifact:
         artifact = Artifact.model_validate(

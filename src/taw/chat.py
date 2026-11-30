@@ -19,6 +19,7 @@ from prompt_toolkit.formatted_text import StyleAndTextTuples
 
 from taw.chat_actions import AUTONOMY, default_autonomy, review
 from taw.chat_chats import record
+from taw.chat_commands import command as run_command
 from taw.chat_input import HINT, make_reader
 from taw.chat_memory import default_memory, review_memory
 from taw.chat_models import AUTO
@@ -181,8 +182,6 @@ def chat(
     first: str | None = None,
 ) -> int:
     """The conversation loop; `first` is a slash command run before the first prompt."""
-    from taw.chat_commands import command as run_command  # noqa: PLC0415  (needs ChatSession)
-
     session = ChatSession(runtime, workspace)
     read = read or make_reader(home_dir(), session.toolbar, lambda: session.workspace)
     session.read = read

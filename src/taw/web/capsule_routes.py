@@ -18,7 +18,7 @@ from taw.domain.capsule import CapsuleRefused, changed_files, compared, verified
 from taw.web.identity import Actor
 
 if TYPE_CHECKING:
-    from taw.api import ApiSettings, TaskRunner
+    from taw.web.runner import ApiSettings, TaskRunner
 
 UUID = r"^[0-9a-f-]{36}$"
 # One Path object per parameter: FastAPI cannot share one between two path names.

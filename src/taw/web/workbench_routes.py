@@ -21,7 +21,7 @@ from taw.domain.tools import ToolFailure
 from taw.web.conversation_routes import UUID, latest_check, steps_of
 
 if TYPE_CHECKING:
-    from taw.api import ApiSettings, TaskRunner
+    from taw.web.runner import ApiSettings, TaskRunner
 
 PREVIEW_BYTES = 256 * 1024
 TASK = PathParam(pattern=UUID)
