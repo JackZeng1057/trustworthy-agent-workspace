@@ -7,7 +7,8 @@ keyword mode instead of reaching the network mid-task. Sessions load on first us
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -66,11 +67,25 @@ def load_local_models(
     missing: list[str] = []
     wanted: list[tuple[Any, str]] = [(FastEmbedEmbedder, EMBED_MODEL)]
     wanted += [(FastEmbedReranker, RERANK_MODEL)] if rerank else []
-    for factory, name in wanted:
-        try:
-            found.append(factory(name, cache_dir))
-        except (ValueError, OSError) as error:  # not downloaded, or unreadable
-            found.append(None)
-            missing.append(f"{name}: {str(error)[:120]}")
+    with _quiet_fastembed():
+        for factory, name in wanted:
+            try:
+                found.append(factory(name, cache_dir))
+            except (ValueError, OSError) as error:  # not downloaded, or unreadable
+                found.append(None)
+                missing.append(f"{name}: {str(error)[:120]}")
     note = "; ".join(missing) if missing else f"models from {cache_dir}"
     return found[0], (found[1] if rerank else None), note
+
+
+@contextmanager
+def _quiet_fastembed() -> Iterator[None]:
+    """Hide fastembed's own ERROR lines while probing: a missing model is expected and the
+    note already says why. Its logging comes back for the models' real work afterwards."""
+    from loguru import logger  # noqa: PLC0415  (fastembed's dependency)
+
+    logger.disable("fastembed")
+    try:
+        yield
+    finally:
+        logger.enable("fastembed")
