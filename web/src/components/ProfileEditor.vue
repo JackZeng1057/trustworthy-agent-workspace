@@ -5,6 +5,7 @@
 import { computed, onMounted, ref } from "vue";
 import { api, errorText, post, send } from "../api";
 import { KIND, PROTOCOLS, isLocal, type Detail, type Listing, type Preset } from "../providers";
+import KeyIdentify, { type Identified } from "./KeyIdentify.vue";
 
 const props = defineProps<{ editing: string | null }>(); // null: a new profile
 const emit = defineEmits<{ done: [listing: Listing]; close: [] }>();
@@ -54,6 +55,17 @@ function choose(p: Preset) {
     default_model: p.models[0] || "", name: f.value.name || (p.id === "custom" ? "" : p.id) };
 }
 
+// From "识别": the preset it matched, its address, the models the key can call, the key.
+function identified(r: Identified) {
+  const p = presets.value.find((x) => x.id === r.preset);
+  if (p) choose(p);
+  const fallback = p?.models.find((m) => r.models.includes(m)) || r.models[0] || "";
+  f.value = { ...f.value, base_url: r.base_url, protocol: r.protocol, api_key: r.key,
+    models: fallback, default_model: fallback };
+  found.value = r.models;
+}
+const found = ref<string[]>([]);
+
 async function save() {
   problem.value = "";
   busy.value = true;
@@ -81,7 +93,8 @@ async function save() {
         <button type="button" class="ghost" aria-label="关闭" @click="emit('close')">✕</button></header>
 
       <template v-if="!editing && !picked">
-        <input v-model="search" class="editor-search" placeholder="搜索名字或地址，如 deepseek、硅基、openrouter" aria-label="搜索预设">
+        <KeyIdentify @found="identified" />
+        <input v-model="search" class="editor-search" placeholder="或者搜索名字或地址，如 deepseek、硅基、openrouter" aria-label="搜索预设">
         <ul class="preset-grid">
           <li v-for="p in shown" :key="p.id"><button type="button" @click="choose(p)">
             <b>{{ p.label }}</b><span :class="`badge ${KIND[p.kind].tone}`">{{ KIND[p.kind].label }}</span>
@@ -104,7 +117,9 @@ async function save() {
           <input v-model="f.api_key" type="password" autocomplete="off" maxlength="500" :disabled="local"
                  :required="!local && (!editing || !hadKey || moved)" placeholder="sk-…"></label>
         <label class="field edit"><span>模型（逗号分隔，第一个是默认；本机服务可留空自动发现）</span>
-          <input v-model="f.models" :required="!local" placeholder="例如 deepseek-chat, deepseek-reasoner"></label>
+          <input v-model="f.models" :required="!local" placeholder="例如 deepseek-flash, deepseek-v4-pro" list="key-models">
+          <datalist id="key-models"><option v-for="m in found" :key="m" :value="m" /></datalist></label>
+        <p v-if="found.length" class="field-note">这个密钥能用 {{ found.length }} 个模型，在"模型"框里输入可以搜索。</p>
         <div class="editor-row">
           <label class="field edit grow"><span>默认模型</span>
             <select v-model="f.default_model"><option value="">（用第一个）</option>

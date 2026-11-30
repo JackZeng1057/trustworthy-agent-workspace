@@ -14,8 +14,9 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw.adapters.provider_file import restore_overlay, snapshot_overlay
+from taw.adapters.provider_keys import addresses, confirm, guess
 from taw.adapters.provider_ledger import record_switch
-from taw.adapters.provider_presets import PRESETS
+from taw.adapters.provider_presets import PRESET_BY_ID, PRESETS
 from taw.adapters.provider_profiles import (
     NAME,
     ProfileError,
@@ -64,6 +65,32 @@ class ProfileRequest(BaseModel):
         }  # fmt: skip
 
 
+class IdentifyRequest(BaseModel):
+    """A key to tell the maker of. `check` sends it to the candidates' free model lists."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(min_length=8, max_length=500)
+    check: bool = False
+
+
+def identify_view(request: IdentifyRequest) -> dict[str, Any]:
+    """Who the key belongs to (agent.md 9.58); never the key itself. Unchecked, only its
+    shape is read; checked, the first candidate that accepts it and its model list."""
+    found = guess(request.api_key)
+    listed = [{"id": c, "label": PRESET_BY_ID[c]["label"]} for c in found.candidates]
+    view: dict[str, Any] = {"candidates": listed, "certain": found.certain,
+                            "addresses": addresses(found.candidates), "found": None}  # fmt: skip
+    if request.check and found.candidates:
+        result = confirm(request.api_key, found.candidates)
+        if result:
+            preset = PRESET_BY_ID[result.preset]
+            view["found"] = {"preset": result.preset, "base_url": result.base_url,
+                             "protocol": preset["protocol"], "models": list(result.models[:200]),
+                             "tried": list(result.tried)}  # fmt: skip
+    return view
+
+
 def mount_profiles(
     app: FastAPI, runner: TaskRunner, guarded: list[Any], changing: list[Any]
 ) -> None:
@@ -92,6 +119,11 @@ def _mount_changing(app: FastAPI, runner: TaskRunner, changing: list[Any]) -> No
     def changed(change: Callable[[], object]) -> dict[str, Any]:
         _apply(change)
         return profiles_view(runner.runtime.deps.store)
+
+    @app.post("/ui/config/provider-identify", dependencies=changing)
+    def identify(request: IdentifyRequest) -> dict[str, Any]:
+        """A checked identify sends the key out, so it passes the changing gate."""
+        return identify_view(request)
 
     @app.post("/ui/config/providers", dependencies=changing)
     def create(request: ProfileRequest) -> dict[str, Any]:

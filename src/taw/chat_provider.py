@@ -2,15 +2,13 @@
 
 Both run `run_provider`. The shell form needs no runtime, so it still works when the
 provider in force is broken, which is when switching matters most; `taw provider add`
-(shell only) asks for the key without echoing it, so it never lands in shell history.
+(shell only, provider_add.py) asks for the key without echoing it, so it never lands in
+shell history, and can tell from the key alone which maker it is (agent.md 9.58).
 """
 
 from __future__ import annotations
 
-import argparse
-import getpass
 import re
-import sys
 from collections.abc import Callable
 
 from taw.adapters.provider_file import overridden, restore_overlay, snapshot_overlay
@@ -28,6 +26,7 @@ from taw.adapters.provider_profiles import (
     use_profile,
 )
 from taw.chat_session import Session
+from taw.provider_add import add, detect
 
 Say = Callable[..., None]
 Reload = Callable[[], None] | None
@@ -115,7 +114,9 @@ def _show(say: Say, name: str) -> None:
 def shell(argv: list[str]) -> int:
     """`taw provider …`; `add` is the shell's own, for typing a new key unseen."""
     if argv[:1] == ["add"]:
-        return _add(argv[1:])
+        return add(argv[1:])
+    if argv[:1] == ["detect"]:
+        return detect(argv[1:])
     failed: list[bool] = []
 
     def say(text: str, tone: str | None = None) -> None:
@@ -123,29 +124,3 @@ def shell(argv: list[str]) -> int:
         print(_SLASH.sub("taw provider", text))
 
     return 0 if run_provider(say, " ".join(argv), None) and not any(failed) else 1
-
-
-def _add(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="taw provider add", description="新建一个服务商档案")
-    parser.add_argument("name")
-    parser.add_argument("--base-url", required=True)
-    parser.add_argument("--model", required=True, help="默认模型")
-    parser.add_argument("--models", default="", help="可用的全部模型，逗号分隔")
-    parser.add_argument("--protocol", default="openai-compatible")
-    parser.add_argument("--context", default="", help="上下文上限 token 数")
-    args = parser.parse_args(argv)
-    key = (getpass.getpass("API Key（输入时不显示）：") if sys.stdin.isatty()
-           else sys.stdin.readline()).strip()  # fmt: skip
-    values = {
-        "TAW_PROVIDER_BASE_URL": args.base_url, "TAW_MODEL_PROTOCOL": args.protocol,
-        "TAW_API_KEY": key, "TAW_MODEL": args.model, "TAW_HARNESS_MODEL": args.model,
-        "TAW_MODELS": args.models or args.model, "TAW_MODEL_CONTEXT_LIMIT_TOKENS": args.context,
-    }  # fmt: skip
-    try:
-        path = save_profile(args.name, values)
-    except ProfileError as error:
-        print(f"没建成：{error}", file=sys.stderr)
-        return 1
-    print(f"已建档案 {args.name}：{path}")
-    print(f"先检查：taw probe --provider {args.name} · 再切换：taw provider use {args.name}")
-    return 0

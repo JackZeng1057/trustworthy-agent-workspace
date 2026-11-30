@@ -17,7 +17,18 @@ from urllib.parse import urlsplit
 from openai import OpenAI
 
 from taw.adapters.provider_files import DocumentUploads, uploads_documents
-from taw.domain.messages import Message, ModelRequest, ModelResponse, ToolCall, Usage
+from taw.adapters.provider_quirks import (
+    REASONING,
+    calls_in_text,
+    output_limit_key,
+    reasoning_block,
+    reasoning_of,
+    thinking_options,
+    usage_of,
+)
+from taw.domain.messages import Message, ModelRequest, ModelResponse, ToolCall
+
+__all__ = ["REASONING", "OpenAICompatibleModel", "from_wire_calls", "to_wire", "usage_of"]
 
 CALL_DEADLINE_S = 600.0  # one whole call; 16,000 output tokens take about 5 minutes
 
@@ -27,7 +38,7 @@ class ProviderTimeout(TimeoutError):
 
 
 class OpenAICompatibleModel:
-    def __init__(
+    def __init__(  # noqa: PLR0913  (keyword-only settings of one endpoint)
         self,
         *,
         base_url: str,
@@ -35,6 +46,7 @@ class OpenAICompatibleModel:
         model: str,
         context_limit_tokens: int = 128_000,
         timeout_s: float = 120.0,
+        thinking: str = "",
     ) -> None:
         if not transport_allowed(base_url):
             raise ValueError("Remote providers must use HTTPS (plain HTTP only for loopback)")
@@ -45,6 +57,8 @@ class OpenAICompatibleModel:
         self.deadline_s = CALL_DEADLINE_S
         self.base_url = base_url
         self._context_limit = context_limit_tokens
+        self._limit_key = output_limit_key(base_url)  # OpenAI's reasoning models refuse max_tokens
+        self._extra = thinking_options(base_url, thinking)  # TAW_THINKING, in this maker's words
 
     @property
     def model_id(self) -> str:
@@ -58,8 +72,10 @@ class OpenAICompatibleModel:
         kwargs: dict[str, Any] = {
             "model": self._model,
             "messages": self.wire_messages(request.messages),
-            "max_tokens": request.max_output_tokens,
+            self._limit_key: request.max_output_tokens,
         }
+        if self._extra:
+            kwargs["extra_body"] = self._extra
         if request.tools:
             kwargs["tools"] = [
                 {"type": "function", "function": spec.model_dump()} for spec in request.tools
@@ -117,7 +133,7 @@ class OpenAICompatibleModel:
             timer.cancel()
         if expired.is_set():  # the close may end the stream quietly instead of failing
             raise ProviderTimeout(self._late())
-        return response
+        return _with_text_calls(response, request)
 
     def _late(self) -> str:
         return f"no complete reply within {self.deadline_s:.0f} s; the call was stopped"
@@ -125,6 +141,7 @@ class OpenAICompatibleModel:
     def _read(self, chunks: Any, on_text: Callable[[str], None]) -> ModelResponse:
         text: list[str] = []
         thought: list[str] = []
+        field = ""
         calls: dict[int, dict[str, str]] = {}
         usage, finish = None, "stop"
         for chunk in chunks:
@@ -134,14 +151,16 @@ class OpenAICompatibleModel:
                 if choice.delta.content:
                     text.append(choice.delta.content)
                     on_text(choice.delta.content)
-                thought.append(getattr(choice.delta, "reasoning_content", None) or "")
+                named, piece = reasoning_of(choice.delta)
+                field = field or named
+                thought.append(piece)
                 _collect_calls(calls, choice.delta.tool_calls)
         return ModelResponse(
             content="".join(text),
             tool_calls=tuple(_finished_calls(calls)),
             usage=usage_of(usage),
             finish_reason=finish,
-            provider_blocks=_reasoning("".join(thought)),
+            provider_blocks=reasoning_block(field, "".join(thought)),
         )
 
     def generate(self, request: ModelRequest) -> ModelResponse:
@@ -151,6 +170,18 @@ class OpenAICompatibleModel:
 
 def _ignore(_text: str) -> None:
     return None
+
+
+def _with_text_calls(response: ModelResponse, request: ModelRequest) -> ModelResponse:
+    """A tool call written as text becomes the call it means (provider_quirks)."""
+    if response.tool_calls or not request.tools:
+        return response
+    found = calls_in_text(response.content, {spec.name for spec in request.tools})
+    if not found:
+        return response
+    return response.model_copy(
+        update={"content": "", "tool_calls": tuple(found), "finish_reason": "tool_calls"}
+    )
 
 
 def cut_stream(chunks: Any) -> None:
@@ -186,23 +217,9 @@ def to_wire(message: Message) -> dict[str, Any]:
     if message["role"] == "tool":
         wire["tool_call_id"] = message["tool_call_id"]
     for block in message.get("provider_blocks", []):
-        if block.get("type") == REASONING:
-            wire["reasoning_content"] = block["text"]
+        if block.get("type") == REASONING:  # back under the field it came in
+            wire[block.get("field", REASONING)] = block["text"]
     return wire
-
-
-REASONING = "reasoning_content"
-
-
-def _reasoning(text: str | None) -> tuple[dict[str, Any], ...]:
-    """DeepSeek's thinking, kept to send back unchanged (agent.md 9.40).
-
-    Its docs require it on every earlier turn when tools are offered. Left out, the
-    server restores it only for turns that called a tool, so after a plain answer
-    the history it sees changes and the whole prompt misses the cache: measured
-    5,098 of 5,354 prompt tokens uncached without it, 224 with it.
-    """
-    return ({"type": REASONING, "text": text},) if text else ()
 
 
 def from_wire_calls(calls: Any) -> list[ToolCall]:
@@ -239,21 +256,6 @@ def _finished_calls(calls: dict[int, dict[str, str]]) -> list[ToolCall]:
             arguments = {"_value": arguments}
         result.append({"id": call["id"], "name": call["name"], "arguments": arguments})
     return result
-
-
-def usage_of(usage: Any) -> Usage:
-    """Read cached tokens from either the OpenAI field or DeepSeek's own field."""
-    if usage is None:
-        return Usage(source="estimate")
-    details = getattr(usage, "prompt_tokens_details", None)
-    cached = getattr(details, "cached_tokens", None)
-    if cached is None:
-        cached = (getattr(usage, "model_extra", None) or {}).get("prompt_cache_hit_tokens", 0)
-    return Usage(
-        input_tokens=int(usage.prompt_tokens or 0),
-        cached_input_tokens=int(cached or 0),
-        output_tokens=int(usage.completion_tokens or 0),
-    )
 
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})

@@ -67,7 +67,14 @@ same tasks:
 | 5 tasks on a small Python service: fix a bug, add a feature, rename across files, find a cause in an 8,000-line log, list every route (average) | 17 s, 41k | 20 s, 486k | all, graded by hidden tests |
 
 Where reading every file is cheap, for example a bug fix or a feature in a tiny project, plain LangGraph
-still uses fewer tokens: about half of TAW's. Only DeepSeek has been measured so far.
+still uses fewer tokens: about half of TAW's. These numbers are DeepSeek only.
+
+A second provider, Qwen (`qwen-plus` through 阿里云百炼, 2026-11-30): `taw probe` passed all five checks,
+97% of a repeated request's input hit the cache, and on the small project above 4 of 5 edit tasks proposed
+the right diff in 4–16 s; the fix was approved, written, read back, and the project's tests passed. The
+fifth run found the cause but only described the fix: say "修好" with `--mode work` (the "改文件" mode on the
+page) when you want the change itself. A local model through Ollama was tried too
+(see [Local models](#local-models)).
 
 Where the saving comes from: tools for writing, notes, skills and commands are shown only when a request
 asks for that kind of work (otherwise one short `more_tools` call brings them). A small workspace's file
@@ -158,6 +165,19 @@ the only part the VM can see.
 
 ### Models and providers
 
+Which providers have been run for real (2026-11-30). TAW speaks the OpenAI-compatible protocol and
+Anthropic's own, so any provider with one of them should work; only the rows marked tested have been:
+
+| Provider | Status |
+| --- | --- |
+| DeepSeek | Tested: the full real-model suite, the benchmarks above, probe 5/5 |
+| Qwen (阿里云百炼) | Tested: probe 5/5, real edit tasks, the full real-model suite (the tests that need DeepSeek's own endpoints are skipped) |
+| Ollama (local) | Tested on an 8 GB M1: connects and calls tools; small models get edits wrong (see [Local models](#local-models)) |
+| OpenAI, Anthropic, Kimi, GLM, 硅基流动, OpenRouter, LM Studio | Preset only, not run yet. Their known differences (where cached tokens and thinking are reported) are handled and covered by offline tests |
+
+Some models write a tool call as plain JSON text instead of a real call; TAW reads that as the call when
+the whole reply is the call and the tool was offered. Run `taw probe` on a new provider before relying on it.
+
 List several models in `TAW_MODELS` and each task is routed to one: hard requirements first, then a rule
 score, then measured results once a model has five runs of that kind (`/model`, `/good`, `/bad`;
 `taw models`). With `TAW_ESCALATION_MODEL` set to one of them, tasks still start on the cheaper default,
@@ -172,9 +192,25 @@ and a PDF sent to DeepSeek through a relay is refused. The exit code is 1 when a
 Several providers can be kept side by side as profiles in `~/.taw/providers/` (owner-only, keys
 included):
 
+- `taw provider add NAME` asks for the key without echoing it and works out the rest: which maker
+  the key belongs to, its address, and a default model from the models the key can call
+  (`--base-url … --model …` to say them yourself);
+- `taw provider detect` only says whose a key is, without saving it (`--check` to confirm and list
+  its models);
 - `taw provider save NAME` keeps the settings in force;
-- `taw provider add NAME --base-url … --model …` asks for a new key without echoing it;
 - `taw provider use NAME` (`/provider use` in the terminal chat, the "Provider 配置" page) switches at once.
+
+How a key is recognised: OpenAI (`sk-proj-`…), Anthropic (`sk-ant-`) and OpenRouter (`sk-or-v1-`) keys
+name their maker, and only that maker is asked for its model list. DeepSeek, 百炼, Kimi, 智谱 and
+硅基流动 keys only look alike, so TAW lists the official addresses it would ask (their free
+`GET /models`, no tokens used, stopping at the first that accepts the key) and waits for your yes, in
+the terminal or with "同意并核对" on the page. The key goes nowhere else and is never shown back.
+
+Each maker's own request rules come from its docs: OpenAI gets `max_completion_tokens` (its reasoning
+models refuse `max_tokens`); `TAW_THINKING=on|off` turns thinking on or off with DeepSeek, 智谱 and
+Kimi (`thinking.type`), 百炼 and 硅基流动 (`enable_thinking`) and OpenRouter (`reasoning.enabled`);
+left empty, each model keeps its default. 百炼, Kimi, 智谱 and 硅基流动 have separate China and
+international addresses, each with its own keys; both are presets.
 
 A profile in force is complete on its own: `config.env` then supplies no provider setting, so nothing of
 the previous provider carries over. `taw -p … --provider NAME` and `taw probe --provider NAME` use one
@@ -197,6 +233,25 @@ profile in use cannot be deleted.
 Claude models are reached through Anthropic's own protocol: install the optional SDK
 (`uv sync --extra anthropic`) and set `TAW_MODEL_PROTOCOL=anthropic-native`. Thinking blocks go back
 unchanged within a task, and `TAW_ANTHROPIC_CACHE_TTL=1h` keeps the prompt cache for an hour.
+
+### Local models
+
+Ollama and LM Studio work without a key: `taw provider add ollama --protocol ollama --base-url
+http://127.0.0.1:11434/v1 --model qwen2.5:3b` (press Enter at the key prompt), then `taw provider use
+ollama`. A local runtime may take minutes before its first byte, so TAW waits up to 10 minutes for it
+(120 s for cloud endpoints).
+
+What happened on an 8 GB Apple M1 (2026-11-30), so you know what to expect from a small model:
+
+- `qwen3:4b`: `taw probe` passed connection, token usage, tool call and tool result; the cache check timed
+  out. It thinks before every answer and wrote 2–5 tokens a second, so one task call ran past 10 minutes.
+- `qwen2.5:3b` (no thinking): each task took 4–17 s once loaded, on the same one-line edit run 4 times.
+  None of the 4 got the edit right. Two proposed a wrong diff (one renamed the variable, one left out the
+  `#`), both stopped at approval and were rejected, so the file was never touched. One asked for more
+  context. One, before a fix in this release, claimed a change it never proposed.
+
+A small local model is fine for reading and searching your files privately. For changes, use a stronger
+model, and read the diff before you approve it.
 
 ### Attachments and streaming
 

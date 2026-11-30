@@ -40,7 +40,7 @@ USAGE = """subcommands (task, artifact and change ids may be shortened):
                 taw capsule pack 任务 [路径] | verify 路径 | rerun 模型 路径
   file changes  taw action list | show | approve | reject | rollback 编号
   models, tools taw models [list] · taw tools [list]
-                taw provider [list] | add | save | use | show | remove 名称
+                taw provider [list] | add | detect | save | use | show | remove 名称
                 taw -p 问题 --provider 名称 · taw probe --provider 名称（只对这一次生效）
                 taw mcp [status] | add | add-readonly | remove
   memory        taw memory list | add | approve | reject | forget

@@ -56,6 +56,8 @@ class ProviderConfig:
     priced: frozenset[str] = frozenset()
     # Tried again on this model when an answer fails its checks (agent.md 9.39); "" = never.
     escalation_model: str = ""
+    # "on" / "off" asks the maker to think or not (TAW_THINKING, agent.md 9.58); "" = its default.
+    thinking: str = ""
 
     def __repr__(self) -> str:  # keep the key out of tracebacks and logs
         return f"ProviderConfig(base_url={self.base_url!r}, model={self.model!r}, api_key=***)"
@@ -152,7 +154,15 @@ def load_provider_config(
         cache_ttl=get("TAW_ANTHROPIC_CACHE_TTL", "5m").strip(),
         priced=frozenset(item.split("=", 1)[0].strip() for item in _names(get("TAW_MODEL_PRICES"))),
         escalation_model=_escalation(get("TAW_ESCALATION_MODEL"), models or (default,)),
+        thinking=_thinking(get("TAW_THINKING")),
     )
+
+
+def _thinking(value: str) -> str:
+    named = value.strip().lower()
+    if named not in ("", "on", "off"):
+        raise ProviderConfigError(f"TAW_THINKING must be on, off or empty, not {value!r}")
+    return named
 
 
 def _escalation(name: str, models: tuple[str, ...]) -> str:

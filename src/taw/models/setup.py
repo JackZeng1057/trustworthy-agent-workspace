@@ -5,8 +5,8 @@ from __future__ import annotations
 from openai import OpenAI
 
 from taw.adapters.anthropic_native import AnthropicModel
-from taw.adapters.config import ProviderConfig
-from taw.adapters.openai_compatible import OpenAICompatibleModel
+from taw.adapters.config import LOCAL_PROTOCOLS, ProviderConfig
+from taw.adapters.openai_compatible import CALL_DEADLINE_S, OpenAICompatibleModel
 from taw.domain.events import ModelAdapter
 from taw.domain.models import Location, ModelProfile, ObservationStore
 from taw.env import env
@@ -55,8 +55,13 @@ def _adapter(config: ProviderConfig, name: str) -> ModelAdapter:
     if config.protocol == "anthropic-native":
         return AnthropicModel(base_url=config.base_url, api_key=config.api_key, model=name,
                               context_limit_tokens=limit, cache_ttl=config.cache_ttl)  # fmt: skip
+    # A local runtime reads a long prompt before its first byte: an M1 with 8 GB took about
+    # 6 minutes for TAW's 7k-token start (agent.md 9.54), far past the 120 s read timeout.
+    # Only the whole-call deadline bounds it there.
+    wait = CALL_DEADLINE_S if config.protocol in LOCAL_PROTOCOLS else 120.0
     return OpenAICompatibleModel(base_url=config.base_url, api_key=config.api_key, model=name,
-                                 context_limit_tokens=limit)  # fmt: skip
+                                 context_limit_tokens=limit, timeout_s=wait,
+                                 thinking=config.thinking)  # fmt: skip
 
 
 def from_adapters(models: tuple[ModelAdapter, ...], store: ObservationStore | None) -> ModelFabric:

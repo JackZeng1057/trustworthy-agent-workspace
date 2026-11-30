@@ -46,7 +46,8 @@ INTENT: dict[str, re.Pattern[str]] = {
     "edit": re.compile(
         "写|寫|保存|存成|存为|存到|另存|修改|修好|改名|改成|改为|改一下|更改|创建|新建|新增|增加|实现|生成|删除|删掉|替换|"
         "重命名|修复|修正|补上|添加|导出|輸出|書い|書き|作成|変更|追加|削除|लिख|सहेज|बदल|"
-        + _ASCII.format(_EDIT_WORDS),
+        # agent.md 9.54: "加一行注释" hid the edit tools; a 3B model then claimed a change.
+        "加上|加一|加个|加入|加进|插入|改掉|去掉|移除|调整|" + _ASCII.format(_EDIT_WORDS),
         re.IGNORECASE,
     ),
     "memory": re.compile(
