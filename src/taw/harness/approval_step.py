@@ -26,7 +26,7 @@ from taw.domain.messages import Message
 from taw.domain.rendering import tool_text
 from taw.harness.call_step import settle_call
 from taw.harness.state import AgentState, RunDeps
-from taw.tools.action_tools import changed_span, summary
+from taw.tools.action_tools import SCRATCH_NOTE, changed_span, summary, throwaway
 from taw.tools.builtin import READ_ARTIFACT
 
 _NOTES = {
@@ -99,4 +99,6 @@ def _settle(task_id: str, deps: RunDeps, actions: ActionService, action_id: str)
     )  # fmt: skip
     note = _NOTES.get(action.status, "Not applied.")
     told = {**summary(record), "note": note, **({"now": now} if now else {})}
+    if throwaway(record):  # agent.md 9.52: one-off tests belong in scratch_files
+        told["scratch"] = SCRATCH_NOTE
     return tool_text(told)

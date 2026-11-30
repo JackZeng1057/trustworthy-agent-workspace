@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import difflib
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 from taw.domain.tools import ToolFailure
@@ -59,15 +61,17 @@ class Workspace:
         base = (self.root / under).resolve()
         if base != self.root and self.root not in base.parents:
             return files
-        for path in sorted(base.rglob("*")):
-            if any(part in SKIPPED_DIRS for part in path.relative_to(self.root).parts):
+        if any(part in SKIPPED_DIRS for part in base.relative_to(self.root).parts):
+            return files
+        for entry in _walk_sorted(base):
+            path = Path(entry.path)
+            if path.suffix.lower() not in TEXT_EXTENSIONS or not entry.is_file():
                 continue
-            if not path.is_file() or path.suffix.lower() not in TEXT_EXTENSIONS:
+            # Only a symlink can lead out: folders reached here are real, below a resolved base.
+            if entry.is_symlink() and self.root not in path.resolve().parents:
                 continue
-            resolved = path.resolve()
-            if self.root not in resolved.parents:
-                continue
-            files.append({"path": str(path.relative_to(self.root)), "bytes": path.stat().st_size})
+            size = entry.stat().st_size  # follows a symlink, like Path.stat
+            files.append({"path": str(path.relative_to(self.root)), "bytes": size})
             if len(files) >= limit:
                 break
         return files
@@ -165,3 +169,29 @@ class Workspace:
                 f"{n}\t{line}" for n, line in enumerate(lines[start - 1 : last], start)
             ),
         }
+
+
+def _walk_sorted(base: Path) -> Iterator[os.DirEntry[str]]:
+    """Every entry below `base` in `sorted(base.rglob("*"))` order, without walking into
+    SKIPPED_DIRS or symlinked folders, and lazily, so a caller that stops at its limit
+    stops the walk. Listing all of django's .git first cost 0.36 s a search (agent.md 9.52)."""
+    stack: list[Iterator[os.DirEntry[str]]] = [_entries(base)]
+    while stack:
+        entry = next(stack[-1], None)
+        if entry is None:
+            stack.pop()
+            continue
+        if entry.name in SKIPPED_DIRS:
+            continue
+        yield entry
+        if entry.is_dir(follow_symlinks=False):
+            stack.append(_entries(Path(entry.path)))
+
+
+def _entries(directory: Path) -> Iterator[os.DirEntry[str]]:
+    try:
+        with os.scandir(directory) as found:
+            entries = sorted(found, key=lambda e: e.name)
+    except OSError:  # unreadable or gone: rglob skipped it too
+        return iter(())
+    return iter(entries)

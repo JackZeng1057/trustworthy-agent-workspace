@@ -10,6 +10,8 @@ account and no SaaS behind it.
 > Early release (`0.1.0-dev`). The terminal and web interface currently speak Chinese; commands, settings
 > and this README are in English.
 
+![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "批准并写入" (approve and write) is clicked.](media/approval.png)
+
 ## Why TAW
 
 - **Fewer tokens, faster answers.** On the same model as plain LangGraph, TAW used about 20× fewer input
@@ -75,6 +77,38 @@ count, mean, min, max over matching rows), so the model does not count by readin
 answers at once by keyword while its vector index is built in the background, then uses both. The slow
 reranker is off unless `TAW_RERANK=on`.
 
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph you["You"]
+    T["terminal: taw"]
+    P["taw -p / task API"]
+    W["web page: taw-api"]
+  end
+  subgraph loop["One task (LangGraph loop, resumable)"]
+    M["model call"] --> TL["tools: read, search, count, run tests"]
+    TL --> A{"change or external call?"}
+    A -- "yes: waits for you" --> AP["approve / reject"]
+    A -- no --> C
+    AP --> C["context: fold old results only when nearly full"]
+    C --> M
+    M -- "answer" --> K["check: citations, required output"]
+    K -- "wrong: once more" --> M
+  end
+  you --> loop
+  K --> D["answer + citations"]
+  loop <--> S[("~/.taw: SQLite events, checkpoints, proposals, audit")]
+  M <--> R["model router: DeepSeek, Anthropic, OpenAI-compatible, Ollama…"]
+```
+
+- `domain/` holds the rules (task contract, budget, approval policy, citation checks) and imports no
+  framework or vendor SDK. LangGraph only runs the loop and keeps checkpoints.
+- Everything with a side effect is a proposal: a file write, a call to an MCP server that may change
+  things, a memory note, a new skill. The model cannot approve its own proposal; an approval is bound to
+  the exact diff it was shown.
+- Every event is stored, so a task stopped for approval or cut off midway resumes where it was.
+
 ## Guide
 
 ### Changes wait for you
@@ -107,6 +141,8 @@ Before a task finishes, its answer is checked: required text, length or JSON key
 (`taw -p --expect ... --min-chars ... --json-keys a,b`; `"output_checks"` in `POST /tasks`), and every
 `path:start-end` citation against the file and what the task read. A failed check goes back to the model
 once (`--check-citations`; on by default in the terminal and on the page).
+
+![The finished answer: each path:line it cites was checked against the file ("引用核对：4 处都对上了", all 4 citations match), with the run's model calls, tokens and cache hits underneath.](media/answer.png)
 
 ### Running your tests
 
@@ -222,5 +258,5 @@ The container image runs the task API; see the header of the [`Dockerfile`](Dock
 ## History
 
 This Python implementation (formerly TAW-Py) replaced the TypeScript TAW 1.0 on 2026-11-13. The
-TypeScript code is kept under the `v1.0.0-ts` tag and the `ts-archive` branch. Settings are named `TAW_*`
+TypeScript code is kept under the `v1.0.0-ts` tag. Settings are named `TAW_*`
 (the old `TAW_PY_*` names still work) and data lives in `~/.taw`.

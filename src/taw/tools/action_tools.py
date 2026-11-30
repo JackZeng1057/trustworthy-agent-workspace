@@ -88,6 +88,21 @@ def _write(args: WriteInput, context: ToolContext) -> Any:
     return _propose(context, args.path, args.content)
 
 
+# A new file named like a throwaway reproduction (agent.md 9.44: 3 of 25 SWE-bench tasks
+# put test_repro.py into the repository instead of run_tests' scratch_files).
+_THROWAWAY = ("test_repro", "repro", "reproduce", "scratch")
+SCRATCH_NOTE = (
+    "A test only for reproducing a bug or checking a fix goes to run_tests' scratch_files: "
+    "it stays out of the person's repository and needs no approval."
+)
+
+
+def throwaway(record: ActionRecord) -> bool:
+    """A new file whose name says it is a one-off reproduction or scratch test."""
+    name = record.action.path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return record.action.operation == "create" and (name.startswith(_THROWAWAY) or "_repro" in name)
+
+
 def _edit(args: EditInput, context: ToolContext) -> Any:
     if context.actions is None or context.workspace is None:
         raise ToolFailure("This task cannot change files")
@@ -103,7 +118,8 @@ def _edit(args: EditInput, context: ToolContext) -> Any:
 _WRITE = (
     "Propose creating a text file or replacing a whole one. Only a new plain document may "
     "apply at once (execute_safe); anything else waits for the user. An applied write can "
-    "be rolled back; the result gives the outcome."
+    "be rolled back; the result gives the outcome. A test you only need for one run goes "
+    "to run_tests' scratch_files, not here."
 )
 _EDIT = (
     "Propose replacing one exact passage of an existing file (cheaper than rewriting it). "

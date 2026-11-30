@@ -161,3 +161,24 @@ def test_the_terminal_approves_only_what_it_showed_in_full(tmp_path: Path, works
     assert any("taw action approve" in line for line in yes.said)
     assert review(_Terminal(actions, ["n"]), "t1") is True  # type: ignore[arg-type]
     assert actions.get(record.action.id).action.status == "rejected"  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    ("path", "hinted"),
+    [("test_repro.py", True), ("tests/reproduce_bug.py", True), ("check_repro.py", True),
+     ("notes.md", False), ("tests/test_views.py", False)],
+)  # fmt: skip
+def test_a_one_off_test_file_is_pointed_at_scratch_files(
+    runtime: Callable[[ScriptedModel], Runtime], workspace: Path, path: str, hinted: bool
+) -> None:
+    """agent.md 9.52: 3 of 25 SWE-bench tasks left test_repro.py in the repository."""
+    (workspace / "tests").mkdir(exist_ok=True)
+    model = ScriptedModel([call("propose_file_write", path=path, content="x = 1\n"), answer("ok")])
+    rt = runtime(model)
+    contract = make_contract("fix it", workspace_root=str(workspace), autonomy="propose")
+    paused = run_contract(contract, rt.deps, rt.saver)
+    (record,) = rt.actions.listing(task_id=paused.task_id)
+    rt.actions.reject(record.action.id, "user:test")
+    resume_task(paused.task_id, rt.deps, rt.saver)
+    told = last_tool_result(model.requests[1])
+    assert told["status"] == "rejected" and ("scratch_files" in told.get("scratch", "")) is hinted
