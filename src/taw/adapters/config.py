@@ -28,6 +28,12 @@ _ALIASES = {"ollama-native": "ollama", "lmstudio-native": "lmstudio", "": "opena
             "anthropic": "anthropic-native"}  # fmt: skip
 # Cloud protocols other than OpenAI-compatible, and their default base URLs (agent.md 5.21).
 CLOUD_PROTOCOLS = {"anthropic-native": "https://api.anthropic.com"}
+
+
+class ProviderConfigError(ValueError):
+    """The provider settings cannot start a model: one is missing, unknown or inconsistent."""
+
+
 LOCAL_KEY = "local-runtime"
 
 
@@ -115,20 +121,20 @@ def load_provider_config(
     def need(name: str, default: str = "") -> str:
         value = get(name, default)
         if not value:
-            raise ValueError(f"Missing provider setting: {name}")
+            raise ProviderConfigError(f"Missing provider setting: {name}")
         return value
 
     named = get("TAW_MODEL_PROTOCOL").strip().lower()
     protocol = _ALIASES.get(named, named)
     if protocol not in {"openai-compatible", *LOCAL_PROTOCOLS, *CLOUD_PROTOCOLS}:
-        raise ValueError(f"Unsupported TAW_MODEL_PROTOCOL: {named} (see agent.md 5.8)")
+        raise ProviderConfigError(f"Unsupported TAW_MODEL_PROTOCOL: {named} (see agent.md 5.8)")
     local = protocol in LOCAL_PROTOCOLS
     models = _names(get("TAW_MODELS"))
     default = get("TAW_HARNESS_MODEL") or get("TAW_MODEL") or (models[0] if models else "")
     if not default and not local:
-        raise ValueError("Missing provider setting: TAW_MODEL")
+        raise ProviderConfigError("Missing provider setting: TAW_MODEL")
     if models and default not in models:
-        raise ValueError(f"TAW_MODEL ({default}) must be one of TAW_MODELS")
+        raise ProviderConfigError(f"TAW_MODEL ({default}) must be one of TAW_MODELS")
     limit, limits = _limits(get("TAW_MODEL_CONTEXT_LIMIT_TOKENS", str(DEFAULT_CONTEXT_LIMIT)))
     return ProviderConfig(
         base_url=need(

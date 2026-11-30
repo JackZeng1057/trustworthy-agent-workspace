@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from taw import action_cli, memory_cli
+from taw.adapters.config import ProviderConfigError
 from taw.adapters.enterprise_file import EnterpriseFileError
 from taw.adapters.provider_profiles import profile_path
 from taw.chat import chat
@@ -25,6 +26,7 @@ from taw.domain.attachments import Attachment, AttachmentRefused, check_set
 from taw.domain.checks import OutputChecks
 from taw.domain.contract import make_contract
 from taw.enterprise.service import EnterpriseDenied
+from taw.first_run import explain
 from taw.harness.graph import RunResult, resume_task, run_task
 from taw.runtime import Runtime, open_runtime
 
@@ -96,6 +98,9 @@ def main(argv: list[str] | None = None) -> int:
     except EnterpriseDenied as error:
         print(f"没有权限：{error}", file=sys.stderr)
         return 1
+    except ProviderConfigError as error:  # first run, or a broken provider file
+        print(explain(error), file=sys.stderr)
+        return 2
 
 
 def _main(argv: list[str]) -> int:

@@ -33,7 +33,7 @@ from taw.domain.skills import Mode
 from taw.enterprise.service import EnterpriseDenied
 from taw.env import env
 from taw.harness.graph import resume_task, run_contract
-from taw.runtime import Runtime, open_runtime
+from taw.runtime import Runtime
 from taw.web.action_routes import mount_actions
 from taw.web.attachment_routes import AttachmentRef, mount_attachments, resolve
 from taw.web.browser_routes import mount_browser
@@ -284,16 +284,10 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
 
 
 def main() -> None:
-    import uvicorn  # noqa: PLC0415  (api extra; imported only when serving)
+    """The `taw-api` entry point; the serving itself lives in `taw.serve`."""
+    from taw.serve import main as serve  # noqa: PLC0415  (serve imports this module)
 
-    settings = ApiSettings.from_env()
-    host = env("API_HOST", "127.0.0.1")
-    runtime = open_runtime(stream=True)
-    if host not in LOOPBACK and not (settings.token or runtime.enterprise):
-        runtime.close()
-        raise SystemExit("Refusing to listen beyond loopback without TAW_API_TOKEN")
-    port = int(env("API_PORT", "8000"))
-    uvicorn.run(create_app(runtime, settings), host=host, port=port)
+    serve()
 
 
 if __name__ == "__main__":

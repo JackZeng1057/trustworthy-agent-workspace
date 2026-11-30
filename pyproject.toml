@@ -59,7 +59,7 @@ max-complexity = 10
 # Public offline checks (tests_public/, agent.md 11): typed, but fixed test tokens and long setups.
 "tests_public/**" = ["S", "PLR"]
 # Chinese text shown to people uses full-width punctuation on purpose.
-"src/taw/{chat,chat_view,chat_input,chat_actions,chat_memory,chat_models,chat_commands,chat_run,chat_skills,chat_attach,chat_chats,chat_tools,chat_computer,chat_agents,chat_capsule,check_view,action_cli,memory_cli,skill_cli,cli,cli_info,cli_tasks,cli_enterprise,cli_audit,cli_industry,domain/industry}.py" = ["RUF001"]
+"src/taw/{chat,chat_view,chat_input,chat_actions,chat_memory,chat_models,chat_commands,chat_run,chat_skills,chat_attach,chat_chats,chat_tools,chat_computer,chat_agents,chat_capsule,check_view,first_run,action_cli,memory_cli,skill_cli,cli,cli_info,cli_tasks,cli_enterprise,cli_audit,cli_industry,domain/industry}.py" = ["RUF001"]
 "src/taw/skills/builtin.py" = ["RUF001"]
 # What `taw probe` finds, and provider profiles, are described to people in Chinese.
 "src/taw/{models/probe,models/profile_check,cli_probe,chat_provider,adapters/provider_profiles,adapters/provider_presets,web/profile_routes}.py" = ["RUF001"]
