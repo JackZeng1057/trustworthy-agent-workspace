@@ -6,21 +6,33 @@ import { stored } from "./format";
 export const gate = reactive({ open: false, message: "" });
 let token = stored("session", "taw-token") || "";
 
-export class Unauthorized extends Error {}
+export class HttpError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export class Unauthorized extends HttpError {
+  constructor(message = "需要访问口令") {
+    super(401, message);
+  }
+}
+
+function openGate(): never {
+  gate.open = true;
+  gate.message = token ? "口令不对，请重新输入。" : "";
+  throw new Unauthorized("需要访问口令");
+}
 
 export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(path, { ...options, headers });
-  if (response.status === 401) {
-    gate.open = true;
-    gate.message = token ? "口令不对，请重新输入。" : "";
-    throw new Unauthorized("需要访问口令");
-  }
+  if (response.status === 401) openGate();
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || "");
-    throw new Error(`${response.status} ${detail}`);
+    throw new HttpError(response.status, `${response.status} ${detail}`);
   }
   return body as T;
 }
@@ -32,9 +44,13 @@ export const send = <T = any>(method: string, path: string, body?: unknown) =>
   api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 
 /** A streaming GET with the access token; the caller reads `response.body`. */
-export async function openStream(path: string): Promise<Response> {
-  const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  if (!response.ok || !response.body) throw new Error(`${response.status}`);
+export async function openStream(path: string, signal?: AbortSignal): Promise<Response> {
+  const response = await fetch(path, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal,
+  });
+  if (response.status === 401) openGate();
+  if (!response.ok || !response.body) throw new HttpError(response.status, `${response.status}`);
   return response;
 }
 

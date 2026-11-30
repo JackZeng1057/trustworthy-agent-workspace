@@ -9,7 +9,6 @@ Vectors are L2-normalised, so inner product is cosine similarity.
 from __future__ import annotations
 
 import hashlib
-import sqlite3
 import threading
 from collections.abc import Sequence
 from pathlib import Path
@@ -19,6 +18,7 @@ import faiss
 import numpy as np
 import numpy.typing as npt
 
+from taw.adapters.sqlite_db import open_sqlite
 from taw.domain.retrieval import Chunk
 
 _SCHEMA = """
@@ -40,7 +40,7 @@ class VectorIndex:
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
         name = "vectors-" + hashlib.sha256(model_id.encode()).hexdigest()[:16] + ".sqlite"
-        self._conn = sqlite3.connect(str(directory / name), check_same_thread=False)
+        self._conn = open_sqlite(directory / name)
         self._lock = threading.Lock()
         with self._lock, self._conn:
             self._conn.executescript(_SCHEMA)

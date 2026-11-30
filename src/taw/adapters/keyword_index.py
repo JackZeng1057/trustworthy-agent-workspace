@@ -8,12 +8,12 @@ cannot use the index and fall back to a substring scan.
 from __future__ import annotations
 
 import hashlib
-import sqlite3
 import threading
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from taw.adapters.sqlite_db import open_sqlite
 from taw.adapters.workspace import Workspace
 from taw.domain.retrieval import Chunk, chunk_file
 
@@ -65,10 +65,9 @@ def _quote(term: str) -> str:
 class KeywordIndex:
     def __init__(self, path: str | Path) -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(path), check_same_thread=False)
+        self._conn = open_sqlite(path)
         self._lock = threading.Lock()
         with self._lock, self._conn:
-            self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.executescript(_SCHEMA)
 
     def sync(self, workspace: Workspace) -> SyncReport:

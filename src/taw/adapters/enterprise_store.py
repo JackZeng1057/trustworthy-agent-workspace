@@ -6,12 +6,12 @@ the outcome, never arguments or results; the audit export (5.22 ⑮b) reads it.
 
 from __future__ import annotations
 
-import sqlite3
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
+from taw.adapters.sqlite_db import open_sqlite
 from taw.domain.enterprise import Decision
 
 _SCHEMA = """
@@ -34,8 +34,7 @@ _COLUMNS = ("at", "organization", "principal", "permission", "resource", "allowe
 class SqliteDecisionStore:
     def __init__(self, path: str | Path) -> None:
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(str(path), check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn = open_sqlite(path)
         self._conn.executescript(_SCHEMA)
 
     def record(self, organization: str, decision: Decision) -> None:

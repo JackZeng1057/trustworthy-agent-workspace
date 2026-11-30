@@ -7,11 +7,11 @@ columns beside it exist only to look actions up.
 from __future__ import annotations
 
 import json
-import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
 
+from taw.adapters.sqlite_db import open_sqlite
 from taw.domain.actions import ActionRecord, AuditEntry
 
 _SCHEMA = """
@@ -38,8 +38,7 @@ CREATE TABLE IF NOT EXISTS action_audit (
 class SqliteActionStore:
     def __init__(self, path: str | Path) -> None:
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(str(path), check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn = open_sqlite(path)
         self._conn.executescript(_SCHEMA)
 
     def create(self, record: ActionRecord) -> None:

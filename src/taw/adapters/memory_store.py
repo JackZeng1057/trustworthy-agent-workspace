@@ -6,10 +6,10 @@ the other columns exist only to look rows up.
 
 from __future__ import annotations
 
-import sqlite3
 import threading
 from pathlib import Path
 
+from taw.adapters.sqlite_db import open_sqlite
 from taw.domain.memory import Memory, MemoryProposal
 
 _SCHEMA = """
@@ -38,8 +38,7 @@ CREATE TABLE IF NOT EXISTS memory_uses (
 class SqliteMemoryStore:
     def __init__(self, path: str | Path) -> None:
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(str(path), check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn = open_sqlite(path)
         self._conn.executescript(_SCHEMA)
 
     def save_proposal(self, proposal: MemoryProposal) -> None:

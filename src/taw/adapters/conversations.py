@@ -6,13 +6,14 @@ answers and steps stay in the event store; removing a conversation leaves them t
 
 from __future__ import annotations
 
-import sqlite3
 import threading
 import time
 import uuid
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
+
+from taw.adapters.sqlite_db import open_sqlite
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
@@ -46,8 +47,7 @@ class Conversation(BaseModel):
 class ConversationStore:
     def __init__(self, path: str | Path) -> None:
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(str(path), check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn = open_sqlite(path)
         self._conn.executescript(_SCHEMA)
 
     def create(self, title: str, workspace: str | None) -> Conversation:

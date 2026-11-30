@@ -8,13 +8,13 @@ ordinary task, so its own events stay in the event store under its task id.
 from __future__ import annotations
 
 import json
-import sqlite3
 import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 
+from taw.adapters.sqlite_db import open_sqlite
 from taw.domain.orchestration import CoordinatorPlan, OrchestrationResult
 
 _SCHEMA = """
@@ -35,8 +35,7 @@ CREATE INDEX IF NOT EXISTS orchestration_executions_created
 class SqliteOrchestrationStore:
     def __init__(self, path: str | Path) -> None:
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(str(path), check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn = open_sqlite(path)
         self._conn.executescript(_SCHEMA)
 
     def started(self, plan: CoordinatorPlan) -> str:

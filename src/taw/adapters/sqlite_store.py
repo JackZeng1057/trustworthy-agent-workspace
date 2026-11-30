@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sqlite3
+import logging
 import threading
 import time
 import uuid
@@ -12,7 +12,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from taw.adapters.sqlite_db import open_sqlite
 from taw.domain.events import Artifact, Event, EventType
+
+_log = logging.getLogger(__name__)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -39,8 +42,7 @@ class SqliteStore:
 
     def __init__(self, path: str | Path) -> None:
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(str(path), check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn = open_sqlite(path)
         self._conn.executescript(_SCHEMA)
         columns = {row[1] for row in self._conn.execute("PRAGMA table_info(events)")}
         if "at" not in columns:  # stores created before M6
@@ -48,23 +50,37 @@ class SqliteStore:
         self._listeners: list[Callable[[Event], None]] = []
 
     def listen(self, listener: Callable[[Event], None]) -> Callable[[], None]:
-        """Call `listener` with every event appended from now on; returns the unsubscribe."""
-        self._listeners.append(listener)
-        return lambda: self._listeners.remove(listener)
+        """Call `listener` on every appended event; returns an idempotent unsubscribe."""
+        with self._lock:
+            self._listeners.append(listener)
+
+        def unsubscribe() -> None:
+            with self._lock:
+                if listener in self._listeners:
+                    self._listeners.remove(listener)
+
+        return unsubscribe
 
     def append(self, task_id: str, type_: EventType, payload: dict[str, Any]) -> Event:
-        with self._lock, self._conn:
-            row = self._conn.execute(
-                "SELECT COALESCE(MAX(sequence), 0) + 1 FROM events WHERE task_id = ?", (task_id,)
-            ).fetchone()
-            sequence, at = int(row[0]), time.time()
-            self._conn.execute(
-                "INSERT INTO events (task_id, sequence, type, payload, at) VALUES (?, ?, ?, ?, ?)",
-                (task_id, sequence, type_, json.dumps(payload, ensure_ascii=False), at),
-            )
+        with self._lock:
+            with self._conn:
+                row = self._conn.execute(
+                    "SELECT COALESCE(MAX(sequence), 0) + 1 FROM events WHERE task_id = ?",
+                    (task_id,),
+                ).fetchone()
+                sequence, at = int(row[0]), time.time()
+                self._conn.execute(
+                    "INSERT INTO events (task_id, sequence, type, payload, at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (task_id, sequence, type_, json.dumps(payload, ensure_ascii=False), at),
+                )
+            listeners = list(self._listeners)
         event = Event(task_id=task_id, sequence=sequence, type=type_, payload=payload, at=at)
-        for listener in list(self._listeners):
-            listener(event)
+        for listener in listeners:
+            try:
+                listener(event)
+            except Exception:
+                _log.exception("Event listener failed for %s (%s)", type_, task_id)
         return event
 
     def events(self, task_id: str, after: int = 0) -> list[Event]:

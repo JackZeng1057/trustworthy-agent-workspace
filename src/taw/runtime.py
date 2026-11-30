@@ -6,21 +6,21 @@ entry points behave the same and neither duplicates the assembly.
 
 from __future__ import annotations
 
+import logging
 import os
-import sqlite3
 import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from taw.actions.service import ActionService
 from taw.adapters.action_store import SqliteActionStore
 from taw.adapters.attachment_store import AttachmentStore
-from taw.adapters.browser_driver import Browser, choose_browser
+from taw.adapters.browser_driver import Browser
 from taw.adapters.browser_store import SqliteBrowserStore
 from taw.adapters.config import load_provider_config, setting
 from taw.adapters.conversations import ConversationStore
@@ -34,10 +34,9 @@ from taw.adapters.observation_store import SqliteObservationStore
 from taw.adapters.orchestration_store import SqliteOrchestrationStore
 from taw.adapters.provider_file import restore_overlay, snapshot_overlay
 from taw.adapters.provider_profiles import active
-from taw.adapters.sandbox import choose_sandbox
 from taw.adapters.skill_store import SqliteSkillStore
+from taw.adapters.sqlite_db import open_sqlite
 from taw.adapters.sqlite_store import SqliteStore
-from taw.adapters.test_runner import choose_test_runner
 from taw.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw.domain.events import ModelAdapter
 from taw.domain.execution import Capabilities
@@ -53,17 +52,29 @@ from taw.models.setup import from_adapters, from_config, route_location
 from taw.orchestration.service import OrchestrationService
 from taw.retrieval.service import Retrieval
 from taw.skills.service import SkillService
-from taw.tools.action_tools import register_action_tools
-from taw.tools.browser_tool import register_browser_tool
-from taw.tools.builtin import register_builtin_tools
-from taw.tools.catalog import ToolCatalog
-from taw.tools.disclosure import register_more_tools
 from taw.tools.mcp_tools import CALL_TIMEOUT_S, McpTools, load_mcp_tools
-from taw.tools.memory_tools import register_memory_tools
-from taw.tools.shell_tool import register_shell_tool
-from taw.tools.skill_tools import register_skill_tools
-from taw.tools.table_tool import register_table_tool
-from taw.tools.test_tool import register_test_tool
+from taw.tools.setup import build_catalog
+
+_log = logging.getLogger(__name__)
+
+
+class _Closable(Protocol):
+    def close(self) -> Any: ...
+
+
+def _close_all(closers: list[Any]) -> None:
+    for close in reversed(closers):
+        try:
+            close()
+        except Exception:
+            _log.exception("Failed while closing runtime resource")
+    closers.clear()
+
+
+def _track[T: _Closable | None](closers: list[Any], resource: T) -> T:
+    if resource is not None:
+        closers.append(resource.close)
+    return resource
 
 
 def home_dir() -> Path:
@@ -182,8 +193,13 @@ class Runtime:
         with self._reloading:
             old = self.mcp
             if old:
+                # Tools out of the catalog first: while they are still callable, the
+                # enterprise gate must still see their owner, or it waves them through.
                 self.deps.catalog.unregister(old.names)
-                self._closers.remove(old.close)
+                self.mcp = None
+                if old.close in self._closers:
+                    self._closers.remove(old.close)
+                self.deps = replace(self.deps, extra_tools=())
                 threading.Thread(target=old.close, args=(CALL_TIMEOUT_S + 5,), daemon=True,
                                  name="mcp-retire").start()  # fmt: skip
             self.mcp = load_mcp_tools(self.deps.catalog, refuse=_refuse(self.enterprise))
@@ -192,25 +208,7 @@ class Runtime:
             self.deps = replace(self.deps, extra_tools=self.mcp.names if self.mcp else ())
 
     def close(self) -> None:
-        for close in reversed(self._closers):
-            close()
-        self._closers.clear()
-
-
-def _catalog() -> tuple[ToolCatalog, Capabilities, Capabilities, Browser]:
-    """The built-in tools; shell, tests and browser only where they can run (5.15, 5.16, 5.25)."""
-    catalog = ToolCatalog()
-    register_builtin_tools(catalog)
-    register_action_tools(catalog)
-    register_memory_tools(catalog)
-    register_skill_tools(catalog)
-    register_table_tool(catalog)
-    sandbox = register_shell_tool(catalog, choose_sandbox(setting))
-    tests = register_test_tool(catalog, choose_test_runner(setting))
-    register_more_tools(catalog)  # after every grouped tool, so it names only what exists
-    browser = choose_browser(setting)
-    register_browser_tool(catalog, browser)
-    return catalog, sandbox, tests, browser
+        _close_all(self._closers)
 
 
 def open_runtime(
@@ -219,49 +217,47 @@ def open_runtime(
     more_models: tuple[ModelAdapter, ...] = (),
     stream: bool = False,
 ) -> Runtime:
-    """Build everything a run needs.
-
-    `model` (the default) and `more_models` replace the configured provider (tests, demos).
-    `stream`: publish answer text as it is generated, for entry points that show it live.
-    """
+    """Build everything a run needs (`model`/`more_models` override config for tests/demos)."""
     home = home or home_dir()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    observations = SqliteObservationStore(home / "taw.sqlite")
-    fabric = (from_adapters((model, *more_models), observations) if model
-              else from_config(load_provider_config(), observations))  # fmt: skip
-    catalog, sandbox, tests, browser = _catalog()
-    browser_ledger = SqliteBrowserStore(home / "taw.sqlite")
-    enterprise = _enterprise(home)
-    mcp: McpTools | None = load_mcp_tools(catalog, refuse=_refuse(enterprise))
-    store = SqliteStore(home / "taw.sqlite")
-    action_store = SqliteActionStore(home / "taw.sqlite")
-    actions = ActionService(action_store)
-    memory_store = SqliteMemoryStore(home / "taw.sqlite")
-    memory = MemoryService(memory_store)
-    skill_store = SqliteSkillStore(home / "taw.sqlite")
-    skills = SkillService(skill_store)
-    checkpoints = sqlite3.connect(str(home / "checkpoints.sqlite"), check_same_thread=False)
-    retrieval = retrieval_setting(home)
-    deps = RunDeps(model=fabric.adapter(fabric.default_model), catalog=catalog, store=store,
-                   compaction=compaction_setting(), retrieval=retrieval,
-                   extra_tools=mcp.names if mcp else (), actions=actions, memory=memory,
-                   fabric=fabric, route_location=route_location(),
-                   deltas=DeltaHub() if stream and streaming_setting() else None,
-                   skills=skills, attachments=AttachmentStore(home / "attachments"),
-                   enterprise=enterprise, provider=active() if model is None else "")  # fmt: skip
-    conversations = ConversationStore(home / "taw.sqlite")
-    closers: list[Any] = [store.close, checkpoints.close, conversations.close, action_store.close,
-                          memory_store.close, skill_store.close, observations.close,
-                          browser_ledger.close]  # fmt: skip
-    closers += [part.close for part in (retrieval, mcp) if part]
-    runtime = Runtime(deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
-                   configured=model is None, actions=actions, memory=memory, fabric=fabric,
-                   skills=skills, mcp=mcp, sandbox=sandbox, tests=tests, browser=browser,
-                   browser_ledger=browser_ledger, enterprise=enterprise, home=home,
-                   _closers=closers)  # fmt: skip
-    _add_orchestration(runtime, home)
-    if enterprise:
-        _govern(runtime, enterprise, home)
+    db = home / "taw.sqlite"
+    closers: list[Any] = []
+    try:
+        observations = _track(closers, SqliteObservationStore(db))
+        fabric = (from_adapters((model, *more_models), observations) if model
+                  else from_config(load_provider_config(), observations))  # fmt: skip
+        catalog, sandbox, tests, browser = build_catalog(setting)
+        browser_ledger = _track(closers, SqliteBrowserStore(db))
+        enterprise = _track(closers, _enterprise(home))
+        mcp = _track(closers, load_mcp_tools(catalog, refuse=_refuse(enterprise)))
+        store = _track(closers, SqliteStore(db))
+        actions = ActionService(_track(closers, SqliteActionStore(db)))
+        memory = MemoryService(_track(closers, SqliteMemoryStore(db)))
+        skills = SkillService(_track(closers, SqliteSkillStore(db)))
+        checkpoints = _track(closers, open_sqlite(home / "checkpoints.sqlite"))
+        retrieval = _track(closers, retrieval_setting(home))
+        deps = RunDeps(
+            model=fabric.adapter(fabric.default_model), catalog=catalog, store=store,
+            compaction=compaction_setting(), retrieval=retrieval,
+            extra_tools=mcp.names if mcp else (), actions=actions, memory=memory,
+            fabric=fabric, route_location=route_location(),
+            deltas=DeltaHub() if stream and streaming_setting() else None,
+            skills=skills, attachments=AttachmentStore(home / "attachments"),
+            enterprise=enterprise, provider=active() if model is None else "",
+        )  # fmt: skip
+        conversations = _track(closers, ConversationStore(db))
+        runtime = Runtime(
+            deps=deps, saver=SqliteSaver(checkpoints), conversations=conversations,
+            configured=model is None, actions=actions, memory=memory, fabric=fabric,
+            skills=skills, mcp=mcp, sandbox=sandbox, tests=tests, browser=browser,
+            browser_ledger=browser_ledger, enterprise=enterprise, home=home, _closers=closers,
+        )  # fmt: skip
+        _add_orchestration(runtime, home)
+        if enterprise:
+            _govern(runtime, enterprise, home)
+    except BaseException:
+        _close_all(closers)
+        raise
     return runtime
 
 
@@ -286,7 +282,6 @@ def _govern(runtime: Runtime, enterprise: Enterprise, home: Path) -> None:
     runtime.skills.extra_packs, runtime.skills.may_use = packs.in_force, packs.may_use
     runtime.industry = packs
     enterprise.mcp_server = lambda name: runtime.mcp.owners.get(name) if runtime.mcp else None
-    runtime._closers.append(enterprise.close)
 
 
 def _add_orchestration(runtime: Runtime, home: Path) -> None:

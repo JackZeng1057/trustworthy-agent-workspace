@@ -1,7 +1,7 @@
 // The open conversation: loading it, asking, following a running task (stream first,
 // polling as the fallback), resuming. Views only draw `app.current`.
 import { reactive } from "vue";
-import { api, openStream, post } from "../api";
+import { api, HttpError, openStream, post, Unauthorized } from "../api";
 import { sleep } from "../format";
 import type { ConversationDetail, Item, StreamMessage } from "../types";
 import { app, go, refreshConversations } from "./app";
@@ -9,6 +9,11 @@ import { app, go, refreshConversations } from "./app";
 const POLL_MS = 600;
 const ACTIVE = new Set(["running", "awaiting_approval"]); // no new question meanwhile
 let generation = 0; // bumps on every load, so followers of a previous view stop
+let streamAbort: AbortController | null = null;
+
+function isTerminalError(error: unknown): boolean {
+  return error instanceof Unauthorized || (error instanceof HttpError && error.status === 404);
+}
 
 /** Bumped when a task settles, so the run drawer and the composer can refresh. */
 export const events = reactive({ settled: 0, lastSettled: "" });
@@ -20,6 +25,8 @@ function recount(): void {
 }
 
 export async function loadConversation(id: string | null): Promise<void> {
+  streamAbort?.abort();
+  streamAbort = new AbortController();
   const gen = ++generation;
   app.current = null;
   app.busy = false;
@@ -62,8 +69,12 @@ export async function ask(question: string, pending: Item[]): Promise<void> {
   }
 }
 
-async function streamed(item: Item, gen: number): Promise<Partial<Item> | null> {
-  const response = await openStream(`/ui/tasks/${item.task_id}/stream?after=${item.last}`);
+async function streamed(
+  item: Item,
+  gen: number,
+  signal?: AbortSignal,
+): Promise<Partial<Item> | null> {
+  const response = await openStream(`/ui/tasks/${item.task_id}/stream?after=${item.last}`, signal);
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -92,17 +103,20 @@ async function streamed(item: Item, gen: number): Promise<Partial<Item> | null> 
 
 /** A running task: the server pushes steps and answer text; polling is the fallback. */
 export async function follow(item: Item, gen = generation): Promise<void> {
+  const signal = streamAbort?.signal;
   try {
-    const task = await streamed(item, gen);
+    const task = await streamed(item, gen, signal);
     if (task) { settle(item, task, gen); return; }
-  } catch {
+  } catch (error) {
+    if (gen !== generation || isTerminalError(error)) return;
     /* no stream (older server, proxy): fall through to polling */
   }
   while (gen === generation) {
     let data: StreamMessage;
     try {
       data = await api<StreamMessage>(`/ui/tasks/${item.task_id}/steps?after=${item.last}`);
-    } catch {
+    } catch (error) {
+      if (isTerminalError(error)) return;
       await sleep(POLL_MS * 3);
       continue;
     }
