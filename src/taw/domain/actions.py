@@ -138,6 +138,8 @@ class ActionRecord(BaseModel):
     nonce_hash: str | None = None
     decided_by: str | None = None
     verification_hash: str | None = None
+    # None for legacy records or for actions that have yet to be verified.
+    written: bool | None = None
 
 
 class AuditEntry(BaseModel):

@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from taw.adapters.task_leases import TaskBusy, TaskLeases
+from taw.actions.service import ActionService, Proposal
+from taw.adapters import task_leases
+from taw.adapters.action_store import SqliteActionStore
+from taw.adapters.task_leases import TaskBusy, TaskLeaseLost, TaskLeases
 from taw.domain.contract import make_contract
 from taw.domain.messages import ModelRequest, ModelResponse
 from taw.harness.graph import resume_task, run_contract
@@ -20,12 +25,23 @@ def test_a_lease_is_held_until_released_or_expired(tmp_path: Path) -> None:
     leases = TaskLeases(tmp_path / "db.sqlite", ttl_s=0.2)
     assert leases.claim("t", "terminal") is None
     assert leases.claim("t", "page") == "terminal" and leases.holder("t") == "terminal"
-    time.sleep(0.25)  # the terminal crashed and stopped renewing
+    time.sleep(0.25)  # the terminal stopped renewing (crashed, or asleep)
     assert leases.holder("t") is None and leases.claim("t", "page") is None
+    assert not leases.renew("t", "terminal")  # the page took it over: the sleeper stops
     leases.release("t", "terminal")  # not its lease any more: nothing happens
     assert leases.holder("t") == "page"
     leases.release("t", "page")
     assert leases.holder("t") is None
+    leases.close()
+
+
+def test_a_run_that_slept_carries_on_when_nobody_took_its_task(tmp_path: Path) -> None:
+    leases = TaskLeases(tmp_path / "db.sqlite", ttl_s=0.2)
+    assert leases.claim("t", "terminal") is None
+    time.sleep(0.25)  # the lid was closed: no renewal while the machine slept
+    assert leases.holder("t") is None  # the page shows it stopped meanwhile
+    assert leases.owns("t", "terminal")  # woken, nobody claimed it: still the terminal's
+    assert leases.holder("t") == "terminal" and leases.claim("t", "page") == "terminal"
     leases.close()
 
 
@@ -84,6 +100,75 @@ def test_a_task_running_in_the_terminal_is_not_run_again_from_the_page(
     assert (workspace / "new.md").read_text() == "hi\n"
 
 
+def test_a_resumed_run_discards_its_model_result_after_another_process_claims_the_task(
+    tmp_path: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TAW_RETRIEVAL", "off")
+    monkeypatch.setenv("TAW_MCP_CONFIG", str(tmp_path / "no-mcp.json"))
+    home = tmp_path / "home"
+    task_id = _paused(home, workspace)
+    clock = SimpleNamespace(now=time.time())
+    monkeypatch.setattr(task_leases, "time", SimpleNamespace(time=lambda: clock.now))
+    replacement = TaskLeases(home / "taw.sqlite")
+
+    def pause_during_model_call(request: ModelRequest) -> ModelResponse:
+        clock.now += task_leases.TTL_S + 1
+        assert replacement.claim(task_id, "replacement") is None
+        return answer("discard this answer")(request)
+
+    old = open_runtime(home, model=ScriptedModel([pause_during_model_call]))
+    try:
+        with pytest.raises(TaskLeaseLost):
+            resume_task(task_id, old.deps, old.saver)
+        assert replacement.holder(task_id) == "replacement"
+        assert old.deps.store.answer(task_id) is None
+        assert old.deps.store.last_event(task_id).type == "model.requested"  # type: ignore[union-attr]
+    finally:
+        old.close()
+        replacement.release(task_id, "replacement")
+        replacement.close()
+
+    successor = open_runtime(home, model=ScriptedModel([answer("from the current run")]))
+    try:
+        result = resume_task(task_id, successor.deps, successor.saver)
+        assert result.status == "completed" and result.answer == "from the current run"
+    finally:
+        successor.close()
+
+
+def test_a_file_write_cannot_finish_after_the_run_loses_its_lease(
+    tmp_path: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = SimpleNamespace(now=time.time())
+    monkeypatch.setattr(task_leases, "time", SimpleNamespace(time=lambda: clock.now))
+    leases = TaskLeases(tmp_path / "taw.sqlite")
+    replacement = TaskLeases(tmp_path / "taw.sqlite")
+    store = SqliteActionStore(tmp_path / "taw.sqlite")
+    actions = ActionService(store)
+    record = actions.propose(Proposal(str(workspace), "new.md", "new content\n", "propose"))
+    action_id = record.action.id
+    actions.approve(actions.challenge(action_id), "user:test")
+    sync = os.fsync
+
+    def hand_over(fd: int) -> None:
+        sync(fd)
+        clock.now += task_leases.TTL_S + 1
+        assert replacement.claim("task", "replacement") is None
+
+    monkeypatch.setattr(os, "fsync", hand_over)
+    try:
+        with leases.held("task") as lease, pytest.raises(TaskLeaseLost):
+            actions.commit(action_id, lease=lease)
+        assert not (workspace / "new.md").exists()
+        assert not list(workspace.glob(".new.md.taw-*.tmp"))
+        saved = actions.get(action_id)
+        assert saved is not None and saved.action.status == "approved"
+    finally:
+        store.close()
+        replacement.close()
+        leases.close()
+
+
 def test_taw_resume_explains_a_task_running_elsewhere(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -101,3 +186,26 @@ def test_taw_resume_explains_a_task_running_elsewhere(
     finally:
         page.close()
     assert BUSY in capsys.readouterr().err
+
+
+def test_a_run_finishes_after_the_machine_slept_when_nobody_took_its_task(
+    tmp_path: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TAW_RETRIEVAL", "off")
+    monkeypatch.setenv("TAW_MCP_CONFIG", str(tmp_path / "no-mcp.json"))
+    home = tmp_path / "home"
+    task_id = _paused(home, workspace)
+    clock = SimpleNamespace(now=time.time())
+    monkeypatch.setattr(task_leases, "time", SimpleNamespace(time=lambda: clock.now))
+
+    def lid_closed_during_the_model_call(request: ModelRequest) -> ModelResponse:
+        clock.now += task_leases.TTL_S + 60  # asleep a minute: the lease expired meanwhile
+        return answer("finished after the wake")(request)
+
+    woken = open_runtime(home, model=ScriptedModel([lid_closed_during_the_model_call]))
+    try:
+        result = resume_task(task_id, woken.deps, woken.saver)
+    finally:
+        woken.close()
+    assert result.status == "completed" and result.answer == "finished after the wake"
+    assert (workspace / "new.md").read_text() == "hi\n"

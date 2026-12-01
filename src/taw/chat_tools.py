@@ -10,9 +10,11 @@ from __future__ import annotations
 import os
 import platform
 import shlex
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from taw.adapters import keep_awake
 from taw.adapters.mcp_config import McpConfigRefused, config_path, put_server, remove_server
 from taw.adapters.provider_file import overlay_path, overridden, read_overlay
 from taw.adapters.workspace import Workspace
@@ -98,6 +100,16 @@ def _mcp_status(session: Session) -> None:
     session.say(_MCP_USAGE, "dim")
 
 
+def _awake_state() -> str:
+    """Whether a running task keeps the computer from idle-sleeping (design.md 9.62)."""
+    if not keep_awake.enabled():
+        return "关闭（TAW_KEEP_AWAKE=off）"
+    if not (how := keep_awake.method()):
+        return "这台系统不支持"
+    lid = "；合盖仍会休眠，除非接着电源和外接显示器" if sys.platform == "darwin" else ""
+    return f"任务运行时开启 · {how}（熄屏也继续）{lid}"
+
+
 def doctor(session: Session, _arg: str) -> None:
     """`/doctor`: what this terminal runs on, checked locally (no network calls)."""
     runtime, deps = session.runtime, session.runtime.deps
@@ -130,6 +142,7 @@ def doctor(session: Session, _arg: str) -> None:
             if runtime.orchestration and runtime.orchestration.coordinator.enabled
             else "关闭",
         ),
+        ("防休眠", _awake_state()),
         ("数据目录", _home_state()),
         (
             "网页改配置",

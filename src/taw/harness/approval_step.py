@@ -45,11 +45,13 @@ def approval_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         return {}
     waiting = deps.actions.undecided([item["action_id"] for item in pending])
     if waiting:
+        deps.check_lease()
         _request(state, deps, waiting)
         interrupt({"action_ids": waiting})
     outcomes: dict[str, str] = {}
     active, spilled = list(state["active_tools"]), False
     for item in pending:
+        deps.check_lease()
         record = deps.actions.get(item["action_id"])
         if record is not None and record.action.operation == "call":  # design.md 5.3
             text, spilled_now = settle_call(state, deps, record)
@@ -84,7 +86,7 @@ def _settle(task_id: str, deps: RunDeps, actions: ActionService, action_id: str)
     error = ""
     if record.action.status == "approved":
         try:
-            record = actions.commit(action_id)
+            record = actions.commit(action_id, lease=deps.lease)
         except ActionError as failure:
             error = str(failure)
             record = actions.get(action_id) or record
@@ -92,12 +94,15 @@ def _settle(task_id: str, deps: RunDeps, actions: ActionService, action_id: str)
     now = changed_span(record.before_content, record.proposed_content) if (
         action.status == "verified") else None  # fmt: skip
     shown = {"shown": [now["start_line"], now["end_line"]]} if now else {}
+    deps.check_lease()
     deps.store.append(
         task_id, "action.resolved",
         {"action_id": action.id, "path": action.path, "operation": action.operation,
          "status": action.status, "decided_by": record.decided_by, "error": error, **shown},
     )  # fmt: skip
     note = _NOTES.get(action.status, "Not applied.")
+    if record.written is False:
+        note = "The file already matches the proposal. This run did not write it."
     told = {**summary(record), "note": note, **({"now": now} if now else {})}
     if throwaway(record):  # design.md 9.52: one-off tests belong in scratch_files
         told["scratch"] = SCRATCH_NOTE

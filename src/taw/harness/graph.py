@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import uuid
-from contextlib import AbstractContextManager, nullcontext
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any
 
@@ -14,6 +15,9 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
+from taw.adapters.keep_awake import awake
+from taw.adapters.lease_checkpoint import LeaseCheckpointSaver
+from taw.adapters.task_leases import TaskLease
 from taw.adapters.workspace import Workspace
 from taw.domain.budget import empty_counters
 from taw.domain.contract import TaskContract, make_contract, reseal
@@ -55,22 +59,34 @@ class RunResult:
 
 def build_graph(deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> CompiledStateGraph[Any]:
     graph = StateGraph(AgentState)
-    graph.add_node("model", partial(model_node, deps=deps))
-    graph.add_node("tools", partial(tools_node, deps=deps))
-    graph.add_node("approval", partial(approval_node, deps=deps))
-    graph.add_node("context", partial(context_node, deps=deps))
-    graph.add_node("check", partial(check_node, deps=deps))
-    graph.add_node("finish", partial(_finish_node, deps=deps))
+    nodes = {"model": model_node, "tools": tools_node, "approval": approval_node,
+             "context": context_node, "check": check_node, "finish": _finish_node}  # fmt: skip
+    for name, node in nodes.items():
+        graph.add_node(name, partial(_run_node, node, deps=deps))
     graph.add_edge(START, "model")
     graph.add_conditional_edges(
         "model", route_after_model, {"tools": "tools", "check": "check", "finish": "finish"}
     )
     graph.add_conditional_edges("check", route_after_check, {"model": "model", "finish": "finish"})
-    graph.add_edge("tools", "approval")
+    graph.add_conditional_edges("tools", _after_tools, {"approval": "approval", "finish": "finish"})
     graph.add_edge("approval", "context")
     graph.add_edge("context", "model")
     graph.add_edge("finish", END)
-    return graph.compile(checkpointer=checkpointer)
+    saver = LeaseCheckpointSaver(checkpointer, deps.lease) if deps.lease else checkpointer
+    return graph.compile(checkpointer=saver)
+
+
+def _run_node(
+    node: Callable[[AgentState, RunDeps], dict[str, Any]], state: AgentState, deps: RunDeps
+) -> dict[str, Any]:
+    deps.check_lease()
+    update = node(state, deps)
+    deps.check_lease()
+    return update
+
+
+def _after_tools(state: AgentState) -> str:
+    return "approval" if state["status"] == "running" else "finish"
 
 
 def _finish_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -78,12 +94,14 @@ def _finish_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     answer = state["answer"]
     if status == "completed":
         answer = state["messages"][-1].get("content", "")
+        deps.check_lease()
         deps.store.save_artifact(
             state["task_id"], answer, media_type="text/markdown", role="answer"
         )
     event = {"completed": "run.completed", "budget_exceeded": "budget.exceeded"}.get(
         status, "run.failed"
     )
+    deps.check_lease()
     deps.store.append(
         state["task_id"], event,  # type: ignore[arg-type]
         {"status": status, "error": state["error"], "counters": dict(state["counters"])},
@@ -124,14 +142,15 @@ def run_contract(
 ) -> RunResult:
     """Run to the end. `task_id` lets a caller (the API) hand the id out before the run."""
     task_id = task_id or str(uuid.uuid4())
-    with _running(deps, task_id):  # other TAW processes see it run (design.md 9.61)
-        return _run_contract(contract, deps, checkpointer, task_id)
+    with _running(deps, task_id) as lease:
+        return _run_contract(contract, replace(deps, lease=lease), checkpointer, task_id)
 
 
 def _run_contract(
     contract: TaskContract, deps: RunDeps, checkpointer: BaseCheckpointSaver[Any], task_id: str
 ) -> RunResult:
     workspace = Workspace(contract.workspace_root) if contract.workspace_root else None
+    deps.check_lease()
     deps.store.append(task_id, "run.started", {"contract": contract.model_dump()})
     if denied := denied_reason(contract, deps):  # before anything is recalled or read (5.22.1)
         failure = {"status": "failed", "error": denied, "counters": dict(empty_counters())}
@@ -141,6 +160,7 @@ def _run_contract(
     if deps.retrieval and contract.workspace_root:  # the index is ready by the first search
         deps.retrieval.warm(contract.workspace_root)
     state, recalled, refused = first_state(contract, deps, task_id, workspace is not None)
+    deps.check_lease()
     if recalled.memories:
         deps.store.append(task_id, "memory.recalled", recalled_payload(recalled))
     try:
@@ -148,6 +168,7 @@ def _run_contract(
             raise RoutingError(f"Attachment unavailable: {refused}")
         decision = route_task(contract, deps, state)
     except RoutingError as error:  # no model can take it: the task ends before any call
+        deps.check_lease()
         failure = {"status": "failed", "error": str(error), "counters": dict(state["counters"])}
         deps.store.append(task_id, "run.failed", failure)
         return _result({**state, **failure})
@@ -159,12 +180,16 @@ def _run_contract(
 def resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> RunResult:
     """Continue from the last checkpoint after an interruption. Raises TaskBusy when another
     TAW process runs it: resuming there too ran it twice (design.md 9.61)."""
-    with _running(deps, task_id):
-        return _resume_task(task_id, deps, checkpointer)
+    with _running(deps, task_id) as lease:
+        return _resume_task(task_id, replace(deps, lease=lease), checkpointer)
 
 
-def _running(deps: RunDeps, task_id: str) -> AbstractContextManager[None]:
-    return deps.leases.held(task_id) if deps.leases else nullcontext()
+@contextmanager
+def _running(deps: RunDeps, task_id: str) -> Iterator[TaskLease | None]:
+    """Hold the task's lease (design.md 9.61) and keep the computer from idle-sleeping (9.62)
+    for as long as the task runs here."""
+    with deps.leases.held(task_id) if deps.leases else nullcontext() as lease, awake():
+        yield lease
 
 
 def _resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> RunResult:
@@ -180,11 +205,12 @@ def _resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[
     if not snapshot.next:
         return _result(snapshot.values)
     routed = snapshot.values.get("model_id")
-    if deps.fabric and routed and routed not in deps.fabric.model_ids():
+    if deps.fabric and routed and not deps.fabric.knows(routed):
         raise ValueError(f"The task's model is no longer registered: {routed}")
     waiting = bool(snapshot.interrupts)
     if waiting and _undecided(deps, snapshot.values):
         return _result({**snapshot.values, "__interrupt__": snapshot.interrupts})
+    deps.check_lease()
     deps.store.append(task_id, "run.started", {"resumed": True})
     # A paused approval restarts only with a resume command; its value carries no decision.
     return _result(graph.invoke(Command(resume=True) if waiting else None,

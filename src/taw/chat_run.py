@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from taw.adapters.task_leases import TaskBusy
+from taw.adapters.task_leases import TaskBusy, TaskLeaseLost
 from taw.chat_models import routed_line
 from taw.chat_view import Spinner, status_label, step_line
 from taw.domain.events import Event
@@ -66,6 +66,7 @@ class _Screen:
 
 
 BUSY = "这个任务正在另一个 TAW（终端或网页）里运行；等它停下再继续。"
+LEASE_LOST = "这个终端已停止继续执行。请查看当前任务状态，再决定是否从断点继续。"
 
 
 def watched(
@@ -83,6 +84,9 @@ def watched(
         return work()
     except KeyboardInterrupt:
         return None
+    except TaskLeaseLost:
+        spinner.print(f"✗ {LEASE_LOST}")
+        return RunResult(task_id, "failed", "", LEASE_LOST, {})
     except TaskBusy:  # the page or another terminal runs it (design.md 9.61)
         spinner.print(f"✗ {BUSY}")
         return RunResult(task_id, "failed", "", BUSY, {})

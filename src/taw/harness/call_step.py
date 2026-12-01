@@ -57,6 +57,7 @@ def settle_call(state: AgentState, deps: RunDeps, record: ActionRecord) -> tuple
     if deps.actions is not None and record.action.status == "approved":
         record, result, error, spilled = _run(state, deps, record)
     action = record.action
+    deps.check_lease()
     deps.store.append(
         state["task_id"], "action.resolved",
         {"action_id": action.id, "path": action.path, "operation": action.operation,
@@ -74,16 +75,20 @@ def _run(state: AgentState, deps: RunDeps,
          record: ActionRecord) -> tuple[ActionRecord, Any, str, bool]:  # fmt: skip
     actions, tool = deps.actions, record.action.path
     assert actions is not None  # checked by the caller
+    deps.check_lease()
     record = actions.start_call(record.action.id)
     if record.action.status != "approved":  # a crash cut an earlier attempt
         return record, None, "", False
     try:
         _authorize(state, deps, tool)
         parsed = deps.catalog.validate(tool, json.loads(record.proposed_content))
-        result = deps.catalog.execute(tool, parsed, ToolContext(state["task_id"], deps.store))
+        context = ToolContext(state["task_id"], deps.store, check_lease=deps.check_lease)
+        result = deps.catalog.execute(tool, parsed, context)
     except Exception as error:  # whatever the tool raised, the call is over and recorded
+        deps.check_lease()
         message = str(error)[:2_000] or type(error).__name__
         return actions.finish_call(record.action.id, message), None, message, False
+    deps.check_lease()
     return actions.finish_call(record.action.id), result.content, "", result.truncated
 
 

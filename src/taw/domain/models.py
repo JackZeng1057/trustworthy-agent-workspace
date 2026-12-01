@@ -45,6 +45,9 @@ class ModelProfile(BaseModel):
     documents: Support = "unsupported"
     pricing_known: bool = False
     healthy: bool = True
+    # The saved provider profile it comes from ("" for the provider in force): models of one
+    # provider share its balance, so they run out of credit together (design.md 9.64).
+    provider: str = ""
 
 
 class Requirements(BaseModel):

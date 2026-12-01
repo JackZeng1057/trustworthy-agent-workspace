@@ -35,7 +35,7 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         task_id=state["task_id"], artifacts=deps.store, workspace=Workspace(root) if root else None,
         searcher=searcher, actions=deps.actions, autonomy=contract.autonomy,
         memory=deps.memory if contract.memory else None, scopes=memory_scopes(contract, deps),
-        skills=deps.skills if contract.skills else None,
+        skills=deps.skills if contract.skills else None, check_lease=deps.check_lease,
     )  # fmt: skip
     turn = _Turn(state, deps, context, contract.principal)
     last = state["messages"][-1]
@@ -64,9 +64,11 @@ class _Turn:
         self.deferred = {k: list(v) for k, v in (state.get("deferred_tools") or {}).items()}
 
     def run(self, call: ToolCall) -> None:
+        self.deps.check_lease()
         try:
             content = self._execute(call)
         except (ToolFailure, OSError, ValueError) as error:  # the model can choose again
+            self.deps.check_lease()
             content = json.dumps({"error": str(error)[:2_000]}, ensure_ascii=False)
             self.deps.store.append(
                 self.task_id, "tool.completed",
@@ -120,6 +122,7 @@ class _Turn:
         return tool_text(result.content)
 
     def _propose_call(self, call: ToolCall, arguments: dict[str, Any]) -> str:
+        self.deps.check_lease()
         record = propose_call(self.deps, self.context, call, arguments)
         self.pending.append({"tool_call_id": call["id"], "action_id": record.action.id})
         shown = summary(record)

@@ -83,10 +83,12 @@ class McpTools:
                 ready.set_result(list((await client.list_tools()).tools))
                 self._queues[server] = queue
                 while (job := await queue.get()) is not None:
-                    name, arguments, done = job
+                    name, arguments, done, check_lease = job
                     if not done.set_running_or_notify_cancel():  # the caller gave up waiting
                         continue
                     try:
+                        if check_lease:
+                            check_lease()
                         done.set_result(await client.call_tool(name, arguments))
                     except Exception as error:  # reported to the caller, the loop keeps serving
                         done.set_exception(error)
@@ -94,12 +96,15 @@ class McpTools:
             if not ready.done():
                 ready.set_exception(_innermost(error))
 
-    def call(self, server: str, tool: str, arguments: dict[str, Any]) -> Any:
+    def call(
+        self, server: str, tool: str, arguments: dict[str, Any],
+        *, check_lease: Callable[[], None] | None = None,
+    ) -> Any:  # fmt: skip
         queue = self._queues.get(server)
         if queue is None:
             raise ToolFailure(f"MCP server {server} is not connected")
         done: Future[Any] = Future()
-        self._loop.call_soon_threadsafe(queue.put_nowait, (tool, arguments, done))
+        self._loop.call_soon_threadsafe(queue.put_nowait, (tool, arguments, done, check_lease))
         try:
             return done.result(timeout=CALL_TIMEOUT_S)
         except TimeoutError as error:
@@ -130,7 +135,7 @@ def _innermost(error: BaseException) -> BaseException:
 def _handler(mcp: McpTools, server: str, tool: Any) -> Any:
     schema = tool.input_schema
 
-    def run(args: McpArgs, _context: ToolContext) -> Any:
+    def run(args: McpArgs, context: ToolContext) -> Any:
         import jsonschema  # noqa: PLC0415  (comes with the mcp extra)
 
         arguments = args.model_dump()
@@ -138,7 +143,7 @@ def _handler(mcp: McpTools, server: str, tool: Any) -> Any:
             jsonschema.validate(arguments, schema)
         except jsonschema.ValidationError as error:
             raise ToolFailure(f"Invalid arguments for {tool.name}: {error.message}") from error
-        result = mcp.call(server, tool.name, arguments)
+        result = mcp.call(server, tool.name, arguments, check_lease=context.check_lease)
         text = "\n".join(
             getattr(block, "text", f"[{getattr(block, 'type', 'non-text')} content omitted]")
             for block in result.content

@@ -18,6 +18,7 @@ from taw.adapters.workspace import Workspace
 from taw.domain.actions import ActionError
 from taw.domain.budget import BudgetExceeded, before_model_call, before_tool_call, empty_counters
 from taw.domain.contract import Budget, make_contract
+from taw.domain.messages import ModelRequest, ModelResponse, ToolCall
 from taw.domain.tools import ToolFailure
 from taw.harness.graph import run_contract
 from taw.retrieval.service import Retriever
@@ -77,6 +78,37 @@ def test_a_written_file_is_still_undone(tmp_path: Path, workspace: Path) -> None
     assert not (workspace / "new.md").exists()
 
 
+def test_undo_is_safe_if_audit_write_is_interrupted(
+    tmp_path: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = tmp_path / "actions.sqlite"
+    target = workspace / "new.md"
+    store = SqliteActionStore(db)
+    actions = ActionService(store)
+    proposal = actions.propose(Proposal(str(workspace), target.name, "same\n", "propose"))
+    action_id = proposal.action.id
+    actions.approve(actions.challenge(action_id), "user:test")
+    target.write_text("same\n")
+
+    def interrupted(_id: str, _type: str, _at: float, _payload: dict[str, Any]) -> None:
+        raise RuntimeError("audit was interrupted")
+
+    monkeypatch.setattr(store, "audit", interrupted)
+    with pytest.raises(RuntimeError, match="audit was interrupted"):
+        actions.commit(action_id)
+    store.close()
+
+    reopened = SqliteActionStore(db)
+    try:
+        saved = reopened.get(action_id)
+        assert saved is not None and saved.action.status == "verified" and saved.written is False
+        with pytest.raises(ActionError, match="did not write"):
+            ActionService(reopened).rollback(action_id, "user:test")
+        assert target.read_text() == "same\n"
+    finally:
+        reopened.close()
+
+
 def test_an_mcp_call_that_timed_out_in_the_queue_never_runs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -86,7 +118,9 @@ def test_an_mcp_call_that_timed_out_in_the_queue_never_runs(
     mcp._queues["slow"] = queue  # a server busy with another call: nobody takes the job yet
     with pytest.raises(ToolFailure, match="it was not run"):
         mcp.call("slow", "send", {"text": "hi"})
-    _name, _args, done = asyncio.run_coroutine_threadsafe(queue.get(), mcp._loop).result(5)
+    _name, _args, done, _check_lease = asyncio.run_coroutine_threadsafe(
+        queue.get(), mcp._loop
+    ).result(5)
     assert not done.set_running_or_notify_cancel()  # what the server loop checks first
     mcp.close(0)
 
@@ -99,6 +133,28 @@ def test_an_organization_cap_limits_calls_even_in_completion_mode() -> None:
         before_model_call(budget, counters, hard=True)
     with pytest.raises(BudgetExceeded):
         before_tool_call(budget, before_tool_call(budget, empty_counters()), hard=True)
+
+
+def test_tool_budget_ends_the_run_without_sending_incomplete_tool_results(
+    runtime: Callable[[ScriptedModel], Runtime], workspace: Path
+) -> None:
+    def batch(_request: ModelRequest) -> ModelResponse:
+        calls: tuple[ToolCall, ...] = (
+            {"name": "read_workspace_file", "id": "one", "arguments": {"path": "notes.md"}},
+            {"name": "read_workspace_file", "id": "two", "arguments": {"path": "notes.md"}},
+        )
+        return ModelResponse(tool_calls=calls)
+
+    model = ScriptedModel([batch])
+    rt = runtime(model)
+    contract = make_contract(
+        "Read notes", workspace_root=str(workspace),
+        budget=Budget(execution_mode="bounded", max_tool_calls=1),
+    )  # fmt: skip
+    result = run_contract(contract, rt.deps, rt.saver)
+    assert result.status == "budget_exceeded"
+    assert result.counters["tool_calls"] == len(model.requests) == 1
+    assert "Tool call budget exceeded" in result.error
 
 
 def test_an_approval_that_lands_before_the_pause_is_saved_still_resumes(

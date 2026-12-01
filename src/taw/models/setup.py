@@ -7,6 +7,8 @@ from openai import OpenAI
 from taw.adapters.anthropic_native import AnthropicModel
 from taw.adapters.config import LOCAL_PROTOCOLS, ProviderConfig
 from taw.adapters.openai_compatible import CALL_DEADLINE_S, OpenAICompatibleModel
+from taw.adapters.provider_profiles import ProfileError, checked, read_profile
+from taw.adapters.provider_profiles import names as profile_names
 from taw.domain.events import ModelAdapter
 from taw.domain.models import Location, ModelProfile, ObservationStore
 from taw.env import env
@@ -47,7 +49,36 @@ def from_config(config: ProviderConfig, store: ObservationStore | None) -> Model
         )  # fmt: skip
     fabric = ModelFabric(adapters, profiles, default, store)
     fabric.escalation_model = config.escalation_model
+    if fallback_enabled():
+        _add_standby(fabric, config)
     return fabric
+
+
+def fallback_enabled() -> bool:
+    """`TAW_PROVIDER_FALLBACK=off`: a provider out of balance fails the task (design.md 9.64)."""
+    return env("PROVIDER_FALLBACK", "on").strip().lower() not in {"off", "0", "false", "no"}
+
+
+def _add_standby(fabric: ModelFabric, current: ProviderConfig) -> None:
+    """Every other saved profile with a key lends its default model as a standby, in name
+    order. A profile that needs a local runtime to list its models is left out: asking would
+    slow every start, and a local model has no balance to run out of."""
+    for name in profile_names():
+        try:
+            config = checked(name, read_profile(name))
+        except ProfileError:
+            continue  # incomplete: `taw provider show` says what is missing
+        same = (config.base_url, config.api_key) == (current.base_url, current.api_key)
+        model = config.model or (config.models[:1] or ("",))[0]
+        if same or not config.api_key or not model or config.local:
+            continue
+        fabric.add_standby(_adapter(config, model), ModelProfile(
+            id=model, protocol=config.protocol, provider=name,
+            context_limit_tokens=config.limit_for(model),
+            tool_calling="unsupported" if model in config.without_tools else "supported",
+            images="supported" if model in config.with_images else "unsupported",
+            documents="supported" if model in config.with_documents else "unsupported",
+        ))  # fmt: skip
 
 
 def _adapter(config: ProviderConfig, name: str) -> ModelAdapter:

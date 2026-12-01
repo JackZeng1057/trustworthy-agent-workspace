@@ -9,6 +9,8 @@ from __future__ import annotations
 import contextlib
 import os
 import uuid
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
 from taw.adapters.workspace import SKIPPED_DIRS, TEXT_EXTENSIONS
@@ -75,7 +77,12 @@ def read_optional_text(path: Path) -> str | None:
         ) from error
 
 
-def atomic_write_text(path: Path, text: str) -> None:
+def atomic_write_text(
+    path: Path,
+    text: str,
+    *,
+    replace_guard: Callable[[], AbstractContextManager[None]] = nullcontext,
+) -> None:
     """Write beside the target and rename over it, so a crash leaves old or new, never half."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.taw-{uuid.uuid4().hex}.tmp")
@@ -86,7 +93,8 @@ def atomic_write_text(path: Path, text: str) -> None:
             handle.write(text.encode("utf-8"))
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        with replace_guard():
+            os.replace(temporary, path)
     finally:
         with contextlib.suppress(FileNotFoundError):
             temporary.unlink()

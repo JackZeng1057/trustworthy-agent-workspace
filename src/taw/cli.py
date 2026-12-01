@@ -15,11 +15,11 @@ from taw import action_cli, memory_cli
 from taw.adapters.config import ProviderConfigError
 from taw.adapters.enterprise_file import EnterpriseFileError
 from taw.adapters.provider_profiles import profile_path
-from taw.adapters.task_leases import TaskBusy
+from taw.adapters.task_leases import TaskBusy, TaskLeaseLost
 from taw.chat import chat
 from taw.chat_actions import AUTONOMY, parse_autonomy
 from taw.chat_models import table
-from taw.chat_run import BUSY
+from taw.chat_run import BUSY, LEASE_LOST
 from taw.check_view import checked
 from taw.cli_enterprise import enterprise
 from taw.cli_info import INFO, Handler
@@ -103,6 +103,9 @@ def main(argv: list[str] | None = None) -> int:
     except ProviderConfigError as error:  # first run, or a broken provider file
         print(explain(error), file=sys.stderr)
         return 2
+    except TaskLeaseLost:
+        print(LEASE_LOST, file=sys.stderr)
+        return 1
     except TaskBusy:  # `taw --resume` of a task the page or another terminal runs (9.61)
         print(BUSY, file=sys.stderr)
         return 1

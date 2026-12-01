@@ -13,11 +13,13 @@ from __future__ import annotations
 import logging
 import os
 import socket
+import sqlite3
 import threading
 import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 from taw.adapters.sqlite_db import open_sqlite
@@ -39,19 +41,41 @@ class TaskBusy(Exception):
     """The task is running in another TAW process; nothing was started here."""
 
 
+class TaskLeaseLost(TaskBusy):
+    """This run can no longer act on the task."""
+
+
+@dataclass(frozen=True)
+class TaskLease:
+    leases: TaskLeases
+    task_id: str
+    owner: str
+
+    def check(self) -> None:
+        if not self.leases.owns(self.task_id, self.owner):
+            raise TaskLeaseLost(f"Lost execution ownership of task {self.task_id}")
+
+    @contextmanager
+    def protect(self) -> Iterator[None]:
+        """Keep ownership stable during a short operation outside the lease database."""
+        with self.leases._transaction():
+            if not self.leases._owns(self.task_id, self.owner):
+                raise TaskLeaseLost(f"Lost execution ownership of task {self.task_id}")
+            yield
+
+
 class TaskLeases:
     def __init__(self, path: str | Path, ttl_s: float = TTL_S, renew_s: float = RENEW_S) -> None:
         self._conn = open_sqlite(path)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self.ttl_s, self.renew_s = ttl_s, renew_s
         with self._lock, self._conn:
             self._conn.executescript(_SCHEMA)
 
     def claim(self, task_id: str, owner: str) -> str | None:
         """Take the task's lease; None when taken, else the live holder that has it."""
-        now = time.time()
-        with self._lock, self._conn:
-            self._conn.execute("BEGIN IMMEDIATE")  # read and write as one, across processes
+        with self._transaction():
+            now = time.time()
             row = self._conn.execute(
                 "SELECT owner, expires FROM task_leases WHERE task_id = ?", (task_id,)
             ).fetchone()
@@ -64,13 +88,31 @@ class TaskLeases:
         return None
 
     def renew(self, task_id: str, owner: str) -> bool:
-        """Extend the lease; False when it is no longer this owner's."""
-        with self._lock, self._conn:
-            cursor = self._conn.execute(
-                "UPDATE task_leases SET expires = ? WHERE task_id = ? AND owner = ?",
-                (time.time() + self.ttl_s, task_id, owner),
-            )
+        """Extend this owner's lease; False once another process has claimed the task."""
+        with self._transaction():
+            return self._owns(task_id, owner)
+
+    def owns(self, task_id: str, owner: str) -> bool:
+        """Whether the task is still this owner's to run (extending the lease when it is)."""
+        with self._transaction():
+            return self._owns(task_id, owner)
+
+    def _owns(self, task_id: str, owner: str) -> bool:
+        """Inside a transaction. A lease that expired while this process slept (a closed lid)
+        is still this owner's unless another process claimed the task meanwhile: a claim
+        replaces the row, so the sleeper finds another owner and stops, and otherwise the
+        task simply carries on after the wake (2026-12-01)."""
+        cursor = self._conn.execute(
+            "UPDATE task_leases SET expires = ? WHERE task_id = ? AND owner = ?",
+            (time.time() + self.ttl_s, task_id, owner),
+        )
         return cursor.rowcount == 1
+
+    @contextmanager
+    def _transaction(self) -> Iterator[None]:
+        with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            yield
 
     def release(self, task_id: str, owner: str) -> None:
         with self._lock, self._conn:
@@ -88,7 +130,7 @@ class TaskLeases:
         return str(row[0]) if row else None
 
     @contextmanager
-    def held(self, task_id: str) -> Iterator[None]:
+    def held(self, task_id: str) -> Iterator[TaskLease]:
         """Run the block holding the task's lease, or raise TaskBusy at once."""
         owner = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
         if holder := self.claim(task_id, owner):
@@ -98,7 +140,7 @@ class TaskLeases:
                                 name="taw-lease")  # fmt: skip
         beat.start()
         try:
-            yield
+            yield TaskLease(self, task_id, owner)
         finally:
             done.set()
             beat.join(timeout=5)
@@ -106,9 +148,14 @@ class TaskLeases:
 
     def _keep(self, task_id: str, owner: str, done: threading.Event) -> None:
         while not done.wait(self.renew_s):
-            if not self.renew(task_id, owner):  # expired while this process was asleep
-                _log.warning("Lost the lease on task %s; another process may run it", task_id)
-                return
+            try:
+                if self.renew(task_id, owner):
+                    continue
+            except sqlite3.OperationalError:
+                _log.warning("Could not renew the lease on task %s", task_id, exc_info=True)
+                continue
+            _log.warning("Lost the lease on task %s; stopping at the next check", task_id)
+            return
 
     def close(self) -> None:
         with self._lock:

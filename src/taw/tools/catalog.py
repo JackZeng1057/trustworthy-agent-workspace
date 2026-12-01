@@ -37,6 +37,7 @@ class ToolContext:
     scopes: tuple[str, ...] = ()
     # None: this task cannot propose skills (design.md 5.10).
     skills: SkillService | None = None
+    check_lease: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -95,7 +96,11 @@ class ToolCatalog:
 
     def execute(self, name: str, parsed: BaseModel, context: ToolContext) -> ToolResult:
         tool = self._tools[name]
+        if context.check_lease:
+            context.check_lease()
         value = tool.handler(parsed, context)
+        if context.check_lease:
+            context.check_lease()
         serialized = json.dumps(value, ensure_ascii=False)
         size = len(serialized.encode())
         if size <= tool.manifest.max_result_bytes:

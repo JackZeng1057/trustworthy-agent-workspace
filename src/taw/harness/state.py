@@ -14,7 +14,7 @@ from taw.actions.service import ActionService
 from taw.adapters.attachment_store import AttachmentStore
 from taw.adapters.delta_hub import DeltaHub
 from taw.adapters.sqlite_store import SqliteStore
-from taw.adapters.task_leases import TaskLeases
+from taw.adapters.task_leases import TaskLease, TaskLeases
 from taw.domain.budget import Counters, total_left
 from taw.domain.context import DEFAULT_COMPACTION, CompactionSettings
 from taw.domain.contract import TaskContract
@@ -98,9 +98,13 @@ class RunDeps:
     # The provider profile in force (adapters/provider_profiles.py), "" when none: each
     # model call records it, so usage and failures add up per profile on the page.
     provider: str = ""
-    # None: tasks are not shared between TAW processes (tests). Otherwise a run holds its
-    # task's lease, so the terminal and the page never run one task twice (design.md 9.61).
+    # The runtime shares leases between processes; only a running task has a particular lease.
     leases: TaskLeases | None = None
+    lease: TaskLease | None = None
+
+    def check_lease(self) -> None:
+        if self.lease is not None:
+            self.lease.check()
 
 
 def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:

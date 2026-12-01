@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from fastapi import Path as PathParam
 from pydantic import BaseModel, Field
 
-from taw.adapters.task_leases import TaskBusy
+from taw.adapters.task_leases import TaskBusy, TaskLeaseLost
 from taw.domain.actions import UNDECIDED
 from taw.domain.contract import TaskContract, Turn, next_history, on_behalf_of
 from taw.domain.events import Event, EventType
@@ -92,6 +92,9 @@ class TaskRunner:
     def _guarded(self, task_id: str, work: Any) -> None:
         try:
             work()
+        except TaskLeaseLost as error:
+            _log.info("%s", error)
+            return
         except TaskBusy as error:  # running in another TAW process: not a failure of it
             _log.info("%s", error)
         except Exception as error:  # recorded, so the status endpoint can report it

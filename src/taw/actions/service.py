@@ -13,11 +13,14 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from contextlib import nullcontext
+from pathlib import Path
 from typing import Any
 
 from taw.actions.records import file_record
 from taw.actions.requests import CallProposal, Challenge, Proposal
 from taw.adapters import workspace_write as disk
+from taw.adapters.task_leases import TaskLease
 from taw.domain.actions import (
     MAX_TEXT_BYTES,
     UNDECIDED,
@@ -163,11 +166,11 @@ class ActionService:
         self._audit(updated, f"action.{to}", {"actor": actor})
         return updated
 
-    # -- applying ----------------------------------------------------------------
-
-    def commit(self, action_id: str) -> ActionRecord:
+    def commit(self, action_id: str, *, lease: TaskLease | None = None) -> ActionRecord:
         """Write an approved change and read it back; safe to call again after a crash."""
         with self._lock:
+            if lease is not None:
+                lease.check()
             record = self._require(action_id)
             action = record.action
             if action.status == "verified":
@@ -181,26 +184,34 @@ class ActionService:
                 raise ActionError("stale", "A person must approve this file now; propose it again")
             target = disk.resolve_target(disk.workspace_dir(action.workspace_root), action.path)
             current = text_hash(disk.read_optional_text(target))
+            if lease is not None:
+                lease.check()
             if current not in (action.before_hash, action.after_hash):
                 self._move(record, "stale", {"expected": action.before_hash, "actual": current})
                 raise ActionError("stale", "The file changed after the proposal; propose again")
-            trail = self._store.audit_trail(action_id)
-            if current == action.after_hash and not _typed(trail, "action.write_started"):
-                # Someone else made the file so already: verified, but not TAW's to undo.
+            if current == action.after_hash:
+                # Matching contents do not establish who wrote them after an interruption.
                 done = {"verification_hash": current, "written": False}
                 return self._move(record, "verified", done)
-            try:
-                if current != action.after_hash:  # else a crash interrupted an earlier commit
-                    self._audit(record, "action.write_started", {})
-                    disk.atomic_write_text(target, record.proposed_content)
-                verification = text_hash(disk.read_optional_text(target))
-            except OSError as error:
-                self._move(record, "failed", {"error": str(error)[:500]})
-                raise ActionError("failed", f"Write failed: {error}") from error
-            if verification != action.after_hash:
-                self._move(record, "failed", {"expected": action.after_hash, "read": verification})
-                raise ActionError("failed", "The written file did not match the proposal")
-            return self._move(record, "verified", {"verification_hash": verification})
+            return self._apply(record, target, lease)
+
+    def _apply(self, record: ActionRecord, target: Path, lease: TaskLease | None) -> ActionRecord:
+        try:
+            guard = lease.protect if lease is not None else nullcontext
+            disk.atomic_write_text(target, record.proposed_content, replace_guard=guard)
+            verification = text_hash(disk.read_optional_text(target))
+        except OSError as error:
+            if lease is not None:
+                lease.check()
+            self._move(record, "failed", {"error": str(error)[:500]})
+            raise ActionError("failed", f"Write failed: {error}") from error
+        if lease is not None:
+            lease.check()
+        expected = record.action.after_hash
+        if verification != expected:
+            self._move(record, "failed", {"expected": expected, "read": verification})
+            raise ActionError("failed", "The written file did not match the proposal")
+        return self._move(record, "verified", {"verification_hash": verification, "written": True})
 
     def rollback(self, action_id: str, actor: str) -> ActionRecord:
         """Put the earlier content back, only while the file is still what the commit wrote."""
@@ -214,9 +225,10 @@ class ActionService:
                 raise ActionError("transition", "An external call cannot be undone")
             if action.status != "verified":
                 raise ActionError("transition", f"Cannot roll back from {action.status}")
-            verified = _typed(self._store.audit_trail(action_id), "action.verified")
-            if any(entry.payload.get("written") is False for entry in verified):
-                raise ActionError("stale", "TAW did not write this file; nothing to undo")
+            if not self._can_undo(record):
+                raise ActionError(
+                    "stale", "TAW did not write this file or cannot verify who wrote it"
+                )
             root = disk.workspace_dir(action.workspace_root)
             target = disk.resolve_target(root, action.path, undoing=True)
             if text_hash(disk.read_optional_text(target)) != action.after_hash:
@@ -228,6 +240,15 @@ class ActionService:
             if text_hash(disk.read_optional_text(target)) != action.before_hash:
                 raise ActionError("failed", "Rollback did not restore the earlier content")
             return self._move(record, "rolled_back", {"actor": actor})
+
+    def _can_undo(self, record: ActionRecord) -> bool:
+        if record.written is not None:
+            return record.written
+        # Legacy records carried write ownership only in the audit. Missing audit is ambiguous.
+        verified = _typed(self._store.audit_trail(record.action.id), "action.verified")
+        return bool(verified) and all(
+            entry.payload.get("written") is not False for entry in verified
+        )
 
     def start_call(self, action_id: str) -> ActionRecord:
         """Mark an approved call as running, once; found already started, a crash cut it."""
@@ -256,6 +277,7 @@ class ActionService:
         update: dict[str, Any] = {"action": transition(record.action, to, self._now())}
         if to == "verified":
             update["verification_hash"] = details["verification_hash"]
+            update["written"] = details.get("written")
         updated = record.model_copy(update=update)
         self._store.update(updated)
         self._audit(updated, f"action.{to}", details)
