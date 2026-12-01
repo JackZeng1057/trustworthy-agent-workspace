@@ -91,6 +91,16 @@ def confirm(key: str, candidates: tuple[str, ...], fetch: Fetch | None = None) -
     return None
 
 
+def check_at(
+    key: str, base_url: str, protocol: str, fetch: Fetch | None = None
+) -> tuple[int, tuple[str, ...]]:
+    """Ask the address the person gave for its free model list: the reply's status (0 when
+    it could not be reached) and the models the key can see."""
+    where: dict[str, object] = {"base_url": base_url, "protocol": protocol}
+    status, body = (fetch or _fetch)(_models_url(where), _headers(where, key.strip()))
+    return status, _model_ids(body) if status == 200 else ()
+
+
 def _models_url(preset: dict[str, object]) -> str:
     base = str(preset["base_url"]).rstrip("/")
     return f"{base}/v1/models" if preset["protocol"] == "anthropic-native" else f"{base}/models"
