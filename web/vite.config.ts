@@ -1,4 +1,4 @@
-// Builds the page into src/taw/web/static/ (agent.md 5.24); `npm run dev` forwards the API to taw-api.
+// Builds the page into src/taw/web/static/ (design.md 5.24); `npm run dev` forwards the API to taw-api.
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 

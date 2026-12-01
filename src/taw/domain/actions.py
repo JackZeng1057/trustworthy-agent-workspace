@@ -1,7 +1,7 @@
-"""Transactional file actions: propose, approve, commit, verify, roll back (agent.md 5.6).
+"""Transactional file actions: propose, approve, commit, verify, roll back (design.md 5.6).
 
 Ported from TAW's Workspace Action. An external tool call that writes (a non-read-only
-MCP tool, agent.md 5.3) is an action too, operation "call": the same proposal, nonce
+MCP tool, design.md 5.3) is an action too, operation "call": the same proposal, nonce
 and approval, then the call runs once; it cannot be rolled back.
 
 Pure rules only: the policy, the state machine, hashes and diffs. Nothing here
@@ -233,7 +233,7 @@ def unified_diff(path: str, before: str | None, after: str) -> tuple[str, int, i
 def apply_edit(before: str, old_text: str, new_text: str) -> str:
     """Replace the one place `old_text` occurs; anything else is the model's to fix.
 
-    Reads number their lines (agent.md 9.40); text copied with those numbers still
+    Reads number their lines (design.md 9.40); text copied with those numbers still
     matches, the numbers taken off both sides."""
     if before.count(old_text) == 0 and _numbered(old_text):
         old_text, new_text = (

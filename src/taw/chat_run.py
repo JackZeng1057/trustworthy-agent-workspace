@@ -1,4 +1,4 @@
-"""Running one task in the terminal: live steps, and the answer as it is written (agent.md 5.9).
+"""Running one task in the terminal: live steps, and the answer as it is written (design.md 5.9).
 
 Steps come from the event store, text from the delta hub. While text is being
 written the spinner is paused, so the two never share a line.
@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from taw.adapters.task_leases import TaskBusy
 from taw.chat_models import routed_line
 from taw.chat_view import Spinner, status_label, step_line
 from taw.domain.events import Event
@@ -64,6 +65,9 @@ class _Screen:
             self.session.streamed = ""
 
 
+BUSY = "这个任务正在另一个 TAW（终端或网页）里运行；等它停下再继续。"
+
+
 def watched(
     session: Session, task_id: str, spinner: Spinner, work: Callable[[], RunResult]
 ) -> RunResult | None:
@@ -79,6 +83,9 @@ def watched(
         return work()
     except KeyboardInterrupt:
         return None
+    except TaskBusy:  # the page or another terminal runs it (design.md 9.61)
+        spinner.print(f"✗ {BUSY}")
+        return RunResult(task_id, "failed", "", BUSY, {})
     except Exception as error:  # keep the conversation alive; the run itself recorded what it could
         spinner.print(f"✗ 出错：{error}")
         return RunResult(task_id, "failed", "", str(error), {})

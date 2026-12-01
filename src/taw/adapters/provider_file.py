@@ -1,4 +1,4 @@
-"""TAW's own provider settings, `~/.taw/provider.env`, written from the page (agent.md 5.13).
+"""TAW's own provider settings, `~/.taw/provider.env`, written from the page (design.md 5.13).
 
 It sits between the process environment and TAW's shared `~/.taw/config.env`:
 environment variables still win, and the TAW file is never written. The key is

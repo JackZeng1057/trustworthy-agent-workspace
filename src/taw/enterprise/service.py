@@ -1,4 +1,4 @@
-"""Who is acting and whether they may: the choke points of agent.md 5.22.1.
+"""Who is acting and whether they may: the choke points of design.md 5.22.1.
 
 Every check that guards an action is recorded in the decision ledger; the
 look-ahead used to decide which tools to offer and the status page's dry run

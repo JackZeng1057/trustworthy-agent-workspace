@@ -1,4 +1,4 @@
-"""Building the model fabric from provider configuration (agent.md 5.8)."""
+"""Building the model fabric from provider configuration (design.md 5.8)."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def from_config(config: ProviderConfig, store: ObservationStore | None) -> Model
     location: Location = "local" if config.local else "cloud"
     adapters: dict[str, ModelAdapter] = {}
     profiles: dict[str, ModelProfile] = {}
-    native = config.protocol == "anthropic-native"  # reads images and PDFs (agent.md 5.21)
+    native = config.protocol == "anthropic-native"  # reads images and PDFs (design.md 5.21)
     for name in models:
         adapters[name] = _adapter(config, name)
         profiles[name] = ModelProfile(
@@ -56,7 +56,7 @@ def _adapter(config: ProviderConfig, name: str) -> ModelAdapter:
         return AnthropicModel(base_url=config.base_url, api_key=config.api_key, model=name,
                               context_limit_tokens=limit, cache_ttl=config.cache_ttl)  # fmt: skip
     # A local runtime reads a long prompt before its first byte: an M1 with 8 GB took about
-    # 6 minutes for TAW's 7k-token start (agent.md 9.54), far past the 120 s read timeout.
+    # 6 minutes for TAW's 7k-token start (design.md 9.54), far past the 120 s read timeout.
     # Only the whole-call deadline bounds it there.
     wait = CALL_DEADLINE_S if config.protocol in LOCAL_PROTOCOLS else 120.0
     return OpenAICompatibleModel(base_url=config.base_url, api_key=config.api_key, model=name,

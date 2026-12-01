@@ -1,4 +1,4 @@
-"""Running a project's tests: what the person configures and what the model may add (agent.md 5.25).
+"""Running a project's tests: what the person sets up and what the model may add (design.md 5.25).
 
 The command is the person's (a setting, never a file in the repository, which is
 untrusted); the model only names which tests to run. Where the run happens, on a copy

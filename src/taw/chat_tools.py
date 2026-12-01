@@ -1,4 +1,4 @@
-"""Looking around from the terminal: `/files`, `/tools`, `/mcp`, `/doctor`, `/clear` (agent.md 5.5).
+"""Looking around in the terminal: `/files`, `/tools`, `/mcp`, `/doctor`, `/clear` (design.md 5.5).
 
 Ported from TAW's interactive commands. Everything here reads local state only;
 `/doctor` makes no network call, and `/mcp add|remove` changes the same

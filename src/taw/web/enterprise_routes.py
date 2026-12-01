@@ -1,4 +1,4 @@
-"""Enterprise status and dry-run decisions for the caller (agent.md 5.22.1, TAW `/api/enterprise`).
+"""Enterprise status and dry-run decisions for the caller (design.md 5.22.1, TAW `/api/enterprise`).
 
 The status shows the caller's own identity, roles and permissions, the policy,
 and recent recorded decisions: their own, or everyone's for those with

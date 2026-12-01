@@ -1,4 +1,4 @@
-"""Cheap model first, a stronger one only for an answer that failed (agent.md 9.39).
+"""Cheap model first, a stronger one only for an answer that failed (design.md 9.39).
 
 Most tasks finish on the default model. When its answer fails a check (an empty
 reply, a wrong citation, a failed output check), the one retry runs on

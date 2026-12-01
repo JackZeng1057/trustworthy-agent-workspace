@@ -1,1 +1,1 @@
-"""Workspace retrieval service (agent.md 5.2)."""
+"""Workspace retrieval service (design.md 5.2)."""

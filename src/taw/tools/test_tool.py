@@ -1,4 +1,4 @@
-"""`run_tests`: the person's test command on a copy of the workspace (agent.md 5.25).
+"""`run_tests`: the person's test command on a copy of the workspace (design.md 5.25).
 
 Registered only when a test command is set and a sandbox can run it. Offered to
 workspace tasks that may change files, in the same on-demand group as the shell tool.

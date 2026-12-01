@@ -1,4 +1,4 @@
-"""File action routes (agent.md 5.6): review a proposal, decide, undo.
+"""File action routes (design.md 5.6): review a proposal, decide, undo.
 
 Approving takes two requests on purpose: `challenge` hands out the proposal's
 hash and a one-time nonce, `approve` must send both back. A client that never
@@ -17,7 +17,7 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw.actions.service import Challenge
-from taw.domain.actions import UNDECIDED, ActionError, ActionRecord
+from taw.domain.actions import ActionError, ActionRecord
 from taw.web.identity import Actor
 
 if TYPE_CHECKING:
@@ -76,12 +76,8 @@ class _Gate:
 
     def decided(self, record: ActionRecord) -> dict[str, Any]:
         """After a decision: resume the task once nothing of it is left undecided."""
-        actions, task_id, resumed = self.runner.runtime.actions, record.action.task_id, False
-        view = self.runner.view(task_id) if task_id else None
-        open_ = [r for r in actions.listing(task_id=task_id) if r.action.status in UNDECIDED]
-        if task_id and view and view.status == "awaiting_approval" and not open_:
-            self.runner.resume(task_id)
-            resumed = True
+        task_id = record.action.task_id
+        resumed = self.runner.resume_if_decided(task_id) if task_id else False
         return {**public(record), "task_resumed": resumed}
 
 

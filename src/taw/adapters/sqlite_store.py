@@ -1,4 +1,4 @@
-"""SQLite event log and artifact store (agent.md 4.2). One file, WAL mode."""
+"""SQLite event log and artifact store (design.md 4.2). One file, WAL mode."""
 
 from __future__ import annotations
 

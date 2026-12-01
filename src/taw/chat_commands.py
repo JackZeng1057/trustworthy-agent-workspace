@@ -1,4 +1,4 @@
-"""The conversation's slash commands (agent.md 5.5): one table, one small handler each."""
+"""The conversation's slash commands (design.md 5.5): one table, one small handler each."""
 
 from __future__ import annotations
 
@@ -108,6 +108,6 @@ def command(session: Session, line: str) -> bool:
     else:
         try:
             handler(session, arg.strip())
-        except EnterpriseDenied as error:  # agent.md 5.22.1
+        except EnterpriseDenied as error:  # design.md 5.22.1
             session.say(f"没有权限：{error}", "red")
     return True

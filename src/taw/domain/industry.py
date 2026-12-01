@@ -1,4 +1,4 @@
-"""Industry packs: a checked manifest of skills for one industry (agent.md 5.22.4).
+"""Industry packs: a checked manifest of skills for one industry (design.md 5.22.4).
 
 Ported from TAW's `industry-pack.ts`: schema, content hash, declarative eval
 templates, and the organization-policy checks a pack must pass. Unlike TAW the

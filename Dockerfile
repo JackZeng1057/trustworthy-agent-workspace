@@ -1,4 +1,4 @@
-# TAW task API (agent.md 5.4). Build:  docker build -t taw .
+# TAW task API (design.md 5.4). Build:  docker build -t taw .
 # Run (provider settings and an API token are required; publish on loopback only):
 #   docker run --rm -p 127.0.0.1:8000:8000 -e TAW_API_TOKEN=... \
 #     -e TAW_PROVIDER_BASE_URL=https://api.deepseek.com -e TAW_API_KEY=... -e TAW_MODEL=deepseek-flash \

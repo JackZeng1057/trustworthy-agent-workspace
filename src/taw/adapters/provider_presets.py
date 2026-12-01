@@ -1,9 +1,9 @@
-"""Starting points for a new provider profile (agent.md 5.13, 9.58): address and protocol filled in.
+"""Starting points for a new provider profile (design.md 5.13, 9.58): address and protocol set.
 
 A preset only fills the form; the person adds the key and checks the model list.
 Model names are given only where this project has used them or the maker's docs name
 them as current; elsewhere they change too often to guess, and the model list the key
-can see (`GET /models`, agent.md 9.58) fills them in. `kind` says where the data goes:
+can see (`GET /models`, design.md 9.58) fills them in. `kind` says where the data goes:
 `official` is the model maker itself, `third_party` a service in between that sees
 every request, `local` this computer.
 

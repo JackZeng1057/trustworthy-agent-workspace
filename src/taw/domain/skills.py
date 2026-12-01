@@ -1,4 +1,4 @@
-"""Skills: short how-to guides a task starts with, and the review new ones pass (agent.md 5.10).
+"""Skills: short how-to guides a task starts with, and the review new ones pass (design.md 5.10).
 
 Ported from TAW's Capability Pack and Skill PR. Three sources feed one catalog:
 built-in packs (shipped with the code, each can be switched off), skills the
@@ -73,7 +73,7 @@ class Skill(BaseModel):
 class Pack(BaseModel):
     """A capability pack: rules of thumb plus the skills that apply them.
 
-    Built in, or an industry pack an organization registered (agent.md 5.22.4).
+    Built in, or an industry pack an organization registered (design.md 5.22.4).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -184,7 +184,7 @@ def match(skill: Skill, objective: str) -> float:
     A built-in skill needs two keywords: its list is long and broad, and broad words sit
     inside unrelated ones ("数据" in "数据库", "校验" in "校验码"). A skill picked by mistake costs
     tokens and steers the work (2026-11-13: one hit put data-validation on 10 of 15 eval
-    questions; agent.md 9.38). A skill a person approved, an industry pack's or a project's own
+    questions; design.md 9.38). A skill a person approved, an industry pack's or a project's own
     has a few chosen words: one is enough. Naming the skill always counts.
     """
     folded = objective.casefold()

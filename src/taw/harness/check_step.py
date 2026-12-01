@@ -1,4 +1,4 @@
-"""The `check` node: output checks and citation checks before a run finishes (agent.md 5.11).
+"""The `check` node: output checks and citation checks before a run finishes (design.md 5.11).
 
 The model's final answer is checked exactly. A failed output check, or (when the
 contract asks for it) a citation that is certainly wrong, sends the answer back
@@ -29,7 +29,7 @@ from taw.harness.state import AgentState, RunDeps, contract_of
 from taw.tools.table_tool import AGGREGATE_TABLE
 
 MAX_CORRECTIONS = 1
-MAX_CUT_OFF_RETRIES = 2  # empty or cut off because the output limit ran out (agent.md 9.40)
+MAX_CUT_OFF_RETRIES = 2  # empty or cut off because the output limit ran out (design.md 9.40)
 EMPTY = "is empty"
 EMPTY_NOTE = (
     "[automatic check] Your reply was empty, so it was not accepted. If it was cut off by the "
@@ -45,7 +45,7 @@ CUT_OFF_NOTE = (
 def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     contract = contract_of(state)
     answer = state["messages"][-1].get("content") or ""
-    if not answer.strip():  # an empty reply is never a finished task (agent.md 9.35)
+    if not answer.strip():  # an empty reply is never a finished task (design.md 9.35)
         return _empty(state, deps)
     if _last_finish(deps, state["task_id"]) == "length":  # text, but not all of it
         return _cut_off(state, deps)
@@ -76,7 +76,7 @@ def _empty(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     """Ask again for the answer; a reply that stays empty fails the task.
 
     A reasoning model can spend the whole output limit thinking and return no text
-    (`finish_reason` "length"; seen with DeepSeek, agent.md 9.38). Such a reply gets up to
+    (`finish_reason` "length"; seen with DeepSeek, design.md 9.38). Such a reply gets up to
     MAX_CUT_OFF_RETRIES more tries apart from the one correction (the model node has raised
     the limit already); an empty reply for any other reason uses the correction.
     """
@@ -151,7 +151,7 @@ def _full_paths(
 ) -> dict[str, str]:
     """A cited path that is no file but ends exactly one ("money.py" for src/x/money.py):
     that file. A model writing the short name had the file in view; sending the answer
-    back for it cost a retry and two rereads in the code benchmark (agent.md 9.40)."""
+    back for it cost a retry and two rereads in the code benchmark (design.md 9.40)."""
     short = {p for p in paths if lines(p) is None}
     if not short:
         return {}
@@ -199,7 +199,7 @@ def _record(seen: Seen, name: str, args: dict[str, Any], result: Any) -> None:
 
 
 def _hit_lines(hit: dict[str, Any]) -> tuple[int, int]:
-    """A search hit shows one line (agent.md 9.40); results saved before then, its chunk."""
+    """A search hit shows one line (design.md 9.40); results saved before then, its chunk."""
     line = hit.get("line")
     return (int(line), int(line)) if line is not None else (int(hit["start_line"]),
                                                              int(hit["end_line"]))  # fmt: skip

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Provider 配置 (agent.md 5.13): the model service; the API key is write-only.
+// Provider 配置 (design.md 5.13): the model service; the API key is write-only.
 import { onMounted, ref } from "vue";
 import { api, errorText, send } from "../api";
 import { folderName, tokens } from "../format";

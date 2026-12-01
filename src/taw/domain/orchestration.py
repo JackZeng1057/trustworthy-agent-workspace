@@ -1,4 +1,4 @@
-"""Bounded multi-agent plans: who works on what, within which share (agent.md 5.17).
+"""Bounded multi-agent plans: who works on what, within which share (design.md 5.17).
 
 Ported from TAW's `ControlledCoordinator`. Off unless switched on; at most three
 workers, one level deep. A worker's workspace can only be the parent's or a

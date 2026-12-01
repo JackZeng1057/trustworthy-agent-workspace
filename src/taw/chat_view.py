@@ -1,7 +1,7 @@
 """What the interactive terminal shows: welcome, live steps and a per-turn summary.
 
 Pure text functions plus a small spinner; `chat.py` owns the loop. Labels are
-Chinese because the terminal is the user's (agent.md 5.5).
+Chinese because the terminal is the user's (design.md 5.5).
 """
 
 from __future__ import annotations

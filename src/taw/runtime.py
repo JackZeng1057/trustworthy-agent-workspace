@@ -1,4 +1,4 @@
-"""Wiring shared by the CLI and the API: model, tools, stores, retrieval (agent.md 8.1).
+"""Wiring shared by the CLI and the API: model, tools, stores, retrieval (design.md 8.1).
 
 Everything is read from the environment and `~/.taw` (or `TAW_HOME`), so both
 entry points behave the same and neither duplicates the assembly.
@@ -37,6 +37,7 @@ from taw.adapters.provider_profiles import active
 from taw.adapters.skill_store import SqliteSkillStore
 from taw.adapters.sqlite_db import open_sqlite
 from taw.adapters.sqlite_store import SqliteStore
+from taw.adapters.task_leases import TaskLeases
 from taw.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw.domain.events import ModelAdapter
 from taw.domain.execution import Capabilities
@@ -84,7 +85,7 @@ def home_dir() -> Path:
 
 
 def compaction_setting() -> CompactionSettings | None:
-    """`TAW_CONTEXT_COMPACTION=off|eager`; anything else keeps the safety net (agent.md 5.1)."""
+    """`TAW_CONTEXT_COMPACTION=off|eager`; anything else keeps the safety net (design.md 5.1)."""
     mode = os.environ.get("TAW_CONTEXT_COMPACTION", "").strip().lower()
     return {"off": None, "eager": EAGER_COMPACTION}.get(mode, DEFAULT_COMPACTION)
 
@@ -95,11 +96,11 @@ def streaming_setting() -> bool:
 
 
 def retrieval_setting(home: Path) -> Retrieval | None:
-    """`TAW_RETRIEVAL=off|keyword`; by default local models are used when present (agent.md 5.2).
+    """`TAW_RETRIEVAL=off|keyword`; by default local models are used when present (design.md 5.2).
 
     Models are read from `TAW_MODELS_DIR` (default ~/.taw/models) and never downloaded here.
     `TAW_RERANK=on` adds the reranker: off by default, as it costs seconds per search on a
-    CPU for little gain once the model reads the hits itself (agent.md 9.39).
+    CPU for little gain once the model reads the hits itself (design.md 9.39).
     """
     mode = os.environ.get("TAW_RETRIEVAL", "").strip().lower()
     if mode == "off":
@@ -140,7 +141,7 @@ class Runtime:
     # Registered industry packs and which are in force; None when enterprise is off (5.22.4).
     industry: IndustryPacks | None = None
     _closers: list[Any] = field(default_factory=list)
-    # Settings pages may reload from several requests at once (agent.md 5.13).
+    # Settings pages may reload from several requests at once (design.md 5.13).
     _reloading: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     # Whether models come from the provider settings (False: adapters handed in, e.g. tests).
@@ -157,7 +158,7 @@ class Runtime:
         return self.enterprise.local_actor if self.enterprise else None
 
     def reload_models(self) -> None:
-        """Re-read the provider settings and swap the models in (agent.md 5.13)."""
+        """Re-read the provider settings and swap the models in (design.md 5.13)."""
         if not self.configured:
             raise ValueError("This server runs on models handed in by code, not on settings")
         with self._reloading:
@@ -186,7 +187,7 @@ class Runtime:
         self.deps = replace(self.deps, model=model, fabric=fabric, provider=active())
 
     def reload_mcp(self) -> None:
-        """Reconnect MCP servers from the config file; their tools are replaced (agent.md 5.13).
+        """Reconnect MCP servers from the config file; their tools are replaced (design.md 5.13).
 
         One reload at a time. The old servers are let go in the background, so a call
         already running on one finishes (within its own timeout) rather than being cut."""
@@ -199,13 +200,14 @@ class Runtime:
                 self.mcp = None
                 if old.close in self._closers:
                     self._closers.remove(old.close)
-                self.deps = replace(self.deps, extra_tools=())
+                self.deps = replace(self.deps, extra_tools=(), extra_groups={})
                 threading.Thread(target=old.close, args=(CALL_TIMEOUT_S + 5,), daemon=True,
                                  name="mcp-retire").start()  # fmt: skip
             self.mcp = load_mcp_tools(self.deps.catalog, refuse=_refuse(self.enterprise))
             if self.mcp:
                 self._closers.append(self.mcp.close)
-            self.deps = replace(self.deps, extra_tools=self.mcp.names if self.mcp else ())
+            self.deps = replace(self.deps, extra_tools=self.mcp.names if self.mcp else (),
+                                extra_groups=self.mcp.groups if self.mcp else {})  # fmt: skip
 
     def close(self) -> None:
         _close_all(self._closers)
@@ -231,6 +233,7 @@ def open_runtime(
         enterprise = _track(closers, _enterprise(home))
         mcp = _track(closers, load_mcp_tools(catalog, refuse=_refuse(enterprise)))
         store = _track(closers, SqliteStore(db))
+        leases = _track(closers, TaskLeases(db))
         actions = ActionService(_track(closers, SqliteActionStore(db)))
         memory = MemoryService(_track(closers, SqliteMemoryStore(db)))
         skills = SkillService(_track(closers, SqliteSkillStore(db)))
@@ -239,9 +242,10 @@ def open_runtime(
         deps = RunDeps(
             model=fabric.adapter(fabric.default_model), catalog=catalog, store=store,
             compaction=compaction_setting(), retrieval=retrieval,
-            extra_tools=mcp.names if mcp else (), actions=actions, memory=memory,
+            extra_tools=mcp.names if mcp else (), extra_groups=mcp.groups if mcp else {},
+            actions=actions, memory=memory,
             fabric=fabric, route_location=route_location(),
-            deltas=DeltaHub() if stream and streaming_setting() else None,
+            deltas=DeltaHub() if stream and streaming_setting() else None, leases=leases,
             skills=skills, attachments=AttachmentStore(home / "attachments"),
             enterprise=enterprise, provider=active() if model is None else "",
         )  # fmt: skip

@@ -1,4 +1,4 @@
-"""Controlled browser routes (agent.md 5.16): check a plan, approve it, run it, look back.
+"""Controlled browser routes (design.md 5.16): check a plan, approve it, run it, look back.
 
 As with file actions, approving takes two requests: `challenge` hands out the
 plan's hash and a one-time nonce, `execute` must send both back with the same

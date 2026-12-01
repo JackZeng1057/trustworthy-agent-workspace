@@ -1,4 +1,4 @@
-"""A local runtime may take minutes before its first byte (agent.md 9.54)."""
+"""A local runtime may take minutes before its first byte (design.md 9.54)."""
 
 from __future__ import annotations
 

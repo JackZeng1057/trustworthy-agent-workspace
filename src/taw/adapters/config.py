@@ -1,4 +1,4 @@
-"""Provider configuration from the environment or `~/.taw/config.env` (agent.md 5.8, 7).
+"""Provider configuration from the environment or `~/.taw/config.env` (design.md 5.8, 7).
 
 Shares the TAW file so both editions use one locally stored key. The key is
 returned to the caller only; it is never logged or written to events. One
@@ -26,7 +26,7 @@ LOCAL_PROTOCOLS = {
 }
 _ALIASES = {"ollama-native": "ollama", "lmstudio-native": "lmstudio", "": "openai-compatible",
             "anthropic": "anthropic-native"}  # fmt: skip
-# Cloud protocols other than OpenAI-compatible, and their default base URLs (agent.md 5.21).
+# Cloud protocols other than OpenAI-compatible, and their default base URLs (design.md 5.21).
 CLOUD_PROTOCOLS = {"anthropic-native": "https://api.anthropic.com"}
 
 
@@ -51,12 +51,12 @@ class ProviderConfig:
     without_tools: frozenset[str] = frozenset()
     with_images: frozenset[str] = frozenset()
     with_documents: frozenset[str] = frozenset()
-    # How long Anthropic keeps the prompt cache: "5m" or "1h" (agent.md 5.21).
+    # How long Anthropic keeps the prompt cache: "5m" or "1h" (design.md 5.21).
     cache_ttl: str = "5m"
     priced: frozenset[str] = frozenset()
-    # Tried again on this model when an answer fails its checks (agent.md 9.39); "" = never.
+    # Tried again on this model when an answer fails its checks (design.md 9.39); "" = never.
     escalation_model: str = ""
-    # "on" / "off" asks the maker to think or not (TAW_THINKING, agent.md 9.58); "" = its default.
+    # "on" / "off" asks the maker to think or not (TAW_THINKING, design.md 9.58); "" = its default.
     thinking: str = ""
 
     def __repr__(self) -> str:  # keep the key out of tracebacks and logs
@@ -129,7 +129,7 @@ def load_provider_config(
     named = get("TAW_MODEL_PROTOCOL").strip().lower()
     protocol = _ALIASES.get(named, named)
     if protocol not in {"openai-compatible", *LOCAL_PROTOCOLS, *CLOUD_PROTOCOLS}:
-        raise ProviderConfigError(f"Unsupported TAW_MODEL_PROTOCOL: {named} (see agent.md 5.8)")
+        raise ProviderConfigError(f"Unsupported TAW_MODEL_PROTOCOL: {named} (see design.md 5.8)")
     local = protocol in LOCAL_PROTOCOLS
     models = _names(get("TAW_MODELS"))
     default = get("TAW_HARNESS_MODEL") or get("TAW_MODEL") or (models[0] if models else "")
@@ -174,7 +174,7 @@ def _escalation(name: str, models: tuple[str, ...]) -> str:
 
 def setting(name: str) -> str:
     """One setting outside the provider block, looked up the same way: process environment,
-    then `~/.taw/provider.env`, then `~/.taw/config.env` (agent.md 5.13, 5.15)."""
+    then `~/.taw/provider.env`, then `~/.taw/config.env` (design.md 5.13, 5.15)."""
     overlay = read_overlay()
     file_values = shared_values(_read_env_file(shared_config_path()), overlay)
     return os.environ.get(name) or overlay.get(name) or file_values.get(name) or ""

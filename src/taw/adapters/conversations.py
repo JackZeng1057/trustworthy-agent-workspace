@@ -1,4 +1,4 @@
-"""Saved conversations for the chat page: which tasks belong together, in order (agent.md 5.5).
+"""Saved conversations for the chat page: which tasks belong together, in order (design.md 5.5).
 
 A conversation is only a list of task ids with a title and a workspace. Questions,
 answers and steps stay in the event store; removing a conversation leaves them there.

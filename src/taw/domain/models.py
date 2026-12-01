@@ -1,4 +1,4 @@
-"""Model profiles, routing and what runs taught us about each model (agent.md 5.8).
+"""Model profiles, routing and what runs taught us about each model (design.md 5.8).
 
 Ported from TAW's Model Market Router. A task's model is chosen once, at the
 start: hard requirements filter the candidates, a rule score ranks them, and
@@ -39,9 +39,9 @@ class ModelProfile(BaseModel):
     location: Location = "cloud"
     context_limit_tokens: int = Field(default=128_000, ge=1)
     tool_calling: Support = "supported"
-    # Can read attached images (agent.md 5.12); unknown counts as no.
+    # Can read attached images (design.md 5.12); unknown counts as no.
     images: Support = "unsupported"
-    # Can read attached PDFs (agent.md 5.20); unknown counts as no.
+    # Can read attached PDFs (design.md 5.20); unknown counts as no.
     documents: Support = "unsupported"
     pricing_known: bool = False
     healthy: bool = True

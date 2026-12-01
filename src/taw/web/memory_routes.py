@@ -1,4 +1,4 @@
-"""Memory routes (agent.md 5.7): what is remembered, what waits for review, and the decisions.
+"""Memory routes (design.md 5.7): what is remembered, what waits for review, and the decisions.
 
 An approval must send back the proposal's hash, so only the text that was shown
 can take effect. Notes are visible here only for the person's own scope and for
@@ -48,7 +48,7 @@ class RememberRequest(BaseModel):
     # Omitted: the note applies everywhere. Given: only in that workspace.
     workspace: str | None = None
     expires_days: int | None = Field(default=None, ge=1, le=3_650)
-    # Share with this team instead (enterprise only, agent.md 5.22.3); it needs a class.
+    # Share with this team instead (enterprise only, design.md 5.22.3); it needs a class.
     team: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$")
     classification: Literal["public", "internal", "confidential"] = "internal"
 
@@ -89,7 +89,7 @@ class _Gate:
             raise HTTPException(_STATUS.get(error.code, 500), str(error)) from error
 
     def shared(self, request: RememberRequest, expires: float | None, who: str) -> dict[str, Any]:
-        """A team note: in effect at once, or waiting for review (agent.md 5.22.3)."""
+        """A team note: in effect at once, or waiting for review (design.md 5.22.3)."""
         enterprise = self.runner.runtime.enterprise
         if enterprise is None or request.team is None:
             raise HTTPException(400, "Team notes need enterprise features (enterprise.json)")

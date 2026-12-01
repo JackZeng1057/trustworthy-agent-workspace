@@ -1,4 +1,4 @@
-"""The `context` node: the context safety net before each model call (agent.md 5.1, TAW 5.7).
+"""The `context` node: the context safety net before each model call (design.md 5.1, TAW 5.7).
 
 Runs after every tool round, so the resumed path runs it too. A cleared call is
 released from duplicate blocking so the model can follow the placeholder and read
@@ -14,6 +14,7 @@ from taw.domain.context import Compaction, compact_tool_history, tool_tokens, wi
 from taw.domain.messages import ToolCall, without_provider_blocks
 from taw.domain.tools import ToolFailure, call_fingerprint
 from taw.harness.state import AgentState, RunDeps, contract_of, model_of, output_limit
+from taw.tools.disclosure import offered_specs
 
 
 def context_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -26,7 +27,9 @@ def context_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         context_limit=model_of(deps, state).context_limit_tokens,
         max_output=output_limit(state, deps),
         input_limit=input_limit(budget, state["counters"]),
-        tools=tool_tokens(deps.catalog.specs(state["active_tools"])),
+        tools=tool_tokens(
+            offered_specs(deps.catalog, state["active_tools"], state.get("deferred_tools") or {})
+        ),
         scale=scale,
     )
     result = compact_tool_history(
@@ -41,7 +44,7 @@ def context_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     released = {call_fingerprint(c.tool_name, c.reread_arguments) for c in result.cleared}
     deps.store.append(state["task_id"], "context.compacted", _payload(result, window, scale))
     # Anthropic thinking blocks are bound to the history they were made on: once a tool
-    # result is cleared they would be refused, so every one is dropped (agent.md 5.21).
+    # result is cleared they would be refused, so every one is dropped (design.md 5.21).
     messages = without_provider_blocks(result.messages) if result.cleared else result.messages
     return {
         "messages": messages,

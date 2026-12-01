@@ -1,4 +1,4 @@
-"""Check one provider profile with real calls, from the page (agent.md 5.8, 5.13).
+"""Check one provider profile with real calls, from the page (design.md 5.8, 5.13).
 
 The same checks as `taw probe`, on the profile's default model only (about 10k input
 tokens), whether or not the profile is in use. The result is kept beside the profile,

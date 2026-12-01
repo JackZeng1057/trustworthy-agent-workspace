@@ -1,4 +1,4 @@
-"""Saved conversations for the chat page: list, open, ask, rename, remove (agent.md 5.5)."""
+"""Saved conversations for the chat page: list, open, ask, rename, remove (design.md 5.5)."""
 
 from __future__ import annotations
 
@@ -35,17 +35,17 @@ class AskRequest(BaseModel):
     # Omitted: a new conversation in `workspace`. Given: a follow-up in that one.
     conversation_id: str | None = Field(default=None, pattern=UUID)
     workspace: str | None = None
-    # What this question may do to workspace files (agent.md 5.6).
+    # What this question may do to workspace files (design.md 5.6).
     autonomy: Autonomy = "propose"
-    # Recall approved notes and let the agent propose new ones (agent.md 5.7).
+    # Recall approved notes and let the agent propose new ones (design.md 5.7).
     memory: bool = True
-    # A registered model to use; omitted, the router chooses (agent.md 5.8).
+    # A registered model to use; omitted, the router chooses (design.md 5.8).
     model: str | None = Field(default=None, max_length=200)
-    # Start with the skills that fit and let the agent propose new ones (agent.md 5.10).
+    # Start with the skills that fit and let the agent propose new ones (design.md 5.10).
     skills: bool = True
-    # Send an answer with certainly wrong citations back once (agent.md 5.11).
+    # Send an answer with certainly wrong citations back once (design.md 5.11).
     check_citations: bool = True
-    # Files uploaded with POST /attachments (agent.md 5.12).
+    # Files uploaded with POST /attachments (design.md 5.12).
     attachments: list[AttachmentRef] = Field(default=[], max_length=4)
     mode: Mode = "general"
 
@@ -90,7 +90,7 @@ def _turn(runner: TaskRunner, task_id: str) -> dict[str, Any]:
 
 
 def latest_check(events: list[Event]) -> dict[str, str] | None:
-    """The latest answer check, for the line under the answer (agent.md 5.11)."""
+    """The latest answer check, for the line under the answer (design.md 5.11)."""
     found = [e for e in events if e.type == "answer.checked"]
     if not found:
         return None
@@ -150,23 +150,33 @@ def _ask(
     runner: TaskRunner, settings: ApiSettings, request: AskRequest, who: str
 ) -> dict[str, str]:
     store = runner.runtime.conversations
-    if request.conversation_id:
-        conversation = _found(store, request.conversation_id)
-        if conversation.workspace:  # the allowed roots may have shrunk since it was started
-            settings.workspace(conversation.workspace)
+    conversation = _found(store, request.conversation_id) if request.conversation_id else None
+    if conversation is not None:
+        root = conversation.workspace
+        if root:  # the allowed roots may have shrunk since it was started
+            settings.workspace(root)
         history = _history(runner, conversation)
     else:
         root = settings.workspace(request.workspace) if request.workspace else None
-        title = " ".join(request.objective.split())[:TITLE_CHARS]
-        conversation, history = store.create(title, root), ()
-    contract = make_contract(request.objective, workspace_root=conversation.workspace,
+        history = ()
+    # Everything that can refuse the question comes first: a refused first question used to
+    # leave an empty conversation in the sidebar (2026-12-01).
+    contract = make_contract(request.objective, workspace_root=root,
                              history=history, autonomy=request.autonomy,
                              memory=request.memory, skills=request.skills,
                              mode=request.mode, check_citations=request.check_citations,
                              attachments=resolve(runner.runtime.deps.attachments,
                                                  request.attachments),
                              model=known_model(runner, request.model))  # fmt: skip
-    task_id = runner.start(contract, who)
+    created = conversation is None
+    if conversation is None:
+        conversation = store.create(" ".join(request.objective.split())[:TITLE_CHARS], root)
+    try:
+        task_id = runner.start(contract, who)
+    except Exception:
+        if created:
+            store.delete(conversation.id)
+        raise
     store.add_task(conversation.id, task_id)
     return {"conversation_id": conversation.id, "task_id": task_id}
 

@@ -1,1 +1,1 @@
-"""Work capsules: pack a task, check it, run it again on another model (agent.md 5.18)."""
+"""Work capsules: pack a task, check it, run it again on another model (design.md 5.18)."""

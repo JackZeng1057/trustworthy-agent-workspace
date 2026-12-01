@@ -1,4 +1,4 @@
-"""Real calls that show whether a provider works with TAW (`taw probe`, agent.md 5.8).
+"""Real calls that show whether a provider works with TAW (`taw probe`, design.md 5.8).
 
 `taw doctor` reads local settings only. A relay or another non-official endpoint can
 take the key and still break what TAW relies on: a reply at all, token usage in the

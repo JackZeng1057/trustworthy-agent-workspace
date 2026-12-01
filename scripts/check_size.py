@@ -1,7 +1,7 @@
-"""Code size gate (agent.md 8.2): files <= 300 lines, functions <= 50 lines.
+"""Code size gate (design.md 8.2): files <= 300 lines, functions <= 50 lines.
 
 Python is checked for both; the web page's TypeScript and Vue sources (`web/src`,
-agent.md 5.24) for file length. Stylesheets and the built bundle in
+design.md 5.24) for file length. Stylesheets and the built bundle in
 src/taw/web/static/ are exempt, as the project rules allow for generated code.
 
 Exceptions must be listed in ALLOWED with the reason, and can only go down.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One provider profile (agent.md 5.13): who sees the requests, whether it last passed its
+// One provider profile (design.md 5.13): who sees the requests, whether it last passed its
 // check, what went through it lately, and the actions. The one in use is marked and first.
 import { computed, ref } from "vue";
 import { KIND, VERDICT, ago, protocolName, usageLine, type Profile } from "../providers";

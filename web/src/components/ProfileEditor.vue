@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Add a provider profile from a preset, or edit one (agent.md 5.13). The key is write-only:
+// Add a provider profile from a preset, or edit one (design.md 5.13). The key is write-only:
 // editing shows only whether one is stored; leaving the box empty keeps it, except when
 // the address changes, where the server asks for it again so it never follows a new address.
 import { computed, onMounted, ref } from "vue";

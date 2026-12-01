@@ -1,4 +1,4 @@
-"""Where allowlisted commands run: a pinned container or the macOS sandbox (agent.md 5.15).
+"""Where allowlisted commands run: a pinned container or the macOS sandbox (design.md 5.15).
 
 Ported from TAW's executors. Both cut the network, refuse every write outside a
 private temporary folder, and keep the person's home out of reach except for the

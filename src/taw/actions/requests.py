@@ -1,4 +1,4 @@
-"""What callers hand the action service (agent.md 5.6): a proposal, a call, an approval."""
+"""What callers hand the action service (design.md 5.6): a proposal, a call, an approval."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ class Proposal:
 
 @dataclass(frozen=True)
 class CallProposal:
-    """One model call to a tool that writes outside the workspace (agent.md 5.3).
+    """One model call to a tool that writes outside the workspace (design.md 5.3).
 
     `call_id` keeps two identical calls of one task apart: each needs its own approval.
     `workspace_root` is the task's, or "" for a task without one.

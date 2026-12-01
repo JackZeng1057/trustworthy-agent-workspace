@@ -1,4 +1,4 @@
-"""What a task starts with besides its request: picked skills and project rules (agent.md 5.10).
+"""What a task starts with besides its request: picked skills and project rules (design.md 5.10).
 
 Both are chosen once, at the start, and recorded as `skill.selected`; a resumed
 task keeps the messages it started with.
@@ -52,5 +52,4 @@ def _payload(selection: Selection, rules: ProjectRules) -> dict[str, object]:
         "shortened": list(selection.shortened),
         "rules": list(rules.sources),
         "rules_chars": len(rules.text),
-        "rules_truncated": rules.truncated,
     }

@@ -1,4 +1,4 @@
-"""The `tools` node: run each call of the last turn under governance (agent.md 4.4)."""
+"""The `tools` node: run each call of the last turn under governance (design.md 4.4)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from taw.tools.skill_tools import PROPOSE_SKILL
 
 
 def gated(catalog: ToolCatalog, name: str) -> bool:
-    """Each call waits for a person (agent.md 5.3): never offered to an observe task."""
+    """Each call waits for a person (design.md 5.3): never offered to an observe task."""
     manifest = catalog.manifest(name)
     return manifest is not None and manifest.requires_approval
 
@@ -41,7 +41,8 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     last = state["messages"][-1]
     for call in last.get("tool_calls", []):
         try:
-            turn.counters = before_tool_call(contract.budget, turn.counters)
+            turn.counters = before_tool_call(contract.budget, turn.counters,
+                                             hard=deps.enterprise is not None)  # fmt: skip
         except BudgetExceeded as error:
             return turn.update(status="budget_exceeded", error=str(error))
         turn.run(call)
@@ -77,7 +78,7 @@ class _Turn:
     def _execute(self, call: ToolCall) -> str:
         catalog = self.deps.catalog
         parsed = catalog.validate(call["name"], call["arguments"])
-        if call["name"] == MORE_TOOLS:  # shows a held-back group (agent.md 9.39)
+        if call["name"] == MORE_TOOLS:  # shows a held-back group (design.md 9.39)
             return self._unlock(call, str(parsed.model_dump()["group"]))
         if group := group_of(call["name"], self.deferred):  # called by name: show it, then run
             unlock(group, self.active, self.deferred)
@@ -97,18 +98,18 @@ class _Turn:
              "input": _logged(call["name"], parsed.model_dump())},
         )  # fmt: skip
         self.seen.append(fingerprint)
-        if manifest and manifest.requires_approval:  # an external write waits (agent.md 5.3)
+        if manifest and manifest.requires_approval:  # an external write waits (design.md 5.3)
             return self._propose_call(call, parsed.model_dump())
         result = catalog.execute(call["name"], parsed, self.context)
         if result.truncated and READ_ARTIFACT not in self.active:
             self.active.append(READ_ARTIFACT)  # the preview points to it (TAW 5.7.3)
-        if call["name"] in ACTION_TOOLS:  # settled by the approval node (agent.md 5.6)
+        if call["name"] in ACTION_TOOLS:  # settled by the approval node (design.md 5.6)
             self.pending.append({"tool_call_id": call["id"],
                                  "action_id": result.content["action_id"]})  # fmt: skip
             self.deps.store.append(self.task_id, "action.proposed", dict(result.content))
-        if call["name"] == PROPOSE_MEMORY:  # waits for the person's review (agent.md 5.7)
+        if call["name"] == PROPOSE_MEMORY:  # waits for the person's review (design.md 5.7)
             self.deps.store.append(self.task_id, "memory.proposed", dict(result.content))
-        if call["name"] == PROPOSE_SKILL and "proposal_id" in result.content:  # agent.md 5.10
+        if call["name"] == PROPOSE_SKILL and "proposal_id" in result.content:  # design.md 5.10
             self.deps.store.append(self.task_id, "skill.proposed", dict(result.content))
         self.deps.store.append(
             self.task_id, "tool.completed",

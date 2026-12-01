@@ -1,4 +1,4 @@
-"""What happened to provider profiles: switches, and each profile's last check (agent.md 5.13).
+"""What happened to provider profiles: switches, and each profile's last check (design.md 5.13).
 
 Kept beside the profiles in `~/.taw/providers/`, owner-only like them. Neither file
 ever holds a key: a switch names two profiles, a check holds verdicts and token counts.

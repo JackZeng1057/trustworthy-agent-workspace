@@ -1,4 +1,4 @@
-"""`inspect_web_page`: open an allowlisted page and read it, nothing more (agent.md 5.16).
+"""`inspect_web_page`: open an allowlisted page and read it, nothing more (design.md 5.16).
 
 The model only ever looks: a plan that clicks, fills or navigates needs a
 person's approval and goes through the API instead. Registered only when an

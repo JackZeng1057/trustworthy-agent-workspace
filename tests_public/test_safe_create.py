@@ -1,4 +1,4 @@
-"""execute_safe writes a new file without asking only when nothing will run it (agent.md 5.6).
+"""execute_safe writes a new file without asking only when nothing will run it (design.md 5.6).
 
 Each path below was written without approval before this rule, and each one runs
 code or steers a tool once it lands: `sitecustomize.py` runs on every start of

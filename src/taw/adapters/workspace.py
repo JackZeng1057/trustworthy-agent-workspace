@@ -1,4 +1,4 @@
-"""Read-only workspace access with root isolation (agent.md 7)."""
+"""Read-only workspace access with root isolation (design.md 7)."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class Workspace:
         """Files the model may have meant by a path that is not there: the same file name
         elsewhere, else the closest paths. Run only after a failed read or count (it walks
         the workspace): a guessed path like tests/inheritance_regress/tests.py for
-        tests/model_inheritance_regress/tests.py cost a call each time (agent.md 9.42)."""
+        tests/model_inheritance_regress/tests.py cost a call each time (design.md 9.42)."""
         wanted = relative_path.strip().lstrip("/").removeprefix("./")
         paths = [str(f["path"]) for f in self.files_under("")]
         name = wanted.rsplit("/", 1)[-1]
@@ -127,11 +127,11 @@ class Workspace:
     def files_under(self, directory: str) -> list[dict[str, object]]:
         """The text files below `directory` ("" or "." for all of them), walked there itself:
         filtering `list_files` lost every file past its first 2,000, all of django's
-        `tests/` on SWE-bench (agent.md 9.40). At most WALK_FILES of them."""
+        `tests/` on SWE-bench (design.md 9.40). At most WALK_FILES of them."""
         return self.list_files(self.relative_dir(directory), WALK_FILES)
 
     def count_under(self, directory: str, needle: str, ignore_case: bool) -> dict[str, object]:
-        """`count_lines` over every text file below a directory: a literal grep (agent.md 9.40).
+        """`count_lines` over every text file below a directory: a literal grep (design.md 9.40).
 
         On SWE-bench the model kept calling `count_lines` on directories, which failed."""
         wanted = needle.casefold() if ignore_case else needle
@@ -174,7 +174,7 @@ class Workspace:
 def _walk_sorted(base: Path) -> Iterator[os.DirEntry[str]]:
     """Every entry below `base` in `sorted(base.rglob("*"))` order, without walking into
     SKIPPED_DIRS or symlinked folders, and lazily, so a caller that stops at its limit
-    stops the walk. Listing all of django's .git first cost 0.36 s a search (agent.md 9.52)."""
+    stops the walk. Listing all of django's .git first cost 0.36 s a search (design.md 9.52)."""
     stack: list[Iterator[os.DirEntry[str]]] = [_entries(base)]
     while stack:
         entry = next(stack[-1], None)

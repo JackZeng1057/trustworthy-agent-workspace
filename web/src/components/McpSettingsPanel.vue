@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// MCP 服务配置 (agent.md 5.13): add, replace or remove a server; it reconnects at once.
+// MCP 服务配置 (design.md 5.13): add, replace or remove a server; it reconnects at once.
 import { onMounted, ref } from "vue";
 import { api, errorText, send } from "../api";
 import { refreshInfo } from "../stores/app";

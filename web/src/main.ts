@@ -1,4 +1,4 @@
-// Entry point (agent.md 5.24): styles, then the app.
+// Entry point (design.md 5.24): styles, then the app.
 import { createApp } from "vue";
 import App from "./App.vue";
 import "./styles/base.css";

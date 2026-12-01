@@ -1,4 +1,4 @@
-"""Work capsules: a finished task, packed to check, move and run again (agent.md 5.18).
+"""Work capsules: a finished task, packed to check, move and run again (design.md 5.18).
 
 Ported from TAW's Work Capsule, which has the schema and hash check but no way
 for a person to use it. A capsule holds the task's sealed contract, how it

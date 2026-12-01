@@ -1,4 +1,4 @@
-"""Every ledger in `taw.sqlite`, read-only, as audit items (agent.md 5.22.2).
+"""Every ledger in `taw.sqlite`, read-only, as audit items (design.md 5.22.2).
 
 Only the fields listed here leave the database: ids, hashes, names, statuses,
 who decided and when. Questions, file contents, tool arguments and results,

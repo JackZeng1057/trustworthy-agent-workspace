@@ -1,4 +1,4 @@
-"""Interactive terminal: `taw` without a prompt opens a conversation (agent.md 5.5).
+"""Interactive terminal: `taw` without a prompt opens a conversation (design.md 5.5).
 
 Each question is its own task with its own contract; earlier questions and answers
 ride along as `history`, never earlier tool results, so follow-ups stay cheap.
@@ -58,17 +58,17 @@ class ChatSession:
     last_input: int = 0
     # Asks the person a question (the approval prompt); the chat loop's own reader.
     read: Callable[[str], str] = input
-    # What questions may do to workspace files (agent.md 5.6).
+    # What questions may do to workspace files (design.md 5.6).
     autonomy: Autonomy = field(default_factory=default_autonomy)
-    # Recall approved notes and let the agent propose new ones (agent.md 5.7).
+    # Recall approved notes and let the agent propose new ones (design.md 5.7).
     memory: bool = field(default_factory=default_memory)
-    # The model the person fixed with /model; None lets the router choose (agent.md 5.8).
+    # The model the person fixed with /model; None lets the router choose (design.md 5.8).
     model: str | None = None
-    # Start tasks with the skills that fit and let the agent propose new ones (agent.md 5.10).
+    # Start tasks with the skills that fit and let the agent propose new ones (design.md 5.10).
     skills: bool = field(default_factory=default_skills)
-    # Send answers with certainly wrong citations back once (agent.md 5.11).
+    # Send answers with certainly wrong citations back once (design.md 5.11).
     check_citations: bool = field(default_factory=default_citation_check)
-    # Files that go with the next question (agent.md 5.12).
+    # Files that go with the next question (design.md 5.12).
     files: list[Attachment] = field(default_factory=list)
     # The saved conversation questions go into, shared with the page; and the latest /chats list.
     conversation_id: str | None = None
@@ -76,7 +76,7 @@ class ChatSession:
     # What ran the latest task, and that task: for the status line and /good, /bad.
     last_model: str | None = None
     last_task: str | None = None
-    # Text of the latest model call that was shown while it was generated (agent.md 5.9).
+    # Text of the latest model call that was shown while it was generated (design.md 5.9).
     streamed: str = ""
 
     @property

@@ -1,4 +1,4 @@
-"""SQLite ledger of browser plans that were run (agent.md 5.16), as TAW's `browser_executions`.
+"""SQLite ledger of browser plans that were run (design.md 5.16), as TAW's `browser_executions`.
 
 Shares the event store's file. Fill values are never stored: only the plan's
 redacted actions, its hash and what came of it.

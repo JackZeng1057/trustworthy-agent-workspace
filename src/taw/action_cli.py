@@ -1,4 +1,4 @@
-"""`taw action ...`: review and decide file changes and external tool calls (agent.md 5.6, 5.3).
+"""`taw action ...`: review and decide file changes and external tool calls (design.md 5.6, 5.3).
 
 For tasks started with `taw -p --autonomy propose`: the run stops at a proposal,
 these commands decide it, and `taw --resume TASK_ID` carries on.
@@ -48,7 +48,7 @@ def _show(record: ActionRecord) -> None:
 
 def _approve(actions: ActionService, record: ActionRecord, assume_yes: bool, actor: str) -> None:
     _show(record)
-    call = record.action.operation == "call"  # an external tool call (agent.md 5.3): runs once
+    call = record.action.operation == "call"  # an external tool call (design.md 5.3): runs once
     question = "批准这次调用吗（执行后不能撤销）？" if call else "批准这处修改吗？"
     if not assume_yes and input(f"{question}y 批准 / 其他取消 › ").strip().lower() not in YES:
         print("没有批准。")

@@ -1,4 +1,4 @@
-"""The `approval` node: wait for a person, then apply what they approved (agent.md 5.6).
+"""The `approval` node: wait for a person, then apply what they approved (design.md 5.6).
 
 Runs after every tool round (file changes, and external calls: harness/call_step.py).
 With proposals still undecided it pauses the run
@@ -51,7 +51,7 @@ def approval_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     active, spilled = list(state["active_tools"]), False
     for item in pending:
         record = deps.actions.get(item["action_id"])
-        if record is not None and record.action.operation == "call":  # agent.md 5.3
+        if record is not None and record.action.operation == "call":  # design.md 5.3
             text, spilled_now = settle_call(state, deps, record)
             outcomes[item["tool_call_id"]], spilled = text, spilled or spilled_now
         else:
@@ -99,6 +99,6 @@ def _settle(task_id: str, deps: RunDeps, actions: ActionService, action_id: str)
     )  # fmt: skip
     note = _NOTES.get(action.status, "Not applied.")
     told = {**summary(record), "note": note, **({"now": now} if now else {})}
-    if throwaway(record):  # agent.md 9.52: one-off tests belong in scratch_files
+    if throwaway(record):  # design.md 9.52: one-off tests belong in scratch_files
         told["scratch"] = SCRATCH_NOTE
     return tool_text(told)

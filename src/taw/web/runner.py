@@ -15,6 +15,8 @@ from fastapi import HTTPException
 from fastapi import Path as PathParam
 from pydantic import BaseModel, Field
 
+from taw.adapters.task_leases import TaskBusy
+from taw.domain.actions import UNDECIDED
 from taw.domain.contract import TaskContract, Turn, next_history, on_behalf_of
 from taw.domain.events import Event, EventType
 from taw.env import env
@@ -90,6 +92,8 @@ class TaskRunner:
     def _guarded(self, task_id: str, work: Any) -> None:
         try:
             work()
+        except TaskBusy as error:  # running in another TAW process: not a failure of it
+            _log.info("%s", error)
         except Exception as error:  # recorded, so the status endpoint can report it
             _log.exception("Task %s failed unexpectedly", task_id)
             failure = {"status": "failed", "error": str(error)[:500]}
@@ -97,6 +101,24 @@ class TaskRunner:
         finally:
             with self._lock:
                 self._running.discard(task_id)
+        try:  # approved while it was still saving its pause: nobody else would resume it
+            self.resume_if_decided(task_id)
+        except Exception:  # the run itself is over and recorded; only the follow-up failed
+            _log.exception("Task %s could not be resumed after its approvals", task_id)
+
+    def resume_if_decided(self, task_id: str) -> bool:
+        """Resume a paused task once none of its actions waits for a person. Asked both when
+        a decision lands and when the run stops, so whichever comes last resumes it."""
+        view = self.view(task_id)
+        if view is None or view.status != "awaiting_approval":
+            return False
+        if any(r.action.status in UNDECIDED for r in self.runtime.actions.listing(task_id=task_id)):
+            return False
+        try:
+            self.resume(task_id)
+        except HTTPException:  # 409: the other check resumed it first
+            return False
+        return True
 
     def start(self, contract: TaskContract, actor: str) -> str:
         """Run `contract` as created by `actor` (sealed into it when enterprise is on)."""
@@ -108,6 +130,10 @@ class TaskRunner:
         return task_id
 
     def resume(self, task_id: str) -> None:
+        with self._lock:
+            here = task_id in self._running
+        if not here and self._elsewhere(task_id):  # here: `submit` says it is running
+            raise HTTPException(409, "Task is running in another TAW process")
         deps, saver = self.runtime.deps, self.runtime.saver
         self.submit(task_id, lambda: resume_task(task_id, deps, saver))
 
@@ -122,9 +148,8 @@ class TaskRunner:
         first = self.runtime.deps.store.first_event(previous)
         if first is None or "contract" not in first.payload:
             raise HTTPException(404, "Unknown previous task")
-        with self._lock:
-            if previous in self._running:
-                raise HTTPException(409, "Previous task is still running")
+        if self._is_running(previous):
+            raise HTTPException(409, "Previous task is still running")
         contract = TaskContract.model_validate(first.payload["contract"])
         answer = self.runtime.deps.store.answer(previous) or ""
         return next_history(contract, answer)
@@ -132,8 +157,7 @@ class TaskRunner:
     def view(self, task_id: str) -> TaskView | None:
         store = self.runtime.deps.store
         latest = store.last_event(task_id)
-        with self._lock:
-            running = task_id in self._running
+        running = self._is_running(task_id)
         if latest is None and not running:
             return None
         terminal = (
@@ -150,6 +174,16 @@ class TaskRunner:
             error=str(terminal.payload.get("error", "")),
             counters=dict(terminal.payload.get("counters", {})),
         )
+
+    def _is_running(self, task_id: str) -> bool:
+        """Here, or in another TAW process sharing this home (the terminal, design.md 9.61)."""
+        with self._lock:
+            here = task_id in self._running
+        return here or self._elsewhere(task_id)
+
+    def _elsewhere(self, task_id: str) -> bool:
+        leases = self.runtime.deps.leases
+        return leases is not None and leases.holder(task_id) is not None
 
     def close(self) -> None:
         self._pool.shutdown(wait=True)

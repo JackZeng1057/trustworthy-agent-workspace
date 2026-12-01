@@ -1,4 +1,4 @@
-"""Governed long-term memory: proposals a person reviews, and what a task recalls (agent.md 5.7).
+"""Governed long-term memory: proposals a person reviews, and what a task recalls (design.md 5.7).
 
 Ported from TAW's Memory PR. A note the agent wants to keep is only a proposal
 until a person approves the exact text (the approval carries the proposal's
@@ -23,7 +23,7 @@ MemoryStatus = Literal["active", "superseded", "revoked"]
 Classification = Literal["public", "internal", "confidential", "restricted"]
 
 USER_SCOPE = "user"
-# Notes shared by a team: `team:<organization>/<team>` (agent.md 5.22.3).
+# Notes shared by a team: `team:<organization>/<team>` (design.md 5.22.3).
 TEAM_PREFIX = "team:"
 # One person's own notes when enterprise is on: `person:<organization>/<member>` (5.22.3).
 PERSON_PREFIX = "person:"
@@ -149,7 +149,7 @@ def is_personal(scope: str) -> bool:
 
 
 class TeamGate(Protocol):
-    """Who may see, write and recall team and per-person notes (agent.md 5.22.3)."""
+    """Who may see, write and recall team and per-person notes (design.md 5.22.3)."""
 
     def own(self, actor: str) -> str:
         """Where `actor`'s personal notes live."""
@@ -211,7 +211,7 @@ def looks_like_secret(text: str) -> bool:
 
 
 def check_content(content: str) -> None:
-    """Secrets never become memory, whoever proposes them (agent.md 7)."""
+    """Secrets never become memory, whoever proposes them (design.md 7)."""
     if _SECRET.search(content):
         raise MemoryRefused("invalid", "This looks like a credential; memory must not hold secrets")
 

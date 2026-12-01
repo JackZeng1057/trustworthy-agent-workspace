@@ -1,1 +1,1 @@
-"""Enterprise governance (agent.md 5.22)."""
+"""Enterprise governance (design.md 5.22)."""

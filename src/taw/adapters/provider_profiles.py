@@ -1,4 +1,4 @@
-"""Named provider profiles: several endpoints kept side by side, one in use (agent.md 5.13).
+"""Named provider profiles: several endpoints kept side by side, one in use (design.md 5.13).
 
 Each profile is a complete set of provider settings in `~/.taw/providers/<name>.env`,
 owner-only like `provider.env` because it may hold a key. Using one copies it into

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Enterprise status (agent.md 5.22.1): who you are here, what you may do, the policy and
+// Enterprise status (design.md 5.22.1): who you are here, what you may do, the policy and
 // the latest recorded decisions. Read-only; tokens never reach the page.
 import { onMounted, ref } from "vue";
 import { api } from "../api";

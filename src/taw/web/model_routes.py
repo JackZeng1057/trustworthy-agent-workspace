@@ -1,4 +1,4 @@
-"""Model routes (agent.md 5.8): the registered models, their measured results, a verdict."""
+"""Model routes (design.md 5.8): the registered models, their measured results, a verdict."""
 
 from __future__ import annotations
 

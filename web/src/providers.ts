@@ -1,4 +1,4 @@
-// Provider profiles on the page (agent.md 5.13): shapes from profile_routes.py and the
+// Provider profiles on the page (design.md 5.13): shapes from profile_routes.py and the
 // words the cards use. No key ever reaches the page; `has_key` only says one is stored.
 import { tokens } from "./format";
 

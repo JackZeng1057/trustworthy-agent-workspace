@@ -1,4 +1,4 @@
-"""Settings read from the environment, and where TAW keeps its data (agent.md 5.13).
+"""Settings read from the environment, and where TAW keeps its data (design.md 5.13).
 
 TAW's settings are named `TAW_<NAME>`. Until 2026-11-13 this project was called
 TAW-Py and used `TAW_PY_<NAME>`; those old names are still read, so existing

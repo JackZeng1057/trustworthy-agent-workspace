@@ -1,4 +1,4 @@
-"""Memory in the terminal: review what the agent wants to keep, add, list, forget (agent.md 5.7).
+"""Memory in the terminal: review what the agent wants to keep, add, list, forget (design.md 5.7).
 
 Only the person at the keyboard can make a note take effect. An approval
 carries the hash of the text that was just shown, so nothing else gets published.
@@ -47,7 +47,7 @@ def _where(scope: str) -> str:
 
 
 def _scopes(session: Session) -> tuple[str, ...]:
-    """This workspace's and the person's own notes, and their teams' (agent.md 5.22.3)."""
+    """This workspace's and the person's own notes, and their teams' (design.md 5.22.3)."""
     runtime = session.runtime
     config = runtime.enterprise.config if runtime.enterprise else None
     return recall_scopes(config, runtime.actor, session.workspace)

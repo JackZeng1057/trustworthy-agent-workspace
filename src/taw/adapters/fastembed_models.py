@@ -1,4 +1,4 @@
-"""Local embedding and reranking models through fastembed (ONNX, no PyTorch), agent.md 5.2.
+"""Local embedding and reranking models through fastembed (ONNX, no PyTorch), design.md 5.2.
 
 Optional: needs the `models` extra and weights already in the models directory.
 Loading never downloads (`local_files_only`); a missing model leaves retrieval in

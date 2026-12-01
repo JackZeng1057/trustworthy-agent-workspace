@@ -1,4 +1,4 @@
-"""MCP client: tools from user-configured MCP servers join the Tool Catalog (agent.md 5.3).
+"""MCP client: tools from user-configured MCP servers join the Tool Catalog (design.md 5.3).
 
 Servers come only from the user's config file (`~/.taw/mcp.json` or
 `TAW_MCP_CONFIG`), never from task input. Each runs as a stdio subprocess
@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict
 from taw.adapters.mcp_config import config_path as mcp_config_path
 from taw.domain.tools import ToolFailure, ToolManifest
 from taw.tools.catalog import RegisteredTool, ToolCatalog, ToolContext
+from taw.tools.disclosure import mcp_groups
 
 START_TIMEOUT_S = 30.0
 CALL_TIMEOUT_S = 60.0
@@ -52,6 +53,8 @@ def tool_name(server: str, tool: str) -> str:
 class McpTools:
     def __init__(self) -> None:
         self.names: tuple[str, ...] = ()
+        # Server -> its tools, for servers held back behind `more_tools` (design.md 9.39).
+        self.groups: dict[str, tuple[str, ...]] = {}
         # Registered tool name -> the server it belongs to (enterprise checks, 5.22.1).
         self.owners: dict[str, str] = {}
         # For people: server -> command name, read_only, tool names (never args or env).
@@ -81,13 +84,15 @@ class McpTools:
                 self._queues[server] = queue
                 while (job := await queue.get()) is not None:
                     name, arguments, done = job
+                    if not done.set_running_or_notify_cancel():  # the caller gave up waiting
+                        continue
                     try:
                         done.set_result(await client.call_tool(name, arguments))
                     except Exception as error:  # reported to the caller, the loop keeps serving
                         done.set_exception(error)
         except Exception as error:
             if not ready.done():
-                ready.set_exception(error)
+                ready.set_exception(_innermost(error))
 
     def call(self, server: str, tool: str, arguments: dict[str, Any]) -> Any:
         queue = self._queues.get(server)
@@ -98,7 +103,11 @@ class McpTools:
         try:
             return done.result(timeout=CALL_TIMEOUT_S)
         except TimeoutError as error:
-            raise ToolFailure(f"MCP tool {tool} timed out after {CALL_TIMEOUT_S:.0f}s") from error
+            # Still queued: it never runs. Already sent: the server may yet carry it out.
+            outcome = ("it was not run" if done.cancel()
+                       else "it was already sent and may still take effect")  # fmt: skip
+            raise ToolFailure(f"MCP tool {tool} timed out after {CALL_TIMEOUT_S:.0f}s; "
+                              f"{outcome}") from error  # fmt: skip
 
     def close(self, wait_s: float = 10.0) -> None:
         """Stop every server once the calls already sent to it are done, waiting `wait_s`."""
@@ -109,6 +118,13 @@ class McpTools:
             with contextlib.suppress(Exception):  # shutting down: nothing left to report to
                 task.result(timeout=max(0.0, deadline - time.monotonic()))
         self._loop.call_soon_threadsafe(self._loop.stop)
+
+
+def _innermost(error: BaseException) -> BaseException:
+    """The SDK wraps a server that would not start in task groups; people need the cause."""
+    while isinstance(error, BaseExceptionGroup) and error.exceptions:
+        error = error.exceptions[0]
+    return error
 
 
 def _handler(mcp: McpTools, server: str, tool: Any) -> Any:
@@ -143,7 +159,19 @@ def load_mcp_tools(
     """Connect every configured server and register its tools; None when nothing is configured.
 
     `refuse(server, spec)` names why a server must not start, '' when it may (5.22.1).
+    Servers with many tools are then held back behind `more_tools` (design.md 9.39).
     """
+    mcp = _connect_all(catalog, config_path, refuse)
+    if mcp is not None:
+        mcp.groups = mcp_groups(catalog, mcp.owners)
+    return mcp
+
+
+def _connect_all(
+    catalog: ToolCatalog,
+    config_path: Path | None,
+    refuse: Callable[[str, dict[str, Any]], str] | None,
+) -> McpTools | None:
     path = config_path or mcp_config_path()
     if not path.is_file():
         return None

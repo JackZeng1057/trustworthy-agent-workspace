@@ -1,4 +1,4 @@
-"""Anthropic Messages API adapter on the official `anthropic` SDK (agent.md 5.21).
+"""Anthropic Messages API adapter on the official `anthropic` SDK (design.md 5.21).
 
 Ported from TAW's `AnthropicAdapter`, with three fixes: input tokens count the
 cached part too; the assistant's raw content blocks (thinking with its signature,
@@ -75,9 +75,9 @@ class AnthropicModel:
     def generate_stream(
         self, request: ModelRequest, on_text: Callable[[str], None]
     ) -> ModelResponse:
-        """The same call, with answer text handed to `on_text` as it arrives (agent.md 5.9).
+        """The same call, with answer text handed to `on_text` as it arrives (design.md 5.9).
 
-        The whole call has the OpenAI-compatible adapter's deadline (agent.md 9.40): a
+        The whole call has the OpenAI-compatible adapter's deadline (design.md 9.40): a
         provider that keeps the stream open with keep-alive bytes never trips the read
         timeout, so a timer shuts the socket instead."""
         expired = threading.Event()

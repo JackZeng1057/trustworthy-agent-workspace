@@ -1,4 +1,4 @@
-"""Work capsule routes (agent.md 5.18): pack a task, check a capsule, rerun it, compare.
+"""Work capsule routes (design.md 5.18): pack a task, check a capsule, rerun it, compare.
 
 A capsule sent in from elsewhere is verified before anything else, and its
 workspace must lie under the allowed roots like any task's. A rerun starts as

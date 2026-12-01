@@ -1,4 +1,4 @@
-"""Shell subcommands for tasks and what they left behind (agent.md 5.19).
+"""Shell subcommands for tasks and what they left behind (design.md 5.19).
 
 Ported from TAW's `agent task|artifact|media|shell|browser evaluate` commands.
 `taw task list|show`, `taw artifact show`, `taw capsule pack|verify|rerun`,
@@ -94,7 +94,7 @@ def _artifact(argv: list[str]) -> int:
 
 
 def _capsule(argv: list[str]) -> int:
-    """`taw capsule pack 任务 [路径]` · `verify 路径` · `rerun 模型 路径` (agent.md 5.18)."""
+    """`taw capsule pack 任务 [路径]` · `verify 路径` · `rerun 模型 路径` (design.md 5.18)."""
     word, rest = (argv[0], argv[1:]) if argv else ("", [])
     if word == "verify" and len(rest) == 1:
         return _verify(Path(rest[0]).expanduser())
@@ -124,7 +124,7 @@ def _verify(path: Path) -> int:
 
 
 def _media(argv: list[str]) -> int:
-    """`taw media inspect 文件`: would this file be accepted as an attachment (agent.md 5.12)?"""
+    """`taw media inspect 文件`: would this file be accepted as an attachment (design.md 5.12)?"""
     if len(argv) != 2 or argv[0] != "inspect":
         raise SystemExit("usage: taw media inspect 文件")
     path = Path(argv[1]).expanduser()

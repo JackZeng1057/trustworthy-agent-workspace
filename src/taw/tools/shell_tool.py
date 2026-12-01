@@ -1,4 +1,4 @@
-"""`run_controlled_shell`: allowlisted read-only commands in the sandbox (agent.md 5.15).
+"""`run_controlled_shell`: allowlisted read-only commands in the sandbox (design.md 5.15).
 
 Registered only when a sandbox can actually run: a tool the model would reach for
 and fail on wastes a turn. Offered to workspace tasks next to the file tools.

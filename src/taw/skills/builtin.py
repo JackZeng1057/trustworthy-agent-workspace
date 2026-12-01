@@ -1,4 +1,4 @@
-"""The five built-in capability packs, ported from TAW's `builtin-packs.ts` (agent.md 5.10).
+"""The five built-in capability packs, ported from TAW's `builtin-packs.ts` (design.md 5.10).
 
 Each pack's rules of thumb are folded into its skills' instructions, so a task
 carries only the skill it needs. Titles and descriptions are for people;

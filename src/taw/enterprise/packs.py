@@ -1,4 +1,4 @@
-"""Registering industry packs and deciding which are in force (agent.md 5.22.4).
+"""Registering industry packs and deciding which are in force (design.md 5.22.4).
 
 Ported from TAW's `IndustryPackSdk.register`: format, hash, the pack's own eval
 templates, `pack:register` for the person, and the organization policy. A pack

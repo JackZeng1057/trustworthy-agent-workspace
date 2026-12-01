@@ -1,4 +1,4 @@
-"""`taw enterprise pack new | check | add | list | remove` (agent.md 5.22.4).
+"""`taw enterprise pack new | check | add | list | remove` (design.md 5.22.4).
 
 `new` and `check` work offline on a file and register nothing; `add` and `remove`
 need enterprise features and `pack:register`, and are recorded like every decision.

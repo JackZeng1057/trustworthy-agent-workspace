@@ -1,4 +1,4 @@
-"""Task API (agent.md 5.4): FastAPI over the same runtime as the CLI. Optional `api` extra.
+"""Task API (design.md 5.4): FastAPI over the same runtime as the CLI. Optional `api` extra.
 
 Safe by default: binds to loopback; any other address needs `TAW_API_TOKEN`.
 Workspaces must sit under a root listed in `TAW_WORKSPACES` (os.pathsep
@@ -60,19 +60,19 @@ class TaskRequest(BaseModel):
     workspace: str | None = None
     # A follow-up: that task's question and answer (and its own history) come along.
     previous_task_id: str | None = Field(default=None, pattern=UUID)
-    # What the task may do to workspace files (agent.md 5.6); read-only unless asked.
+    # What the task may do to workspace files (design.md 5.6); read-only unless asked.
     autonomy: Autonomy = "observe"
-    # Recall approved notes and allow proposing new ones (agent.md 5.7); off unless asked.
+    # Recall approved notes and allow proposing new ones (design.md 5.7); off unless asked.
     memory: bool = False
-    # A registered model to use; omitted, the router chooses (agent.md 5.8).
+    # A registered model to use; omitted, the router chooses (design.md 5.8).
     model: str | None = Field(default=None, max_length=200)
-    # Start with the skills that fit, allow proposing new ones (agent.md 5.10); off unless asked.
+    # Start with the skills that fit, allow proposing new ones (design.md 5.10); off unless asked.
     skills: bool = False
     mode: Mode = "general"
     # Exact conditions the answer must meet, and whether wrong citations are sent back (5.11).
     output_checks: OutputChecks | None = None
     check_citations: bool = False
-    # Files uploaded with POST /attachments, by name and SHA-256 (agent.md 5.12).
+    # Files uploaded with POST /attachments, by name and SHA-256 (design.md 5.12).
     attachments: list[AttachmentRef] = Field(default=[], max_length=4)
 
 
@@ -87,7 +87,7 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
 
     def auth(request: Request, authorization: str | None = Header(default=None)) -> None:
         given = (authorization or "").removeprefix("Bearer ")
-        if runtime.enterprise is not None:  # each person's own token (agent.md 5.22.1)
+        if runtime.enterprise is not None:  # each person's own token (design.md 5.22.1)
             member = runtime.enterprise.identify(given) if given else None
             if member is None:
                 raise HTTPException(401, "Missing or unknown member token")

@@ -1,4 +1,4 @@
-"""Read-only routes behind the page's side panels and pages (agent.md 5.5).
+"""Read-only routes behind the page's side panels and pages (design.md 5.5).
 
 Run details, tool and MCP listings, environment facts and the workspace file
 browser. Nothing here changes configuration or files: provider keys and MCP
@@ -121,7 +121,7 @@ def mount_workbench(
             raise HTTPException(404, "Unknown task")
         events = store.events(task_id, after)
         task = view.model_dump()
-        if view.status != "running":  # the finished answer's check line (agent.md 5.11)
+        if view.status != "running":  # the finished answer's check line (design.md 5.11)
             task["check"] = latest_check(store.events(task_id))
         return {"last": events[-1].sequence if events else after, "steps": steps_of(events),
                 "task": task}  # fmt: skip

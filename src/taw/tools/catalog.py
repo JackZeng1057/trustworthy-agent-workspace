@@ -1,4 +1,4 @@
-"""Tool Catalog: schema validation, size governance and spill to Artifact (agent.md 4.4)."""
+"""Tool Catalog: schema validation, size governance and spill to Artifact (design.md 4.4)."""
 
 from __future__ import annotations
 
@@ -29,13 +29,13 @@ class ToolContext:
     artifacts: ArtifactStore
     workspace: Workspace | None = None
     searcher: Searcher | None = None
-    # None: this task cannot propose file changes (agent.md 5.6).
+    # None: this task cannot propose file changes (design.md 5.6).
     actions: ActionService | None = None
     autonomy: Autonomy = "observe"
-    # None: this task neither recalls nor proposes memory (agent.md 5.7).
+    # None: this task neither recalls nor proposes memory (design.md 5.7).
     memory: MemoryService | None = None
     scopes: tuple[str, ...] = ()
-    # None: this task cannot propose skills (agent.md 5.10).
+    # None: this task cannot propose skills (design.md 5.10).
     skills: SkillService | None = None
 
 

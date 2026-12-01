@@ -1,4 +1,4 @@
-"""The `model` node: budget check, one model call, usage accounting (agent.md 5)."""
+"""The `model` node: budget check, one model call, usage accounting (design.md 5)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from taw.domain.events import ModelAdapter
 from taw.domain.messages import ModelRequest, ModelResponse, assistant
 from taw.harness.attachment_step import with_images
 from taw.harness.state import AgentState, RunDeps, contract_of, model_of, output_limit
+from taw.tools.disclosure import offered_specs
 
 
 def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -19,7 +20,7 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     if deps.stop and (reason := deps.stop()):
         return {"status": "failed", "error": reason}
     try:
-        counters = before_model_call(budget, state["counters"])
+        counters = before_model_call(budget, state["counters"], hard=deps.enterprise is not None)
     except BudgetExceeded as error:
         return {"status": "budget_exceeded", "error": str(error)}
 
@@ -38,7 +39,7 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     try:
         response, timing = _call(model, request, deps, state, counters["model_calls"])
     except Exception as error:  # provider failures end the run; they are not the model's to fix
-        if deps.fabric:  # the next task is routed elsewhere for a while (agent.md 5.8)
+        if deps.fabric:  # the next task is routed elsewhere for a while (design.md 5.8)
             deps.fabric.mark_failed(model.model_id)
         failure = {"call": counters["model_calls"], "model": model.model_id,
                    "provider": deps.provider, "error": str(error)[:300]}  # fmt: skip
@@ -70,7 +71,7 @@ MAX_OUTPUT_SCALE = 4
 
 
 def _scale(state: AgentState, response: ModelResponse) -> int:
-    """The output limit's multiple from the next call on (agent.md 9.40).
+    """The output limit's multiple from the next call on (design.md 9.40).
 
     A reply cut off by the limit (DeepSeek can spend it all thinking) doubles it for the rest
     of the run, up to MAX_OUTPUT_SCALE. Kept, not reset after one call: on SWE-bench the reply
@@ -84,7 +85,9 @@ def _request(state: AgentState, deps: RunDeps) -> ModelRequest:
     contract = contract_of(state)
     return ModelRequest(
         messages=tuple(with_images(m, deps, contract) for m in state["messages"]),
-        tools=tuple(deps.catalog.specs(state["active_tools"])),
+        tools=tuple(
+            offered_specs(deps.catalog, state["active_tools"], state.get("deferred_tools") or {})
+        ),
         max_output_tokens=output_limit(state, deps),  # raised after a cut-off reply (9.40)
     )
 
@@ -92,7 +95,7 @@ def _request(state: AgentState, deps: RunDeps) -> ModelRequest:
 def _call(
     model: ModelAdapter, request: ModelRequest, deps: RunDeps, state: AgentState, call: int
 ) -> tuple[ModelResponse, dict[str, float]]:
-    """Run the call, streaming its text to the hub when someone can show it (agent.md 5.9).
+    """Run the call, streaming its text to the hub when someone can show it (design.md 5.9).
 
     Returns the response and, when it streamed, how long the first text took.
     """

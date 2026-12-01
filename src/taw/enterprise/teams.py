@@ -1,4 +1,4 @@
-"""Team and per-person notes under the enterprise file (agent.md 5.22.3).
+"""Team and per-person notes under the enterprise file (design.md 5.22.3).
 
 Ported from TAW's `TeamMemoryService` rules: only a team's members see, write
 and recall its notes; deciding needs `memory:approve` as well; a note's class

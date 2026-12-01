@@ -1,9 +1,9 @@
-"""PDFs a provider takes only by reference: upload once, then cite the file id (agent.md 5.20).
+"""PDFs a provider takes only by reference: upload once, then cite the file id (design.md 5.20).
 
 DeepSeek refuses an inline PDF on both of its interfaces (OpenAI-compatible: "file must have a
 file_id or file_data"; Anthropic-compatible: "upload the document through the Files API"). It
 reads one uploaded to its Files API with purpose `text_recognition` and cited by id (measured
-2026-11-13, agent.md 9.38). Each PDF is uploaded once per process (keyed by its SHA-256) and
+2026-11-13, design.md 9.38). Each PDF is uploaded once per process (keyed by its SHA-256) and
 the uploads are deleted when the process exits, so the provider keeps nothing afterwards.
 
 `TAW_PDF_UPLOAD`: `on`, `off`, or `auto` (the default: on for providers known to need it).

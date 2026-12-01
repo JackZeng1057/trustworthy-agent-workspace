@@ -1,4 +1,4 @@
-"""SQLite ledger of multi-agent runs (agent.md 5.17), as TAW's `orchestration_executions`.
+"""SQLite ledger of multi-agent runs (design.md 5.17), as TAW's `orchestration_executions`.
 
 Shares the event store's file. The plan is written before any worker starts;
 the merged result replaces `running` when the run ends. Each worker is an

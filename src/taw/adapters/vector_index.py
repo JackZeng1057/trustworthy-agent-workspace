@@ -1,4 +1,4 @@
-"""Vector index over workspace chunks: FAISS search over vectors kept in SQLite (agent.md 5.2).
+"""Vector index over workspace chunks: FAISS search over vectors kept in SQLite (design.md 5.2).
 
 SQLite is the only persistent copy (one file per embedding model, so vectors
 from different models never mix); the FAISS index lives in memory and is

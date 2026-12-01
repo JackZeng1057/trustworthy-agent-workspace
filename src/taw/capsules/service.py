@@ -1,4 +1,4 @@
-"""Packing, saving, loading and rerunning work capsules (agent.md 5.18).
+"""Packing, saving, loading and rerunning work capsules (design.md 5.18).
 
 Packing reads only the event log, the stored answer and the hashes of the
 files the task read. Saved capsules go to `~/.taw/capsules` (or a path the

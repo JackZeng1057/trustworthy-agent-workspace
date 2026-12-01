@@ -1,4 +1,4 @@
-"""SQLite store for skill proposals, approved skill versions and pack switches (agent.md 5.10).
+"""SQLite store for skill proposals, approved skill versions and pack switches (design.md 5.10).
 
 Shares the event store's file. Each row keeps its record as one JSON document;
 the other columns exist only to look rows up.

@@ -1,1 +1,1 @@
-"""The browser chat page served by `taw-api` (agent.md 5.5)."""
+"""The browser chat page served by `taw-api` (design.md 5.5)."""

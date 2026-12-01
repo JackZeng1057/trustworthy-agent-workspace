@@ -1,4 +1,4 @@
-"""Provider profiles on the page (agent.md 5.13): add, edit, check, switch, remove.
+"""Provider profiles on the page (design.md 5.13): add, edit, check, switch, remove.
 
 Changing ones pass the same gate as the provider settings (config_routes.py): a switch
 sends the key to another address. No route returns a key. Switching, or editing the
@@ -75,7 +75,7 @@ class IdentifyRequest(BaseModel):
 
 
 def identify_view(request: IdentifyRequest) -> dict[str, Any]:
-    """Who the key belongs to (agent.md 9.58); never the key itself. Unchecked, only its
+    """Who the key belongs to (design.md 9.58); never the key itself. Unchecked, only its
     shape is read; checked, the first candidate that accepts it and its model list."""
     found = guess(request.api_key)
     listed = [{"id": c, "label": PRESET_BY_ID[c]["label"]} for c in found.candidates]

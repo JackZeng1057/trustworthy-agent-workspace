@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// "Only have a key?" (agent.md 9.58): its shape says who may have made it; with the
+// "Only have a key?" (design.md 9.58): its shape says who may have made it; with the
 // person's yes, the candidates' free model lists say which one it is and what it can call.
 // A key whose prefix names its maker is checked with that maker alone, at once.
 import { ref } from "vue";

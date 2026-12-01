@@ -1,4 +1,4 @@
-"""Memory tools: propose a note for the person's review, and look notes up (agent.md 5.7).
+"""Memory tools: propose a note for the person's review, and look notes up (design.md 5.7).
 
 Proposing changes nothing a task can see; only the person's approval does. There
 is no tool to approve, edit or revoke a memory.

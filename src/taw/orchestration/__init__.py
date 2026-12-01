@@ -1,1 +1,1 @@
-"""Bounded multi-agent runs (agent.md 5.17)."""
+"""Bounded multi-agent runs (design.md 5.17)."""

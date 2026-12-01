@@ -1,4 +1,4 @@
-"""Shell subcommands that run a conversation command once (agent.md 5.19).
+"""Shell subcommands that run a conversation command once (design.md 5.19).
 
 Ported from TAW's shell layer (`agent doctor`, `agent tools list`, ...). Each one
 runs the same code as its slash command in the conversation, so the two cannot
@@ -115,7 +115,7 @@ def _where(root: str | None) -> list[str]:
 
 
 def _executor(argv: list[str]) -> int:
-    """`taw executor [status]`: where allowlisted commands would run (agent.md 5.15)."""
+    """`taw executor [status]`: where allowlisted commands would run (design.md 5.15)."""
     with shell_session(None) as session:
         found = session.runtime.sandbox
         if found is None or not found.available:

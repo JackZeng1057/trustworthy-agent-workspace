@@ -1,9 +1,9 @@
-"""`/provider` and `taw provider`: keep several providers, switch with one word (agent.md 5.13).
+"""`/provider` and `taw provider`: keep several providers, switch with one word (design.md 5.13).
 
 Both run `run_provider`. The shell form needs no runtime, so it still works when the
 provider in force is broken, which is when switching matters most; `taw provider add`
 (shell only, provider_add.py) asks for the key without echoing it, so it never lands in
-shell history, and can tell from the key alone which maker it is (agent.md 9.58).
+shell history, and can tell from the key alone which maker it is (design.md 9.58).
 """
 
 from __future__ import annotations

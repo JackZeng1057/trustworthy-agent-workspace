@@ -1,4 +1,4 @@
-"""Organization policy, roles and permission decisions (agent.md 5.22.1, TAW `authorization.ts`).
+"""Organization policy, roles and permission decisions (design.md 5.22.1, TAW `authorization.ts`).
 
 Pure rules: who may do what, and whether a task's budget fits the organization's
 cap. Reading the file, recording decisions and the choke points live elsewhere.
@@ -50,7 +50,7 @@ class Member(BaseModel):
     roles: tuple[Role, ...] = Field(min_length=1, max_length=6)
     token_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     disabled: bool = False
-    # Teams whose shared notes this person sees and may write (agent.md 5.22.3).
+    # Teams whose shared notes this person sees and may write (design.md 5.22.3).
     teams: tuple[str, ...] = Field(default=(), max_length=64)
 
     @field_validator("teams")
@@ -87,7 +87,7 @@ class Policy(BaseModel):
     allowed_mcp_servers: tuple[str, ...] = Field(default=(), max_length=64)
     # None: every built-in pack; a list keeps the others away from tasks.
     allowed_packs: tuple[str, ...] | None = Field(default=None, max_length=128)
-    # Industries whose packs may be registered and used; none by default (agent.md 5.22.4).
+    # Industries whose packs may be registered and used; none by default (design.md 5.22.4).
     allowed_industries: tuple[str, ...] = Field(default=(), max_length=64)
     allowed_data_classifications: tuple[Classification, ...] = Field(
         default=("public", "internal", "confidential"), min_length=1)  # fmt: skip

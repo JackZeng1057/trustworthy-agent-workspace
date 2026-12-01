@@ -1,4 +1,4 @@
-"""The workspace listing (agent.md 9.52): the same files, in the same order, as the
+"""The workspace listing (design.md 9.52): the same files, in the same order, as the
 old `sorted(rglob)` walk, without walking skipped or symlinked folders."""
 
 from __future__ import annotations

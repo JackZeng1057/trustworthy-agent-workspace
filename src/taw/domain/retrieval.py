@@ -1,4 +1,4 @@
-"""Workspace retrieval: chunks, hits, fusion and the model ports (agent.md 5.2).
+"""Workspace retrieval: chunks, hits, fusion and the model ports (design.md 5.2).
 
 Pure Python. Index engines (SQLite FTS5, Chroma) and embedding / reranking
 models are adapters behind the protocols here; nothing in this module knows them.

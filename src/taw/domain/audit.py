@@ -1,4 +1,4 @@
-"""Audit records and their hash chain (agent.md 5.22.2).
+"""Audit records and their hash chain (design.md 5.22.2).
 
 One record per line. Each line's `hash` covers the previous line's hash and
 every other field of its own, so changing or removing any earlier line breaks

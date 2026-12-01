@@ -1,4 +1,4 @@
-"""`taw enterprise audit export 绝对路径 [--since 日期] | verify 路径` (agent.md 5.22.2).
+"""`taw enterprise audit export 绝对路径 [--since 日期] | verify 路径` (design.md 5.22.2).
 
 Works with enterprise features on or off; when on, the terminal's member needs
 `audit:read`, and that check is itself recorded (it shows up in the next export).

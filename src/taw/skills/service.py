@@ -1,4 +1,4 @@
-"""The skill service (agent.md 5.10): catalog, selection, and the review a new skill goes through.
+"""The skill service (design.md 5.10): catalog, selection, and the review a new skill goes through.
 
 A proposal changes nothing a task can see. Only an approval that carries the
 proposal's hash publishes it, and only while the version it would replace is
@@ -39,7 +39,7 @@ class SkillService:
         self._store, self._now = store, now
         self._lock = threading.RLock()
         # Asked before a person's decision counts, and which built-in packs the organization
-        # lets tasks see (agent.md 5.22.1); off, nobody is checked and every pack may be used.
+        # lets tasks see (design.md 5.22.1); off, nobody is checked and every pack may be used.
         self.authorize: Authorize = allow_all
         self.pack_allowed: Callable[[str], bool] = lambda _pack_id: True
         # Industry packs in force, and whether a task's creator may use a pack (5.22.4).

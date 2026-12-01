@@ -1,4 +1,4 @@
-"""The file action service (agent.md 5.6): propose, challenge, approve, commit, roll back.
+"""The file action service (design.md 5.6): propose, challenge, approve, commit, roll back.
 
 Every step is checked against the stored record, not against what a caller says:
 an approval must carry the proposal's hash and a one-time nonce issued for it,
@@ -15,6 +15,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from taw.actions.records import file_record
 from taw.actions.requests import CallProposal, Challenge, Proposal
 from taw.adapters import workspace_write as disk
 from taw.domain.actions import (
@@ -25,7 +26,6 @@ from taw.domain.actions import (
     ActionStatus,
     ActionStore,
     AuditEntry,
-    FileAction,
     Operation,
     apply_edit,
     auto_safe,
@@ -33,10 +33,8 @@ from taw.domain.actions import (
     call_text,
     digest,
     evaluate_policy,
-    proposal_hash,
     text_hash,
     transition,
-    unified_diff,
 )
 from taw.domain.enterprise import Authorize, allow_all
 
@@ -48,7 +46,7 @@ class ActionService:
     def __init__(self, store: ActionStore, now: Callable[[], float] = time.time) -> None:
         self._store, self._now = store, now
         self._lock = threading.RLock()
-        # Asked before a person's decision counts (agent.md 5.22.1); off, nobody is checked.
+        # Asked before a person's decision counts (design.md 5.22.1); off, nobody is checked.
         self.authorize: Authorize = allow_all
 
     # -- reading -----------------------------------------------------------------
@@ -96,7 +94,8 @@ class ActionService:
             existing = self._store.by_key(str(root), key)
             if existing:
                 return existing
-            record = self._new_record(proposal, str(root), before, key)
+            record = file_record(proposal, str(root), before, key=key, decision=decision,
+                                 now=self._now())  # fmt: skip
             self._store.create(record)
             self._audit(record, "action.proposed", {"policy": decision.model_dump()})
             if decision.effect == "allow":
@@ -104,7 +103,7 @@ class ActionService:
         return record
 
     def propose_call(self, call: CallProposal) -> ActionRecord:
-        """An external tool call (agent.md 5.3): recorded now, run only once approved."""
+        """An external tool call (design.md 5.3): recorded now, run only once approved."""
         decision = evaluate_policy(call.autonomy, "call")
         if decision.effect == "deny":
             raise ActionError("denied", decision.reason)
@@ -119,40 +118,6 @@ class ActionService:
             self._store.create(record)
             self._audit(record, "action.proposed", {"policy": decision.model_dump()})
         return record
-
-    def _new_record(
-        self, proposal: Proposal, root: str, before: str | None, key: str
-    ) -> ActionRecord:
-        operation = "create" if before is None else "replace"
-        decision = evaluate_policy(proposal.autonomy, operation, proposal.path)  # type: ignore[arg-type]
-        diff, added, removed = unified_diff(proposal.path, before, proposal.content)
-        now, action_id = self._now(), str(uuid.uuid4())
-        shape: dict[str, Any] = {
-            "id": action_id,
-            "task_id": proposal.task_id,
-            "root_identity": digest(root),
-            "path": proposal.path,
-            "operation": operation,
-            "before_hash": text_hash(before),
-            "after_hash": digest(proposal.content),
-            "diff_hash": digest(diff),
-            "risk": decision.risk,
-            "policy_version": decision.policy_version,
-            "idempotency_key": key,
-        }
-        action = FileAction.model_validate({
-            **{k: v for k, v in shape.items() if k != "root_identity"},
-            "workspace_root": root,
-            "status": "proposed",
-            "requires_approval": decision.effect != "allow",
-            "proposal_hash": proposal_hash(shape),
-            "added_lines": added,
-            "removed_lines": removed,
-            "created": now,
-            "updated": now,
-        })  # fmt: skip
-        return ActionRecord(action=action, proposed_content=proposal.content,
-                            before_content=before, diff=diff)  # fmt: skip
 
     # -- deciding (people only) --------------------------------------------------
 
@@ -219,8 +184,14 @@ class ActionService:
             if current not in (action.before_hash, action.after_hash):
                 self._move(record, "stale", {"expected": action.before_hash, "actual": current})
                 raise ActionError("stale", "The file changed after the proposal; propose again")
+            trail = self._store.audit_trail(action_id)
+            if current == action.after_hash and not _typed(trail, "action.write_started"):
+                # Someone else made the file so already: verified, but not TAW's to undo.
+                done = {"verification_hash": current, "written": False}
+                return self._move(record, "verified", done)
             try:
                 if current != action.after_hash:  # else a crash interrupted an earlier commit
+                    self._audit(record, "action.write_started", {})
                     disk.atomic_write_text(target, record.proposed_content)
                 verification = text_hash(disk.read_optional_text(target))
             except OSError as error:
@@ -243,6 +214,9 @@ class ActionService:
                 raise ActionError("transition", "An external call cannot be undone")
             if action.status != "verified":
                 raise ActionError("transition", f"Cannot roll back from {action.status}")
+            verified = _typed(self._store.audit_trail(action_id), "action.verified")
+            if any(entry.payload.get("written") is False for entry in verified):
+                raise ActionError("stale", "TAW did not write this file; nothing to undo")
             root = disk.workspace_dir(action.workspace_root)
             target = disk.resolve_target(root, action.path, undoing=True)
             if text_hash(disk.read_optional_text(target)) != action.after_hash:
@@ -261,7 +235,7 @@ class ActionService:
             record = self._require(action_id)
             if record.action.status != "approved":
                 return record
-            if any(e.type == "action.call_started" for e in self._store.audit_trail(action_id)):
+            if _typed(self._store.audit_trail(action_id), "action.call_started"):
                 return self._move(record, "failed", {"error": "interrupted; it may have run"})
             self._audit(record, "action.call_started", {})
             return record
@@ -298,3 +272,7 @@ class ActionService:
         facts = {"path": action.path, "operation": action.operation,
                  "proposal_hash": action.proposal_hash, "status": action.status}  # fmt: skip
         self._store.audit(action.id, type_, self._now(), {**facts, **payload})
+
+
+def _typed(trail: list[AuditEntry], type_: str) -> list[AuditEntry]:
+    return [entry for entry in trail if entry.type == type_]

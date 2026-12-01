@@ -53,21 +53,29 @@ def total_left(budget: Budget, counters: Counters) -> int | None:
     return max(0, budget.max_total_tokens - spent_total(counters))
 
 
-def before_model_call(budget: Budget, counters: Counters) -> Counters:
-    """Count a model call; in `bounded` mode refuse it past the limit."""
+def before_model_call(budget: Budget, counters: Counters, *, hard: bool = False) -> Counters:
+    """Count a model call; in `bounded` mode, or `hard` (an organization's cap applies,
+    design.md 5.22.1), refuse it past the limit."""
     nxt: Counters = {**counters, "model_calls": counters["model_calls"] + 1}
-    if budget.execution_mode == "bounded" and nxt["model_calls"] > budget.max_model_calls:
+    if _counts(budget, hard) and nxt["model_calls"] > budget.max_model_calls:
         raise BudgetExceeded(f"Model call budget exceeded: {nxt['model_calls']}")
     if total_left(budget, counters) == 0:  # nothing left to answer with
         raise BudgetExceeded(f"Total token budget exceeded: {spent_total(counters)}")
     return nxt
 
 
-def before_tool_call(budget: Budget, counters: Counters) -> Counters:
+def before_tool_call(budget: Budget, counters: Counters, *, hard: bool = False) -> Counters:
     nxt: Counters = {**counters, "tool_calls": counters["tool_calls"] + 1}
-    if budget.execution_mode == "bounded" and nxt["tool_calls"] > budget.max_tool_calls:
+    if _counts(budget, hard) and nxt["tool_calls"] > budget.max_tool_calls:
         raise BudgetExceeded(f"Tool call budget exceeded: {nxt['tool_calls']}")
     return nxt
+
+
+def _counts(budget: Budget, hard: bool) -> bool:
+    """Call counts are limits in `bounded` mode. `completion` lets a person's task finish, but
+    an organization's cap was only compared with the contract: a task ran 82 model calls under
+    a cap of 40 and still completed (2026-12-01)."""
+    return hard or budget.execution_mode == "bounded"
 
 
 def after_model_call(budget: Budget, counters: Counters, usage: Usage) -> Counters:

@@ -1,4 +1,4 @@
-"""How an answer check reads to a person, in the terminal and on the page (agent.md 5.11)."""
+"""How an answer check reads to a person, in the terminal and on the page (design.md 5.11)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ FAILURES = {"is empty": "回答是空的"}
 
 
 def checked(payload: Mapping[str, Any]) -> tuple[str, str]:
-    """(kind, text) for an `answer.checked` event: what passed, what did not (agent.md 5.11)."""
+    """(kind, text) for an `answer.checked` event: what passed, what did not (design.md 5.11)."""
     parts, kind = [], "tool"
     failures = payload.get("output_failures") or []
     if failures:

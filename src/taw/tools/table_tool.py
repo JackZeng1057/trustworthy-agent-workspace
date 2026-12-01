@@ -1,4 +1,4 @@
-"""Exact sums and counts over a CSV/TSV file, like `count_lines` for text (agent.md 9.39).
+"""Exact sums and counts over a CSV/TSV file, like `count_lines` for text (design.md 9.39).
 
 Adding up hundreds of rows in its head made the model think for thousands of tokens and
 sometimes miss (the M11 `sum` task: 8,000 output tokens). The tool does the arithmetic;

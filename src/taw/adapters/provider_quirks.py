@@ -1,4 +1,4 @@
-"""Where OpenAI-compatible providers differ in what they send back (agent.md 9.57).
+"""Where OpenAI-compatible providers differ in what they send back (design.md 9.57).
 
 The wire format is shared; a few fields are not:
 - cached input: OpenAI, Qwen and Kimi's guide nest it in `prompt_tokens_details`;
@@ -7,8 +7,8 @@ The wire format is shared; a few fields are not:
 - tool calls: some models (Qwen, small local ones) write the call as JSON text instead of
   using `tool_calls`. Read as an answer, it would end the task on a line of JSON;
 - the output limit: OpenAI's reasoning models refuse `max_tokens` (400) and take only
-  `max_completion_tokens`, which every OpenAI chat model accepts (agent.md 9.58);
-- turning thinking on or off (`TAW_THINKING`), each maker in its own words (agent.md 9.58):
+  `max_completion_tokens`, which every OpenAI chat model accepts (design.md 9.58);
+- turning thinking on or off (`TAW_THINKING`), each maker in its own words (design.md 9.58):
   DeepSeek, 智谱 and Kimi `thinking.type`; 百炼 and 硅基流动 `enable_thinking`; OpenRouter
   `reasoning.enabled`. Elsewhere nothing is sent and the model's default stays.
 """
@@ -59,7 +59,7 @@ def reasoning_of(delta: Any) -> tuple[str, str]:
 
 
 def reasoning_block(field: str, text: str) -> tuple[dict[str, Any], ...]:
-    """The thinking, kept to send back unchanged under the field it came in (agent.md 9.40)."""
+    """The thinking, kept to send back unchanged under the field it came in (design.md 9.40)."""
     return ({"type": REASONING, "text": text, "field": field or REASONING},) if text else ()
 
 

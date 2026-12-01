@@ -1,4 +1,4 @@
-"""Attachments in the terminal: `/attach 路径` and `/attachments [clear]` (agent.md 5.12).
+"""Attachments in the terminal: `/attach 路径` and `/attachments [clear]` (design.md 5.12).
 
 Files wait here and go with the next question, then the list is empty again.
 """

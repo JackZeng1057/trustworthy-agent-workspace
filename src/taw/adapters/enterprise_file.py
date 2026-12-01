@@ -1,4 +1,4 @@
-"""The enterprise settings file, `~/.taw/enterprise.json` (agent.md 5.22.1).
+"""The enterprise settings file, `~/.taw/enterprise.json` (design.md 5.22.1).
 
 No file: enterprise features are off. A file that is malformed or writable by
 others stops the program rather than falling back to single-person mode. It is

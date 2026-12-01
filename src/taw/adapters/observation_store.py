@@ -1,4 +1,4 @@
-"""SQLite store for what each finished task says about its model (agent.md 5.8)."""
+"""SQLite store for what each finished task says about its model (design.md 5.8)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Where a project's tests run: a copy of the workspace, cut off from the network (agent.md 5.25).
+"""Where a project's tests run: a copy of the workspace, cut off from the network (design.md 5.25).
 
 Tests execute the repository's code and write files, so they never run on the workspace
 itself: a pinned container copies it into its own memory disk, the macOS sandbox into a

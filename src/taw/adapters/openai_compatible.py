@@ -1,4 +1,4 @@
-"""OpenAI-compatible Model Adapter (DeepSeek and similar), agent.md 4.3 and 13.3.
+"""OpenAI-compatible Model Adapter (DeepSeek and similar), design.md 4.3 and 13.3.
 
 The official `openai` SDK sends the request; everything it returns is turned
 into domain types here, so SDK types never reach the harness.
@@ -104,10 +104,10 @@ class OpenAICompatibleModel:
     def generate_stream(
         self, request: ModelRequest, on_text: Callable[[str], None]
     ) -> ModelResponse:
-        """The same call, with answer text handed to `on_text` as it arrives (agent.md 5.9).
+        """The same call, with answer text handed to `on_text` as it arrives (design.md 5.9).
 
         Usage comes in a final chunk (`include_usage`). The whole call has a deadline
-        (agent.md 9.40): a queued DeepSeek request sends keep-alive bytes, so the
+        (design.md 9.40): a queued DeepSeek request sends keep-alive bytes, so the
         read timeout never fires; one waited 78 minutes. A timer shuts the socket,
         which wakes a read that is waiting (closing the stream does not, measured).
         """

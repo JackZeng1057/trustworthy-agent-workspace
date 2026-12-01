@@ -1,8 +1,9 @@
-"""The LangGraph state graph and the run / resume entry points (agent.md 5)."""
+"""The LangGraph state graph and the run / resume entry points (design.md 5)."""
 
 from __future__ import annotations
 
 import uuid
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
@@ -122,8 +123,15 @@ def run_contract(
     task_id: str | None = None,
 ) -> RunResult:
     """Run to the end. `task_id` lets a caller (the API) hand the id out before the run."""
-    workspace = Workspace(contract.workspace_root) if contract.workspace_root else None
     task_id = task_id or str(uuid.uuid4())
+    with _running(deps, task_id):  # other TAW processes see it run (design.md 9.61)
+        return _run_contract(contract, deps, checkpointer, task_id)
+
+
+def _run_contract(
+    contract: TaskContract, deps: RunDeps, checkpointer: BaseCheckpointSaver[Any], task_id: str
+) -> RunResult:
+    workspace = Workspace(contract.workspace_root) if contract.workspace_root else None
     deps.store.append(task_id, "run.started", {"contract": contract.model_dump()})
     if denied := denied_reason(contract, deps):  # before anything is recalled or read (5.22.1)
         failure = {"status": "failed", "error": denied, "counters": dict(empty_counters())}
@@ -149,7 +157,17 @@ def run_contract(
 
 
 def resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> RunResult:
-    """Continue from the last checkpoint after an interruption."""
+    """Continue from the last checkpoint after an interruption. Raises TaskBusy when another
+    TAW process runs it: resuming there too ran it twice (design.md 9.61)."""
+    with _running(deps, task_id):
+        return _resume_task(task_id, deps, checkpointer)
+
+
+def _running(deps: RunDeps, task_id: str) -> AbstractContextManager[None]:
+    return deps.leases.held(task_id) if deps.leases else nullcontext()
+
+
+def _resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> RunResult:
     graph = build_graph(deps, checkpointer)
     snapshot = graph.get_state({"configurable": {"thread_id": task_id}})
     if not snapshot.values:
@@ -179,7 +197,7 @@ def _undecided(deps: RunDeps, values: Any) -> list[str]:
 
 
 def _result(values: Any) -> RunResult:
-    # Paused for a person: the graph state still says "running" (agent.md 5.6).
+    # Paused for a person: the graph state still says "running" (design.md 5.6).
     waiting = bool(values.get("__interrupt__")) and values["status"] == "running"
     return RunResult(
         task_id=values["task_id"],

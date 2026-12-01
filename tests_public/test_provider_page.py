@@ -1,4 +1,4 @@
-"""The provider page (agent.md 5.13): add from the form, cards in order, usage per profile.
+"""The provider page (design.md 5.13): add from the form, cards in order, usage per profile.
 
 Complements test_provider_profiles.py (validation, rollback, probing): here the page's
 own routes, the usage each model call records, and what a removed profile leaves.

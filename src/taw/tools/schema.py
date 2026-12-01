@@ -1,4 +1,4 @@
-"""The JSON Schema the model sees, trimmed to what helps it call the tool (agent.md 4.4).
+"""The JSON Schema the model sees, trimmed to what helps it call the tool (design.md 4.4).
 
 Validation still uses the full Pydantic model (extra fields forbidden, lengths
 checked), so dropping titles and housekeeping keywords here costs no safety;

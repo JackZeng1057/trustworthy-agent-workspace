@@ -1,4 +1,4 @@
-"""Editing `~/.taw/mcp.json` from the page (agent.md 5.13).
+"""Editing `~/.taw/mcp.json` from the page (design.md 5.13).
 
 Only the person's own entries change: name, command, arguments and read_only.
 A command is stored as an absolute path to an executable file, resolved once

@@ -1,4 +1,4 @@
-"""Who sent a request, and route guards for enterprise permissions (agent.md 5.22.1).
+"""Who sent a request, and route guards for enterprise permissions (design.md 5.22.1).
 
 The token check (`api.create_app`) stores the caller on `request.state.actor`:
 `member:<id>` when enterprise features are on, `user:api` otherwise. A route

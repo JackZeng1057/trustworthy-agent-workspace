@@ -19,7 +19,7 @@ config.env
 .taw/
 .taw-py/
 
-# Private tests, fixtures, benchmarks and reports stay outside version control (agent.md 11).
+# Private tests, fixtures, benchmarks and reports stay outside version control (design.md 11).
 /tests/
 /test/
 /benchmarks/
@@ -32,11 +32,11 @@ config.env
 *.sqlite-wal
 .DS_Store
 
-# Development documents stay on this machine (agent.md, docs/); only README.md is published.
+# Development documents stay on this machine (design.md, docs/); only README.md is published.
 *.md
 !README.md
 /docs/
 
-# Front-end dependencies (web/, agent.md 5.24); the built page in src/taw/web/static/ is committed.
+# Front-end dependencies (web/, design.md 5.24); the built page in src/taw/web/static/ is committed.
 /web/node_modules/
 /.claude/

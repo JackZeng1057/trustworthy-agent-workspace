@@ -1,4 +1,4 @@
-"""Registered industry packs as files: `<home>/packs/<id>.json` (agent.md 5.22.4).
+"""Registered industry packs as files: `<home>/packs/<id>.json` (design.md 5.22.4).
 
 Every read checks each file again (format, hash, eval templates), so a file
 someone edited or dropped in by hand is shown with its problem, never used.

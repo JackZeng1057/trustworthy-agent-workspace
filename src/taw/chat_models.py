@@ -1,4 +1,4 @@
-"""Models in the terminal: which one runs, why, how each has done, and a verdict (agent.md 5.8)."""
+"""Models in the terminal: which one runs, why, how each has done, and a verdict (design.md 5.8)."""
 
 from __future__ import annotations
 

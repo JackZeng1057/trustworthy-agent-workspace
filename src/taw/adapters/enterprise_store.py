@@ -1,4 +1,4 @@
-"""SQLite ledger of permission decisions at the choke points (agent.md 5.22.1).
+"""SQLite ledger of permission decisions at the choke points (design.md 5.22.1).
 
 Shares the event store's file. Holds who, what permission, which resource and
 the outcome, never arguments or results; the audit export (5.22 ⑮b) reads it.

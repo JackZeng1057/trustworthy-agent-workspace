@@ -1,4 +1,4 @@
-"""Provider-neutral conversation messages, model requests and usage (agent.md 4.3).
+"""Provider-neutral conversation messages, model requests and usage (design.md 4.3).
 
 Messages are plain JSON-compatible dicts so they survive LangGraph checkpoints
 unchanged; the helpers here are the only place their shape is spelled out.
@@ -22,16 +22,16 @@ class Message(TypedDict, total=False):
     content: str
     tool_calls: list[ToolCall]
     tool_call_id: str
-    # Attached images (agent.md 5.12): SHA-256 references in state, data URLs when sent.
+    # Attached images (design.md 5.12): SHA-256 references in state, data URLs when sent.
     images: list[str]
     image_urls: list[str]
-    # Attached PDFs (agent.md 5.20): references in state, (file name, data URL) when sent,
+    # Attached PDFs (design.md 5.20): references in state, (file name, data URL) when sent,
     # and their estimated tokens for context accounting.
     documents: list[str]
     document_files: list[tuple[str, str]]
     document_tokens: int
     # The provider's raw assistant content (Anthropic: thinking with its signature, text,
-    # tool calls), sent back unchanged within a task (agent.md 5.21).
+    # tool calls), sent back unchanged within a task (design.md 5.21).
     provider_blocks: list[dict[str, Any]]
 
 

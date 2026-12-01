@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 服务商档案 (agent.md 5.13): every provider side by side, the one in use first. Add from a
+// 服务商档案 (design.md 5.13): every provider side by side, the one in use first. Add from a
 // preset, edit, check with real calls, switch in one click (no restart), see recent use.
 import { onMounted, ref } from "vue";
 import { api, errorText, post, send } from "../api";

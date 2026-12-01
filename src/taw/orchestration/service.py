@@ -49,7 +49,7 @@ class OrchestrationService:
     def start(self, given: PlanInput, principal: str | None = None) -> str:
         """Check the plan, record it, and run it in the background; returns the execution id.
 
-        `principal`: who started it; every worker runs as a task of theirs (agent.md 5.22.1).
+        `principal`: who started it; every worker runs as a task of theirs (design.md 5.22.1).
         """
         plan = self.coordinator.plan(given)
         execution_id, cancel = self._opened(plan)
@@ -143,7 +143,7 @@ class OrchestrationService:
 
 
 def _read_only(base: RunDeps, stop: Callable[[], str]) -> RunDeps:
-    """A worker's dependencies: nothing that proposes, commits or writes (agent.md 5.17)."""
+    """A worker's dependencies: nothing that proposes, commits or writes (design.md 5.17)."""
 
     def reads(name: str) -> bool:
         manifest = base.catalog.manifest(name)

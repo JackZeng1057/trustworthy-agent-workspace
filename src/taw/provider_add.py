@@ -1,4 +1,4 @@
-"""`taw provider add` and `taw provider detect`: a profile from just a key (agent.md 9.58).
+"""`taw provider add` and `taw provider detect`: a profile from just a key (design.md 9.58).
 
 The key is typed unseen (never in shell history). Without `--base-url`, the key's shape
 says which maker it may be (`adapters/provider_keys.py`). A shape that names one maker is

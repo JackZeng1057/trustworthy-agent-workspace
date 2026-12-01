@@ -82,7 +82,7 @@
 }
 .page > .card + .card { margin-top: 16px; }
 
-/* File actions page (agent.md 5.6). */
+/* File actions page (design.md 5.6). */
 .action-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .action-row { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px; min-width: 0; }
 .action-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -94,7 +94,7 @@
 .audit { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
 .action-list .empty-hint { color: var(--muted); font-size: 13px; }
 
-/* Memory page and the "想记住" cards (agent.md 5.7). */
+/* Memory page and the "想记住" cards (design.md 5.7). */
 .memory-card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
 .memory-head { padding: 9px 12px 0; }
 .memory-text { margin: 6px 12px 10px; font-size: 14px; overflow-wrap: anywhere; }
@@ -106,7 +106,7 @@
 .section-title { font-size: 14px; margin: 22px 0 10px; }
 .composer-foot .memory-toggle { gap: 4px; cursor: pointer; }
 
-/* Models on the provider page, and the verdict buttons under an answer (agent.md 5.8). */
+/* Models on the provider page, and the verdict buttons under an answer (design.md 5.8). */
 .muted-line { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
 .verdict { display: inline-flex; gap: 6px; align-items: center; }
 .verdict .ghost { padding: 2px 8px; font-size: 12px; }

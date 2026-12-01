@@ -56,7 +56,7 @@ max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "ANN", "PLR"]
-# Public offline checks (tests_public/, agent.md 11): typed, but fixed test tokens and long setups.
+# Public offline checks (tests_public/, design.md 11): typed, but fixed test tokens and long setups.
 "tests_public/**" = ["S", "PLR"]
 # Chinese text shown to people uses full-width punctuation on purpose.
 "src/taw/{chat,chat_view,chat_input,chat_actions,chat_memory,chat_models,chat_commands,chat_run,chat_skills,chat_attach,chat_chats,chat_tools,chat_computer,chat_agents,chat_capsule,check_view,first_run,action_cli,memory_cli,skill_cli,cli,cli_info,cli_tasks,cli_enterprise,cli_audit,cli_industry,domain/industry}.py" = ["RUF001"]
@@ -104,7 +104,7 @@ dev = [
     "pytest>=9.2",
     "ruff>=0.17",
 ]
-# The plain-LangGraph arm of the M4 comparison only (agent.md 9.7). Pinned to releases at
+# The plain-LangGraph arm of the M4 comparison only (design.md 9.7). Pinned to releases at
 # least two weeks old; regex is a transitive dependency of tiktoken.
 eval = [
     "langchain-openai==1.7.2",

@@ -1,4 +1,4 @@
-"""Task Contract: the validated, immutable description of one task (agent.md 4.1)."""
+"""Task Contract: the validated, immutable description of one task (design.md 4.1)."""
 
 from __future__ import annotations
 
@@ -31,14 +31,14 @@ class Budget(BaseModel):
 
 
 # Earlier turns of a conversation travel as question/answer text only, never as tool
-# results, so a follow-up costs little and stays a cacheable prefix (agent.md 5.5).
+# results, so a follow-up costs little and stays a cacheable prefix (design.md 5.5).
 MAX_TURNS = 8
 # Past the limit the oldest turns go several at a time, not one per question: dropping one
 # would change the start of every later request, and a provider's prefix cache would miss.
 TURNS_AFTER_TRIM = 4
 MAX_ANSWER_CHARS = 6_000
 # Turns saved 2026-11-11..12 may carry the notes sent with their question (a replay that
-# was tried and withdrawn, agent.md 9.19). They still load and seal; they are not sent.
+# was tried and withdrawn, design.md 9.19). They still load and seal; they are not sent.
 MAX_REPLAYED_NOTES = 6_000
 
 
@@ -61,23 +61,23 @@ class TaskContract(BaseModel):
     budget: Budget = Budget()
     history: tuple[Turn, ...] = Field(default=(), max_length=MAX_TURNS)
     # What the task may do to workspace files: nothing, propose, or also create new
-    # files without asking (agent.md 5.6).
+    # files without asking (design.md 5.6).
     autonomy: Autonomy = "observe"
-    # Recall approved notes at the start and let the task propose new ones (agent.md 5.7).
+    # Recall approved notes at the start and let the task propose new ones (design.md 5.7).
     memory: bool = False
-    # The model the person picked; None lets the router choose (agent.md 5.8).
+    # The model the person picked; None lets the router choose (design.md 5.8).
     model: str | None = Field(default=None, max_length=200)
-    # Start with the skills that fit the request and let the task propose new ones (agent.md 5.10).
+    # Start with the skills that fit the request and let the task propose new ones (design.md 5.10).
     skills: bool = False
-    # work / research / docs: the matching pack always comes along (agent.md 5.10).
+    # work / research / docs: the matching pack always comes along (design.md 5.10).
     mode: Mode = "general"
-    # Exact conditions the final answer must meet; checked before the run finishes (agent.md 5.11).
+    # Exact conditions the final answer must meet; checked before the run finishes (design.md 5.11).
     output_checks: OutputChecks | None = None
-    # Send an answer with certainly wrong citations back once for correction (agent.md 5.11).
+    # Send an answer with certainly wrong citations back once for correction (design.md 5.11).
     check_citations: bool = False
-    # Files handed to this task directly, by content hash (agent.md 5.12).
+    # Files handed to this task directly, by content hash (design.md 5.12).
     attachments: tuple[Attachment, ...] = Field(default=(), max_length=MAX_ATTACHMENTS)
-    # Who created the task, as `member:<id>`, when enterprise features are on (agent.md 5.22.1).
+    # Who created the task, as `member:<id>`, when enterprise features are on (design.md 5.22.1).
     principal: str | None = Field(default=None, max_length=200)
     content_hash: str = ""
 
@@ -165,7 +165,7 @@ def reseal(contract: TaskContract) -> TaskContract:
 
 
 def on_behalf_of(contract: TaskContract, principal: str | None) -> TaskContract:
-    """The same contract created by `principal`, sealed again (agent.md 5.22.1)."""
+    """The same contract created by `principal`, sealed again (design.md 5.22.1)."""
     if principal == contract.principal:
         return contract
     return reseal(contract.model_copy(update={"principal": principal}))

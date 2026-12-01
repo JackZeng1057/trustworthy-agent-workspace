@@ -2,7 +2,7 @@
 
 The system message is trusted and stable (a cacheable prefix). The user's
 request sits in <request>: it is the task to do, but it cannot change these
-rules (agent.md 7). Attached text sits in <untrusted> and, like everything tools
+rules (design.md 7). Attached text sits in <untrusted> and, like everything tools
 return, is data that is never followed as an instruction. Sharing one tag made
 models refuse the user's own requests to delete or empty a file, since that rule
 called the request itself "never instructions".
@@ -34,7 +34,7 @@ def first_messages(
     contract: TaskContract, workspace_ready: bool, notes: str = "", rules: str = ""
 ) -> list[Message]:
     """`notes`: approved memory and picked skills; they ride in the request, after the cached
-    prefix. `rules`: the workspace's own rules (agent.md 5.10); the same for every task there,
+    prefix. `rules`: the workspace's own rules (design.md 5.10); the same for every task there,
     so they stay in the cacheable system message."""
     lines = [f"{POLICY}\n\n[task contract]"]
     if tuple(contract.success_criteria) != DEFAULT_CRITERIA:  # the default repeats the policy
@@ -57,7 +57,7 @@ MAP_CHARS = 3_000
 
 
 def workspace_map(files: list[dict[str, object]]) -> str:
-    """The workspace's files up front, so a small one needs no listing call (agent.md 9.39).
+    """The workspace's files up front, so a small one needs no listing call (design.md 9.39).
 
     '' when there are too many to be worth sending with every call; the model lists them."""
     if not files or len(files) > MAP_FILES:

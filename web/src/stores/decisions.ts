@@ -41,7 +41,7 @@ export interface Proposal {
   replaces?: number | null;
 }
 
-// An external tool call (agent.md 5.3) is an action too: approved, it runs once and cannot be undone.
+// An external tool call (design.md 5.3) is an action too: approved, it runs once and cannot be undone.
 const CALL_STATUS: Record<string, [string, string]> = { verified: ["已执行", "green"], failed: ["执行失败", "red"] };
 
 export const statusOf = (a: { operation: string; status: string }): [string, string] =>
@@ -66,7 +66,7 @@ export function decideProposal(kind: "memory" | "skills", p: Proposal, approve: 
 export const KINDS: Record<string, string> = { procedural: "做法", semantic: "知识", episodic: "经历" };
 export const CLASSES: Record<string, string> = { public: "公开", internal: "内部", confidential: "机密" };
 
-/** Where a note applies; team notes (agent.md 5.22.3) read "团队 finance · 内部". */
+/** Where a note applies; team notes (design.md 5.22.3) read "团队 finance · 内部". */
 export function noteWhere(scope = "", classification = ""): string {
   if (scope.startsWith("team:")) return `团队 ${scope.split("/").pop()} · ${CLASSES[classification] || classification}`;
   if (scope === "user" || scope.startsWith("person:")) return "全局"; // one per person in enterprise mode

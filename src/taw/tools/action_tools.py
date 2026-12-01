@@ -1,4 +1,4 @@
-"""Tools that propose a file change; nothing is written by calling them (agent.md 5.6).
+"""Tools that propose a file change; nothing is written by calling them (design.md 5.6).
 
 The model can only propose. Approval, commit and rollback belong to the person
 and the runtime, so no tool here (or anywhere) performs them.
@@ -67,7 +67,7 @@ def summary(record: ActionRecord) -> dict[str, Any]:
 
 
 def changed_span(before: str | None, after: str) -> dict[str, Any]:
-    """Where the applied change sits in `after` (agent.md 9.40): its first and last line.
+    """Where the applied change sits in `after` (design.md 9.40): its first and last line.
 
     Told to the model once a change is applied. It wrote the text itself, so the line
     numbers are what it lacks for citations; echoing the text back (about 540 tokens an
@@ -88,7 +88,7 @@ def _write(args: WriteInput, context: ToolContext) -> Any:
     return _propose(context, args.path, args.content)
 
 
-# A new file named like a throwaway reproduction (agent.md 9.44: 3 of 25 SWE-bench tasks
+# A new file named like a throwaway reproduction (design.md 9.44: 3 of 25 SWE-bench tasks
 # put test_repro.py into the repository instead of run_tests' scratch_files).
 _THROWAWAY = ("test_repro", "repro", "reproduce", "scratch")
 SCRATCH_NOTE = (

@@ -1,8 +1,10 @@
-"""What a workspace brings itself: SKILL.md files and project rules (agent.md 5.10).
+"""What a workspace brings itself: SKILL.md files and project rules (design.md 5.10).
 
 Ported from TAW's `project-skills.ts` and `project-instructions.ts`. Only plain
-files inside the workspace are read (no symlinks, nothing outside the root), each
-up to a fixed size, so a workspace cannot make a task read anything else.
+files inside the workspace are read (no symlinks, nothing outside the root), so a
+workspace cannot make a task read anything else. Skills are read up to a fixed size;
+rules are read whole: the owner wrote them for every task here, and how much context
+they take is the owner's call (2026-12-01).
 """
 
 from __future__ import annotations
@@ -17,20 +19,18 @@ MAX_SKILL_FILES = 64
 MAX_SKILL_BYTES = 16_384
 RULE_FILES = ("AGENT.md", "AGENTS.md")
 RULES_DIR = ".agent/rules"
-MAX_RULE_FILES = 15
-# Rules ride in every request of the task: about 2,000 estimated tokens at most.
-RULES_BUDGET_CHARS = 8_000
 
 
 @dataclass(frozen=True)
 class ProjectRules:
     sources: tuple[str, ...] = ()
     text: str = ""
-    truncated: bool = False
 
 
-def _safe_text(root: Path, relative: str, limit: int) -> tuple[str, bool] | None:
-    """The file's text when it is a regular file inside `root`; None otherwise."""
+def _safe_text(root: Path, relative: str, limit: int | None) -> tuple[str, bool] | None:
+    """The file's text when it is a regular file inside `root`; None otherwise.
+
+    `limit` bytes at most (None: all of it), and whether there was more."""
     path = root / relative
     try:
         if path.is_symlink() or not path.is_file():
@@ -41,8 +41,9 @@ def _safe_text(root: Path, relative: str, limit: int) -> tuple[str, bool] | None
     if root not in resolved.parents:
         return None
     with resolved.open("rb") as handle:
-        raw = handle.read(limit + 1)
-    return raw[:limit].decode("utf-8", errors="replace"), len(raw) > limit
+        raw = handle.read() if limit is None else handle.read(limit + 1)
+    cut = limit is not None and len(raw) > limit
+    return raw[:limit].decode("utf-8", errors="replace"), cut
 
 
 def _frontmatter(text: str) -> tuple[dict[str, str], str]:
@@ -93,28 +94,20 @@ def project_skills(workspace_root: str | None) -> list[Skill]:
 
 
 def project_rules(workspace_root: str | None) -> ProjectRules:
-    """AGENT.md, AGENTS.md and .agent/rules/*.md, in that order, within the budget."""
+    """AGENT.md, AGENTS.md and .agent/rules/*.md, in that order, each read whole."""
     if not workspace_root:
         return ProjectRules()
     root = Path(workspace_root).resolve()
     rules_dir = root / RULES_DIR
     extra = []
     if rules_dir.is_dir() and not rules_dir.is_symlink():
-        extra = sorted(f"{RULES_DIR}/{p.name}" for p in rules_dir.glob("*.md"))[:MAX_RULE_FILES]
+        extra = sorted(f"{RULES_DIR}/{p.name}" for p in rules_dir.glob("*.md"))
     sections: list[str] = []
     sources: list[str] = []
-    room, truncated = RULES_BUDGET_CHARS, False
     for source in (*RULE_FILES, *extra):
-        loaded = _safe_text(root, source, RULES_BUDGET_CHARS)
+        loaded = _safe_text(root, source, None)
         if loaded is None or not loaded[0].strip():
             continue
-        text, cut = loaded[0].strip(), loaded[1]
-        if len(text) > room:
-            text, cut = text[:room], True
-        sections.append(f"[{source}]\n{text}")
+        sections.append(f"[{source}]\n{loaded[0].strip()}")
         sources.append(source)
-        room -= len(text)
-        if cut or room <= 0:
-            truncated = True
-            break
-    return ProjectRules(tuple(sources), "\n\n".join(sections), truncated)
+    return ProjectRules(tuple(sources), "\n\n".join(sections))

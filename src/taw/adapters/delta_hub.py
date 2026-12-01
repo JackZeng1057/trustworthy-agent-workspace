@@ -1,4 +1,4 @@
-"""Answer text as it is generated, kept in memory only (agent.md 5.9).
+"""Answer text as it is generated, kept in memory only (design.md 5.9).
 
 Deltas are for the screen: nothing here is stored, and the event log keeps only
 the finished call. A hub holds the text of each task's current model call so a

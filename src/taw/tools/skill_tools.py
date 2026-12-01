@@ -1,4 +1,4 @@
-"""The skill tool: propose a reusable how-to for the person's review (agent.md 5.10).
+"""The skill tool: propose a reusable how-to for the person's review (design.md 5.10).
 
 Proposing changes nothing a task can see; only the person's approval does. There
 is no tool to approve, revoke or switch packs.

@@ -1,4 +1,4 @@
-"""SQLite store for memory proposals, published memories and which runs used them (agent.md 5.7).
+"""SQLite store for memory proposals, published memories and which runs used them (design.md 5.7).
 
 Shares the event store's file. Each row keeps its record as one JSON document;
 the other columns exist only to look rows up.

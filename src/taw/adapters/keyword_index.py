@@ -1,4 +1,4 @@
-"""Keyword index over workspace chunks: SQLite FTS5 with the trigram tokenizer (agent.md 5.2).
+"""Keyword index over workspace chunks: SQLite FTS5 with the trigram tokenizer (design.md 5.2).
 
 Trigrams index every three-character run, so Chinese and Japanese (no spaces)
 and Hindi match without a word segmenter. Terms shorter than three characters

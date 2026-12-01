@@ -1,13 +1,13 @@
-"""Keyword + vector retrieval with fusion and optional reranking (agent.md 5.2).
+"""Keyword + vector retrieval with fusion and optional reranking (design.md 5.2).
 
 Keyword search always runs. Vector search runs only when an `Embedder` is
 configured, reranking only when a `Reranker` is: without model weights the
 service degrades to keyword search instead of failing.
 
-Speed (agent.md 9.39): embedding a workspace on the CPU takes tens of seconds, so
+Speed (design.md 9.39): embedding a workspace on the CPU takes tens of seconds, so
 vectors are built in the background and a search does not wait for them: until they
 are ready it answers by keyword. Reranking scores only a few short passages.
-A large workspace stays keyword-only (agent.md 9.40): django's 12,730 chunks took about
+A large workspace stays keyword-only (design.md 9.40): django's 12,730 chunks took about
 7.5 minutes to embed, longer than a task, and the busy CPU slowed every tool meanwhile.
 """
 
@@ -59,6 +59,9 @@ class Retriever:
         self._state = threading.Lock()
         self._pending: list[Chunk] | None = None
         self._ready = threading.Event()
+        # Set when indexing stops for any reason; `_failure` says why when it failed.
+        self._settled = threading.Event()
+        self._failure = ""
         self._stop = threading.Event()
         self._worker: threading.Thread | None = None
 
@@ -87,30 +90,46 @@ class Retriever:
         at once when the workspace is too large to embed by default."""
         if self._too_large:
             return False
-        return self._ready.wait(timeout_s) if self.vector else True
+        if not self.vector:
+            return True
+        self._settled.wait(timeout_s)  # an indexing error ends the wait too (2026-12-01)
+        return self._ready.is_set()
 
     def _index(self, chunks: list[Chunk]) -> None:
         with self._state:
             self._pending = chunks
             self._ready.clear()
-            if self._worker and self._worker.is_alive():
+            self._settled.clear()
+            self._failure = ""
+            if self._worker is not None:
                 return  # the running worker picks up the newest chunks next
             self._worker = threading.Thread(target=self._work, name="taw-vectors", daemon=True)
             self._worker.start()
 
     def _work(self) -> None:
-        while not self._stop.is_set():
-            with self._state:
-                chunks, self._pending = self._pending, None
-                if chunks is None:
-                    self._ready.set()
-                    return
-            try:
-                self._sync_vectors(chunks)
-            except Exception:  # search falls back to keywords; not a task failure
+        try:
+            while not self._stop.is_set():
                 with self._state:
-                    self._pending = None
-                return
+                    chunks, self._pending = self._pending, None
+                    if chunks is None:
+                        self._ready.set()
+                        self._finish()
+                        return
+                self._sync_vectors(chunks)
+        except Exception as error:  # search falls back to keywords; not a task failure
+            with self._state:
+                self._pending, self._failure = None, str(error)[:300] or type(error).__name__
+                self._finish()
+            return
+        with self._state:  # stopped (closing)
+            self._finish()
+
+    def _finish(self) -> None:
+        """The worker is done (the caller holds `_state`): the next `_index` starts another,
+        and whoever waits stops waiting. Cleared under the lock, so chunks handed over while
+        the worker was on its way out are never left without one."""
+        self._worker = None
+        self._settled.set()
 
     def _sync_vectors(self, chunks: list[Chunk]) -> None:
         assert self.vector and self.embedder  # only called when both exist
@@ -134,7 +153,8 @@ class Retriever:
             if self._too_large:  # asked for by name: embed even a large workspace
                 self._too_large = False
                 self._index(self.keyword.chunks())
-            self.wait_for_vectors()  # asked for by name: the caller wants vectors
+            if not self.wait_for_vectors():  # asked for by name: the caller wants vectors
+                raise ValueError(f"The vector index could not be built: {self._failure}")
         rankings: dict[Source, list[str]] = {}
         if mode in ("keyword", "hybrid"):
             rankings["keyword"] = self.keyword.search(query, CANDIDATES)
@@ -168,8 +188,8 @@ class Retriever:
 
     def close(self) -> None:
         self._stop.set()
-        if self._worker:
-            self._worker.join(timeout=30)
+        if worker := self._worker:  # read once: the worker clears it as it ends
+            worker.join(timeout=30)
         self.keyword.close()
         if self.vector:
             self.vector.close()

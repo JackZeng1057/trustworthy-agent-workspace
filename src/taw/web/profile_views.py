@@ -1,4 +1,4 @@
-"""What the provider page shows for each profile (agent.md 5.13): no key, ever.
+"""What the provider page shows for each profile (design.md 5.13): no key, ever.
 
 The profile in use comes first. Each card carries where its data goes (the model
 maker, a third party, or this computer), its last check, and the last 30 days of

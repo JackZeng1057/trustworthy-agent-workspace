@@ -1,11 +1,11 @@
-"""Attachments: files a person hands a task directly, outside any workspace (agent.md 5.12).
+"""Attachments: files a person hands a task directly, outside any workspace (design.md 5.12).
 
 Ported from TAW's `inspectAttachment`. A file is accepted only when its name,
 size and bytes agree: the extension decides the type, images must start with
 their format's signature, PDFs with `%PDF-`, and text must be UTF-8 without NUL
 bytes. Content is kept by its SHA-256, so a contract names exactly the bytes it
 was given. Text reaches the model as untrusted data; images only reach models
-that can see, PDFs only models that read documents (agent.md 5.20).
+that can see, PDFs only models that read documents (design.md 5.20).
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-/* Provider profiles (agent.md 5.13): cards, the add/edit dialog, recent switches. */
+/* Provider profiles (design.md 5.13): cards, the add/edit dialog, recent switches. */
 .providers h2 .primary { font-size: 13px; padding: 5px 12px; }
 .provider-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .provider-card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 12px 14px; min-width: 0; display: grid; gap: 8px; }
@@ -75,7 +75,7 @@
 .editor-form .problem { margin: 0; }
 @media (max-width: 760px) { .editor-row { grid-template-columns: 1fr; } }
 
-/* "只有密钥？" on the add dialog (agent.md 9.58) */
+/* "只有密钥？" on the add dialog (design.md 9.58) */
 .key-identify { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .key-identify .notice ul { margin: 6px 0 10px; padding-left: 18px; }
 .key-identify .notice code { font-size: 12px; }

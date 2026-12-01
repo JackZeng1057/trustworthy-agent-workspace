@@ -1,4 +1,4 @@
-"""Attachment upload (agent.md 5.12): a file in, its checked record out.
+"""Attachment upload (design.md 5.12): a file in, its checked record out.
 
 Tasks name uploaded files by name and SHA-256 only; the record a contract keeps
 is rebuilt from the stored bytes, never taken from the client.

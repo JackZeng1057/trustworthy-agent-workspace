@@ -1,4 +1,4 @@
-"""Skills in the terminal: review, list, switch packs, roll back; work modes (agent.md 5.10).
+"""Skills in the terminal: review, list, switch packs, roll back; work modes (design.md 5.10).
 
 Only the person at the keyboard can make a skill take effect. An approval
 carries the hash of the text that was just shown, so nothing else gets published.
@@ -138,8 +138,7 @@ def show_rules(session: Session, _arg: str) -> None:
     if not rules.sources:
         session.say("项目规则：没有找到 AGENT.md、AGENTS.md 或 .agent/rules/*.md。", "dim")
         return
-    cut = "（太长，只带了前 8000 字）" if rules.truncated else ""
-    session.say(f"项目规则（每个任务都会带上）{cut}：", "dim")
+    session.say(f"项目规则（每个任务都会完整带上，共 {len(rules.text)} 字）：", "dim")
     for source in rules.sources:
         session.say(f"  {source}")
 

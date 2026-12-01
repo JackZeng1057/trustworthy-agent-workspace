@@ -1,4 +1,4 @@
-"""`taw enterprise status | decide 权限 [资源] | token` (agent.md 5.22.1, TAW `agent enterprise`).
+"""`taw enterprise status | decide 权限 [资源] | token` (design.md 5.22.1, TAW `agent enterprise`).
 
 Reads the enterprise file and the decision ledger directly, without starting
 models or MCP servers. `decide` is a dry run for the terminal's member and is

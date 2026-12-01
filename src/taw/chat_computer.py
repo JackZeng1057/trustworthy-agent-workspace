@@ -1,4 +1,4 @@
-"""`/computer`: the controlled browser's state, and the plans it ran (agent.md 5.16).
+"""`/computer`: the controlled browser's state, and the plans it ran (design.md 5.16).
 
 Ported from TAW's `/computer`, which shows the driver's state. Plans that click
 or type are approved through the API, not from here; this only reads.

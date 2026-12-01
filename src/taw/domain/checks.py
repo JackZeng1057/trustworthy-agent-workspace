@@ -1,4 +1,4 @@
-"""Deterministic checks of a final answer: output checks and citation checks (agent.md 5.11).
+"""Deterministic checks of a final answer: output checks and citation checks (design.md 5.11).
 
 Ported from TAW's `outputChecks` (verifiable output) and `citation-validator.ts`.
 Nothing here calls a model, runs code or evaluates a pattern from the task: the
@@ -104,7 +104,7 @@ def parse_citations(answer: str, extensions: frozenset[str]) -> list[Citation]:
                    if f".{m['ext'].lower()}" in extensions]  # fmt: skip
         # A quote is tied to a citation only when the line has just that one. Strings inside
         # code (`...` or a fenced block) are code the answer shows or proposes, not quotes of
-        # the file: in coding tasks they made correct answers fail (agent.md 9.39).
+        # the file: in coding tasks they made correct answers fail (design.md 9.39).
         prose = "" if in_code else _CODE_SPAN.sub(" ", line)
         quotes = tuple(next(g for g in q.groups() if g) for q in _QUOTE.finditer(prose))
         for match in matches:
@@ -200,13 +200,13 @@ def _quotes_found(citation: Citation, lines: list[str]) -> bool:
 
 
 def _unnumbered(quote: str) -> str:
-    """A quote copied from a read with its `number<TAB>` (agent.md 9.40) still counts."""
+    """A quote copied from a read with its `number<TAB>` (design.md 9.40) still counts."""
     return re.sub(r"(?m)^\s*\d+\t", "", quote)
 
 
 def _found_at(citation: Citation, lines: list[str]) -> str:
     """Where the quote really is, so the model can fix the lines without reading again:
-    miscounted lines were the most common send-back in the code benchmark (agent.md 9.40)."""
+    miscounted lines were the most common send-back in the code benchmark (design.md 9.40)."""
     for quote in citation.quotes:
         wanted = _squash(_unnumbered(quote))
         hits = [n for n, line in enumerate(lines, 1) if wanted and wanted in _squash(line)]

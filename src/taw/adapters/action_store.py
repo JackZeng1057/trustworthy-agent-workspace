@@ -1,4 +1,4 @@
-"""SQLite store for file actions and their audit trail (agent.md 5.6).
+"""SQLite store for file actions and their audit trail (design.md 5.6).
 
 Shares the event store's file. The record is kept as one JSON document; the
 columns beside it exist only to look actions up.

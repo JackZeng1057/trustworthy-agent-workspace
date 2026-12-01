@@ -1,4 +1,4 @@
-"""Sandboxed commands: what may run, and what a run reports (agent.md 5.15).
+"""Sandboxed commands: what may run, and what a run reports (design.md 5.15).
 
 Ported from TAW's `command-policy`. Only read-only programs on an allowlist run,
 each found at a fixed path (never through PATH), with arguments that cannot name

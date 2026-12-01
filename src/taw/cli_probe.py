@@ -1,4 +1,4 @@
-"""`taw probe [模型…]`: check the configured provider with real calls (agent.md 5.8).
+"""`taw probe [模型…]`: check the configured provider with real calls (design.md 5.8).
 
 Prints one line per check and model; the exit code is 1 when a check failed and 2
 when the settings cannot be read, so a script can stop before using a broken

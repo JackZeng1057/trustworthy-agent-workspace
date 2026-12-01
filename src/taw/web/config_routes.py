@@ -1,4 +1,4 @@
-"""Settings the page may change: MCP servers and the model provider (agent.md 5.13).
+"""Settings the page may change: MCP servers and the model provider (design.md 5.13).
 
 Changing them can start programs and send the API key somewhere, so every
 change passes a stricter gate than other routes: `TAW_WEB_CONFIG=off` turns
@@ -83,7 +83,7 @@ def mount_config(
         *guarded,
         _gate(settings, runner),
         requiring(runner, "organization:admin", "settings"),
-    ]  # agent.md 5.22.1
+    ]  # design.md 5.22.1
     _mount_mcp(app, runner, guarded, changing)
     _mount_provider(app, runner, guarded, changing)
     mount_profiles(app, runner, guarded, changing)

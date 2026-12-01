@@ -1,4 +1,4 @@
-"""Saved conversations in the terminal: `/chats`, `/switch`, `/continue`, `/delete` (agent.md 5.5).
+"""Saved conversations in the terminal: `/chats`, `/switch`, `/continue`, `/delete` (design.md 5.5).
 
 Terminal conversations are saved in the same store as the page's, so one list
 serves both: a conversation started here can be continued on the page and the

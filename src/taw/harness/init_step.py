@@ -119,7 +119,7 @@ def _shown(deps: RunDeps, contract: TaskContract, names: list[str]) -> Disclosur
     offered = _offered(deps, contract, names)
     if MORE_TOOLS not in deps.catalog.names():  # a catalog built without it shows everything
         return Disclosure(offered)
-    return disclose(offered, contract.objective)
+    return disclose(offered, contract.objective, deps.extra_groups)
 
 
 def _workspace_tools(deps: RunDeps, contract: TaskContract, listed: str, tables: bool) -> list[str]:
@@ -136,7 +136,7 @@ def _workspace_tools(deps: RunDeps, contract: TaskContract, listed: str, tables:
 
 
 def _recall(contract: TaskContract, deps: RunDeps, task_id: str) -> Recall:
-    """Approved notes for this task, picked once at the start (agent.md 5.7)."""
+    """Approved notes for this task, picked once at the start (design.md 5.7)."""
     if deps.memory is None or not contract.memory:
         return Recall()
     return deps.memory.recall(memory_scopes(contract, deps), contract.objective, task_id)
@@ -146,5 +146,5 @@ def _memory_tools(deps: RunDeps, contract: TaskContract, recalled: Recall) -> li
     if deps.memory is None or not contract.memory:
         return []
     # The lookup tool is only worth its tokens when some notes did not come along. Offering
-    # it always, for a stable prefix, cost more than it saved in a real trial (agent.md 9.19).
+    # it always, for a stable prefix, cost more than it saved in a real trial (design.md 9.19).
     return [PROPOSE_MEMORY, RECALL_MEMORY] if recalled.left_out else [PROPOSE_MEMORY]

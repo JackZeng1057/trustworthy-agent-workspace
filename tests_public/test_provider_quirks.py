@@ -1,4 +1,4 @@
-"""What OpenAI-compatible providers send back differently (agent.md 9.57)."""
+"""What OpenAI-compatible providers send back differently (design.md 9.57)."""
 
 from __future__ import annotations
 

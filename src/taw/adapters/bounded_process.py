@@ -1,8 +1,8 @@
-"""Run a program with a time limit and an output cap (agent.md 5.15).
+"""Run a program with a time limit and an output cap (design.md 5.15).
 
 Output past the cap is not kept: the program is stopped instead of being left to
 fill memory, and the result says it was cut. With `tail` the program runs on and the
-last bytes are kept instead (a test run's summary is at its end, agent.md 5.25). The
+last bytes are kept instead (a test run's summary is at its end, design.md 5.25). The
 program runs in its own process group so a timeout also ends anything it started.
 """
 

@@ -1,4 +1,4 @@
-"""The memory service (agent.md 5.7): propose, approve, reject, revoke, recall.
+"""The memory service (design.md 5.7): propose, approve, reject, revoke, recall.
 
 A proposal changes nothing a task can see. Only an approval that carries the
 proposal's hash publishes it, so what takes effect is exactly the text the
@@ -40,9 +40,9 @@ class MemoryService:
     def __init__(self, store: MemoryStore, now: Callable[[], float] = time.time) -> None:
         self._store, self._now = store, now
         self._lock = threading.RLock()
-        # Asked before a person's decision counts (agent.md 5.22.1); off, nobody is checked.
+        # Asked before a person's decision counts (design.md 5.22.1); off, nobody is checked.
         self.authorize: Authorize = allow_all
-        # Who may see, write and recall team notes; off, there are none (agent.md 5.22.3).
+        # Who may see, write and recall team notes; off, there are none (design.md 5.22.3).
         self.teams: TeamGate = NoTeams()
 
     def now(self) -> float:

@@ -1,7 +1,7 @@
 """Public offline checks: a scripted stand-in model, no network, no API key, no cost.
 
 The private suite in `tests/` runs every model call against a real provider
-(agent.md 11). These checks cover what must hold whatever a model says: the
+(design.md 11). These checks cover what must hold whatever a model says: the
 approval rules, workspace boundaries, untrusted-text fences and the audit chain.
 Here the "model" only replays a script, so each run gives the same result.
 """

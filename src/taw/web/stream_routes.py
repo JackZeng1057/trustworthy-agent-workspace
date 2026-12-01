@@ -1,4 +1,4 @@
-"""Live task feed for the page (agent.md 5.9): steps and answer text pushed as they happen.
+"""Live task feed for the page (design.md 5.9): steps and answer text pushed as they happen.
 
 Server-sent events over one request: each message carries the new steps, the
 task's status and the text added to the current model call since the last
@@ -48,7 +48,7 @@ def feed(runner: TaskRunner, task_id: str, after: int) -> Iterator[str]:
             task: dict[str, Any] = (
                 view.model_dump() if view else {"task_id": task_id, "status": "missing"}
             )
-            if view and not running:  # the finished answer's check line (agent.md 5.11)
+            if view and not running:  # the finished answer's check line (design.md 5.11)
                 task["check"] = latest_check(store.events(task_id))
             body: dict[str, Any] = {
                 "last": after, "steps": steps_of(events), "task": task,

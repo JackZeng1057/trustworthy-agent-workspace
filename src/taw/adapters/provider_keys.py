@@ -1,4 +1,4 @@
-"""Which provider an API key belongs to (agent.md 9.58).
+"""Which provider an API key belongs to (design.md 9.58).
 
 Two steps:
 1. `guess(key)` reads the key's shape, offline. Some makers' keys say who they are:

@@ -55,7 +55,7 @@ def _run(session: Session, given: PlanInput) -> OrchestrationResult | None:
     service = session.runtime.orchestration
     assert service is not None
     service.coordinator.plan(given)  # refuse before printing anything
-    if session.runtime.enterprise:  # each worker is then checked as a task (agent.md 5.22.1)
+    if session.runtime.enterprise:  # each worker is then checked as a task (design.md 5.22.1)
         session.runtime.enterprise.require(session.runtime.actor, "task:create",
                                            "orchestration:new")  # fmt: skip
     cancel, outcome = threading.Event(), {}

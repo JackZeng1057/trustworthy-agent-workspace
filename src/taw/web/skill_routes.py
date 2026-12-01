@@ -1,4 +1,4 @@
-"""Skill routes (agent.md 5.10): packs, approved skills, workspace skills, and the review.
+"""Skill routes (design.md 5.10): packs, approved skills, workspace skills, and the review.
 
 An approval must send back the proposal's hash, so only the text that was shown
 can take effect. Workspace skills are listed only for workspaces under the
@@ -100,7 +100,7 @@ def _mount_reading(
             "versions": [_version_view(s) for s in skills.versions()],
             "project": [s.model_dump(include={"name", "description", "origin"})
                         for s in project_skills(root)],
-            "rules": {"sources": list(rules.sources), "truncated": rules.truncated},
+            "rules": {"sources": list(rules.sources), "chars": len(rules.text)},
         }  # fmt: skip
 
     @app.get("/skills/proposals", dependencies=guarded)

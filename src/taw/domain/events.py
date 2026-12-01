@@ -1,4 +1,4 @@
-"""Append-only session events and the storage ports (agent.md 4.2)."""
+"""Append-only session events and the storage ports (design.md 4.2)."""
 
 from __future__ import annotations
 

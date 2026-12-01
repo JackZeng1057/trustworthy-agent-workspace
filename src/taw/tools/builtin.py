@@ -60,7 +60,7 @@ LIST_LIMIT = 200
 
 def _list(args: ListInput, context: ToolContext) -> Any:
     """All files when there are few; past LIST_LIMIT, the directories with their file counts
-    (agent.md 9.40: listing django's 2,000 files cost about 10k uncached tokens a time).
+    (design.md 9.40: listing django's 2,000 files cost about 10k uncached tokens a time).
     Entries are `name (bytes)` relative to the listed directory: as JSON objects with full
     paths, django's docs/releases (190 files) took 10.7 KB."""
     workspace = _workspace(context)
@@ -121,7 +121,7 @@ def _count(args: CountInput, context: ToolContext) -> Any:
 
 
 def _search(args: SearchInput, context: ToolContext) -> Any:
-    """Each hit's range plus its one line most like the query (agent.md 9.40): the
+    """Each hit's range plus its one line most like the query (design.md 9.40): the
     chunk's opening 300 characters were most of a search's ~710 tokens and seldom
     the part that matched; the model reads the range anyway. Hits are rows under one
     `columns` header: repeating the five keys was about a third of each hit."""

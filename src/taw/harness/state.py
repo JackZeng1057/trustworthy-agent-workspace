@@ -1,4 +1,4 @@
-"""Graph state and run dependencies (agent.md 5).
+"""Graph state and run dependencies (design.md 5).
 
 State holds only JSON-compatible values so the LangGraph checkpointer can
 persist it; collaborators that cannot be serialized live in `RunDeps`.
@@ -6,14 +6,15 @@ persist it; collaborators that cannot be serialized live in `RunDeps`.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Literal, NotRequired, TypedDict
 
 from taw.actions.service import ActionService
 from taw.adapters.attachment_store import AttachmentStore
 from taw.adapters.delta_hub import DeltaHub
 from taw.adapters.sqlite_store import SqliteStore
+from taw.adapters.task_leases import TaskLeases
 from taw.domain.budget import Counters, total_left
 from taw.domain.context import DEFAULT_COMPACTION, CompactionSettings
 from taw.domain.contract import TaskContract
@@ -36,25 +37,25 @@ class AgentState(TypedDict):
     contract: dict[str, object]
     messages: list[Message]
     active_tools: list[str]
-    # Tool groups held back until the task needs them (tools/disclosure.py, agent.md 9.39).
+    # Tool groups held back until the task needs them (tools/disclosure.py, design.md 9.39).
     deferred_tools: NotRequired[dict[str, list[str]]]
     seen_calls: list[str]
     counters: Counters
     status: RunStatus
-    # Provider-counted input per estimated token on the last call (agent.md 5.1).
+    # Provider-counted input per estimated token on the last call (design.md 5.1).
     context_scale: float
     answer: str
     error: str
     # File actions proposed in the latest tool round, settled before the next model
-    # call: [{"tool_call_id", "action_id"}] (agent.md 5.6).
+    # call: [{"tool_call_id", "action_id"}] (design.md 5.6).
     pending_actions: list[dict[str, str]]
-    # The model routed for this task at its start; a resumed task keeps it (agent.md 5.8).
+    # The model routed for this task at its start; a resumed task keeps it (design.md 5.8).
     model_id: str
-    # Answers sent back by the check node, and whether the latest one was (agent.md 5.11).
+    # Answers sent back by the check node, and whether the latest one was (design.md 5.11).
     corrections: NotRequired[int]
     check_retry: NotRequired[bool]
     # The output limit's multiple, raised for the rest of the run by a reply cut off at the
-    # limit (agent.md 9.38, 9.40); and how many empty cut-off replies were asked again.
+    # limit (design.md 9.38, 9.40); and how many empty cut-off replies were asked again.
     output_scale: NotRequired[int]
     cut_offs: NotRequired[int]
     # The model a task was routed to, when a failed answer moved it on (escalation.py).
@@ -68,10 +69,12 @@ class RunDeps:
     store: SqliteStore
     # None turns the context safety net off.
     compaction: CompactionSettings | None = DEFAULT_COMPACTION
-    # None: no search_workspace tool (agent.md 5.2).
+    # None: no search_workspace tool (design.md 5.2).
     retrieval: Retrieval | None = None
-    # Offered from the first call whatever the workspace (MCP tools, agent.md 5.3).
+    # Offered from the first call whatever the workspace (MCP tools, design.md 5.3).
     extra_tools: tuple[str, ...] = ()
+    # MCP server -> its tools, for servers shown only on request or via `more_tools`.
+    extra_groups: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     # None: no task can propose file changes, whatever its contract says.
     actions: ActionService | None = None
     # None: no task recalls or proposes memory, whatever its contract says.
@@ -82,19 +85,22 @@ class RunDeps:
     route_location: Location | None = None
     # None: answers arrive whole. Otherwise text is published here as it is generated.
     deltas: DeltaHub | None = None
-    # None: no task picks or proposes skills, whatever its contract says (agent.md 5.10).
+    # None: no task picks or proposes skills, whatever its contract says (design.md 5.10).
     skills: SkillService | None = None
-    # None: tasks cannot carry attachments (agent.md 5.12).
+    # None: tasks cannot carry attachments (design.md 5.12).
     attachments: AttachmentStore | None = None
     # Asked before every model call; a non-empty answer ends the run as failed with that
-    # reason (a multi-agent worker's time limit or cancellation, agent.md 5.17).
+    # reason (a multi-agent worker's time limit or cancellation, design.md 5.17).
     stop: Callable[[], str] | None = None
     # None: enterprise features are off. Otherwise every task and guarded tool call is
-    # checked against the creator's roles and the organization policy (agent.md 5.22.1).
+    # checked against the creator's roles and the organization policy (design.md 5.22.1).
     enterprise: Enterprise | None = None
     # The provider profile in force (adapters/provider_profiles.py), "" when none: each
     # model call records it, so usage and failures add up per profile on the page.
     provider: str = ""
+    # None: tasks are not shared between TAW processes (tests). Otherwise a run holds its
+    # task's lease, so the terminal and the page never run one task twice (design.md 9.61).
+    leases: TaskLeases | None = None
 
 
 def model_of(deps: RunDeps, state: AgentState) -> ModelAdapter:

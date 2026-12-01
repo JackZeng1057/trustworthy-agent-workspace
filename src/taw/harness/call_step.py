@@ -1,4 +1,4 @@
-"""Tool calls that write outside the workspace wait for a person (agent.md 5.3, 5.6).
+"""Tool calls that write outside the workspace wait for a person (design.md 5.3, 5.6).
 
 A non-read-only MCP tool is not run when the model calls it. The tools node records
 the call as an action (operation "call") with the exact arguments, and the run pauses

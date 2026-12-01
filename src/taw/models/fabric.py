@@ -1,4 +1,4 @@
-"""The model fabric (agent.md 5.8): registered models, the routing decision, the evidence.
+"""The model fabric (design.md 5.8): registered models, the routing decision, the evidence.
 
 One provider endpoint may serve several models. The fabric owns their adapters
 and profiles, picks one per task, remembers which model failed recently, and
@@ -45,7 +45,7 @@ class ModelFabric:
         self.default_model, self._store, self._now = default_model, store, now
         self._unhealthy: dict[str, float] = {}
         self._lock = threading.Lock()
-        # Where a failed answer is tried again (agent.md 9.39); "" when not set.
+        # Where a failed answer is tried again (design.md 9.39); "" when not set.
         self.escalation_model = ""
 
     # -- registry ----------------------------------------------------------------

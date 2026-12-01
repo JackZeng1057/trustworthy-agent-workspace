@@ -1,4 +1,4 @@
-"""Controlled browser: what a plan may do, and who must approve it (agent.md 5.16).
+"""Controlled browser: what a plan may do, and who must approve it (design.md 5.16).
 
 Ported from TAW's `BrowserInteractionPolicy`. Every address in a plan, and the
 page the driver ends on, must belong to an allowlisted origin and carry no user

@@ -1,4 +1,4 @@
-"""The audit file: append-only JSONL with a hash chain (agent.md 5.22.2, TAW `audit-export.ts`).
+"""The audit file: append-only JSONL with a hash chain (design.md 5.22.2, TAW `audit-export.ts`).
 
 The path must be absolute and not a symbolic link. A new file is created
 owner-only; an existing one that others can read or write is refused. Before

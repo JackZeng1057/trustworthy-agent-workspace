@@ -1,4 +1,4 @@
-"""File changes go through a proposal a person approves (agent.md 5.6)."""
+"""File changes go through a proposal a person approves (design.md 5.6)."""
 
 from __future__ import annotations
 
@@ -171,7 +171,7 @@ def test_the_terminal_approves_only_what_it_showed_in_full(tmp_path: Path, works
 def test_a_one_off_test_file_is_pointed_at_scratch_files(
     runtime: Callable[[ScriptedModel], Runtime], workspace: Path, path: str, hinted: bool
 ) -> None:
-    """agent.md 9.52: 3 of 25 SWE-bench tasks left test_repro.py in the repository."""
+    """design.md 9.52: 3 of 25 SWE-bench tasks left test_repro.py in the repository."""
     (workspace / "tests").mkdir(exist_ok=True)
     model = ScriptedModel([call("propose_file_write", path=path, content="x = 1\n"), answer("ok")])
     rt = runtime(model)

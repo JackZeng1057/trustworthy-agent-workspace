@@ -1,4 +1,4 @@
-"""`taw memory ...`: review and manage notes outside a conversation (agent.md 5.7).
+"""`taw memory ...`: review and manage notes outside a conversation (design.md 5.7).
 
 For tasks started with `taw -p --memory`: what they proposed waits here.
 """
@@ -93,7 +93,7 @@ def _add(runtime: Runtime, args: argparse.Namespace) -> None:
     kind = kind_of(args.kind)
     if kind is None:
         raise MemoryRefused("invalid", "--kind must be procedural, semantic or episodic")
-    if args.team:  # agent.md 5.22.3
+    if args.team:  # design.md 5.22.3
         if runtime.enterprise is None:
             raise MemoryRefused("invalid", "Team notes need enterprise features (enterprise.json)")
         draft = MemoryDraft(kind=kind, scope=runtime.enterprise.config.team_scope(args.team),

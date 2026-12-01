@@ -1,4 +1,4 @@
-"""Tools that may change another system wait for a person (agent.md 5.3).
+"""Tools that may change another system wait for a person (design.md 5.3).
 
 Runs a real stdio MCP server (`crm_server.py`) whose one tool appends to a file,
 so each check sees whether, and how often, the call really ran.

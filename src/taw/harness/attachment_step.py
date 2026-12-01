@@ -1,10 +1,10 @@
-"""What attached files add to a task's first request (agent.md 5.12).
+"""What attached files add to a task's first request (design.md 5.12).
 
 Each text file is saved whole as an Artifact and shown up to a budget inside
 `<untrusted>`; when any is cut, `read_artifact` joins the tools so the rest is
 one call away. Images and PDFs ride as references on the request message and
 are turned into data URLs only when a request is sent, so checkpoints stay small
-(agent.md 5.12, 5.20).
+(design.md 5.12, 5.20).
 """
 
 from __future__ import annotations

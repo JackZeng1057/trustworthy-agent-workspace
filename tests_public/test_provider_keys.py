@@ -1,4 +1,4 @@
-"""Telling a key's maker, and each maker's own request options (agent.md 9.58).
+"""Telling a key's maker, and each maker's own request options (design.md 9.58).
 
 No real key and no network: fake keys of each shape, and a recorder in place of the
 HTTP call, so the tests also show where a key would be sent.

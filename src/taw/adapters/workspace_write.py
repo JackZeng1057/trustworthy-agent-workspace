@@ -1,4 +1,4 @@
-"""Where a file action may write, and the atomic write itself (agent.md 5.6, 7).
+"""Where a file action may write, and the atomic write itself (design.md 5.6, 7).
 
 Kept apart from the read-only `Workspace`: a task that only reads never loads a
 code path that can change a file.

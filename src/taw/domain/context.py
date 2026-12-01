@@ -1,4 +1,4 @@
-"""Context safety net: collapse old, large, re-readable tool results (agent.md 5.1; TAW 5.7).
+"""Context safety net: collapse old, large, re-readable tool results (design.md 5.1; TAW 5.7).
 
 Pure functions over provider-neutral messages. The harness decides when they run;
 nothing here knows about LangGraph or a provider.

@@ -1,4 +1,4 @@
-"""File changes in the terminal: review a proposal, decide, list, undo (agent.md 5.6).
+"""File changes in the terminal: review a proposal, decide, list, undo (design.md 5.6).
 
 The person at the keyboard is the only one who can approve. Each approval goes
 through the same challenge as the web page: a one-time nonce bound to the
@@ -63,7 +63,7 @@ def shown_in_full(record: ActionRecord) -> bool:
 
 def describe(record: ActionRecord) -> str:
     action = record.action
-    if action.operation == "call":  # an external tool call (agent.md 5.3): its arguments follow
+    if action.operation == "call":  # an external tool call (design.md 5.3): its arguments follow
         return f"调用外部工具 {action.path}（执行后不能撤销）"
     verb = "新建" if action.operation == "create" else "修改"
     return f"{verb} {action.path}（+{action.added_lines} −{action.removed_lines}）"
@@ -78,7 +78,7 @@ def review(session: Session, task_id: str) -> bool:
     for record in waiting:
         session.say(f"\nAgent 提议{describe(record)}：", "amber")
         session.say(render_diff(record.diff, session.color))
-        call = record.action.operation == "call"  # an external tool call (agent.md 5.3)
+        call = record.action.operation == "call"  # an external tool call (design.md 5.3)
         what = "这次调用" if call else "这处修改"
         whole = shown_in_full(record)
         try:

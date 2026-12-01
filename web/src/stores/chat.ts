@@ -42,8 +42,9 @@ export async function loadConversation(id: string | null): Promise<void> {
 
 export async function ask(question: string, pending: Item[]): Promise<void> {
   const gen = generation;
+  const sent = [...app.files]; // what goes with this question, whatever is picked meanwhile
   app.busy = true;
-  const item: Item = { question, attachments: app.files.map(({ name, kind }) => ({ name, kind })),
+  const item: Item = { question, attachments: sent.map(({ name, kind }) => ({ name, kind })),
     status: "running", steps: [], last: 0, started: Date.now() / 1000 };
   const list = app.current ? app.current.items : pending;
   list.push(item);
@@ -54,9 +55,9 @@ export async function ask(question: string, pending: Item[]): Promise<void> {
       : { objective: question, workspace: app.workspace || null };
     Object.assign(body, { autonomy: app.autonomy, memory: app.memory, model: app.model || null,
       skills: app.skills, mode: app.mode,
-      attachments: app.files.map(({ name, sha256 }) => ({ name, sha256 })) });
+      attachments: sent.map(({ name, sha256 }) => ({ name, sha256 })) });
     const created = await post<{ conversation_id: string; task_id: string }>("/ui/conversations/ask", body);
-    app.files = []; // they went with the question
+    app.files = app.files.filter((file) => !sent.includes(file)); // only those that went
     void refreshConversations();
     // The person opened something else meanwhile: the new conversation is in the list; stay.
     if (gen !== generation) return;
@@ -64,8 +65,8 @@ export async function ask(question: string, pending: Item[]): Promise<void> {
     live.task_id = created.task_id;
     if (gen === generation) void follow(live, gen);
   } catch (error) {
-    app.busy = false;
     Object.assign(live, { status: "failed", error: `没能开始：${error instanceof Error ? error.message : error}` });
+    if (gen === generation) recount(); // another conversation's send lock is not ours to lift
   }
 }
 

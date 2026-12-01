@@ -1,6 +1,6 @@
 """The terminal's input box, after TAW's: a status line under the prompt, Tab
 completion for / commands and @ workspace files, Ctrl+J for a new line, and
-history kept across sessions (agent.md 5.5).
+history kept across sessions (design.md 5.5).
 
 Off a terminal (pipes, tests) it falls back to plain `input()`.
 """

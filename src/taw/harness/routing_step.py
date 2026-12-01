@@ -1,4 +1,4 @@
-"""Choosing a task's model at its start, and recording how the task went (agent.md 5.8).
+"""Choosing a task's model at its start, and recording how the task went (design.md 5.8).
 
 The choice is made once and kept in graph state, so a resumed task continues on
 the same model. Without a fabric every task simply runs on the configured model.
@@ -11,6 +11,7 @@ from taw.domain.contract import TaskContract
 from taw.domain.messages import ModelRequest
 from taw.domain.models import Requirements, RouteDecision, TaskCategory, category_of
 from taw.harness.state import AgentState, RunDeps
+from taw.tools.disclosure import offered_specs
 
 
 def category(contract: TaskContract) -> TaskCategory:
@@ -23,7 +24,9 @@ def route_task(contract: TaskContract, deps: RunDeps, state: AgentState) -> Rout
         return None
     first = ModelRequest(
         messages=tuple(state["messages"]),
-        tools=tuple(deps.catalog.specs(state["active_tools"])),
+        tools=tuple(
+            offered_specs(deps.catalog, state["active_tools"], state.get("deferred_tools") or {})
+        ),
         max_output_tokens=contract.budget.max_output_tokens,
     )
     needs = Requirements(

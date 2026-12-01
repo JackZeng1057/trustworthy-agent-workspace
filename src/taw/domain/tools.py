@@ -1,4 +1,4 @@
-"""Tool manifests and results (agent.md 4.4)."""
+"""Tool manifests and results (design.md 4.4)."""
 
 from __future__ import annotations
 
@@ -21,13 +21,13 @@ class ToolManifest(BaseModel):
     description: str = Field(min_length=1, max_length=2_000)
     side_effect: SideEffect = "local_read"
     idempotent: bool = True
-    # Each call waits for a person's approval before it runs (agent.md 5.3): an external write.
+    # Each call waits for a person's approval before it runs (design.md 5.3): an external write.
     requires_approval: bool = False
     max_result_bytes: int = Field(default=32_768, ge=256, le=1_048_576)
 
     @property
     def rereadable(self) -> bool:
-        """Safe to drop from context and run again (agent.md 2: context safety net)."""
+        """Safe to drop from context and run again (design.md 2: context safety net)."""
         return self.idempotent and self.side_effect in REREADABLE
 
 

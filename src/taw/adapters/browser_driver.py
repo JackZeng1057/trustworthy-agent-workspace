@@ -1,4 +1,4 @@
-"""The browser driver: a program on this machine that runs approved plans (agent.md 5.16).
+"""The browser driver: a program on this machine that runs approved plans (design.md 5.16).
 
 Ported from TAW (TypeScript)'s `HttpBrowserInteractionDriver`. TAW does not start or ship a
 browser; it posts a plan as JSON to a driver listening on loopback HTTP and reads

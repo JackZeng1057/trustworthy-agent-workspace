@@ -1,4 +1,4 @@
-"""The web page (agent.md 5.5, 5.24): the built files plus the read-mostly routes it calls.
+"""The web page (design.md 5.5, 5.24): the built files plus the read-mostly routes it calls.
 
 The page is a Vue 3 app built by Vite from `web/` into `static/` (committed, so
 users need no Node): `/` is its index.html, `/assets/<hashed name>` its script
@@ -9,6 +9,7 @@ needs the API token when one is set; only the static files do not.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -51,9 +52,19 @@ def _static(name: str) -> Response:
     return Response(body, media_type=f"{media_type}; charset=utf-8", headers=HEADERS)
 
 
+def _serving(name: str) -> Callable[[], Response]:
+    """A handler with no parameters: FastAPI turns a handler's parameters, defaults included,
+    into query parameters, so `lambda n=name` let `/?n=/any/file.html` choose the file."""
+
+    def serve() -> Response:
+        return _static(name)
+
+    return serve
+
+
 def mount_ui(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: list[Any]) -> None:
     for published, name in _files().items():
-        app.add_api_route(f"/{published}", lambda n=name: _static(n), methods=["GET"],
+        app.add_api_route(f"/{published}", _serving(name), methods=["GET"],
                           include_in_schema=False)  # fmt: skip
     mount_conversations(app, runner, settings, guarded)
     mount_stream(app, runner, guarded)

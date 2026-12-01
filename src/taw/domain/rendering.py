@@ -1,4 +1,4 @@
-"""How a tool result is written for the model (agent.md 9.40).
+"""How a tool result is written for the model (design.md 9.40).
 
 As JSON, a file's text pays for an escape at every newline, quote and backslash:
 the same 48-line Python file measured 531 tokens inside JSON and 458 as plain text.

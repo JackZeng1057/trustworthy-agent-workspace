@@ -1,4 +1,4 @@
-"""Multi-agent routes (agent.md 5.17): check a plan, run it in the background, look, cancel.
+"""Multi-agent routes (design.md 5.17): check a plan, run it in the background, look, cancel.
 
 As in TAW, starting a run answers at once with its id; the merged result is
 read from `/orchestration/executions/{id}`. Workspaces follow the same

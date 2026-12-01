@@ -1,4 +1,4 @@
-"""Attached files kept by their SHA-256 under `~/.taw/attachments` (agent.md 5.12).
+"""Attached files kept by their SHA-256 under `~/.taw/attachments` (design.md 5.12).
 
 Content-addressed: saving the same bytes twice keeps one file, and a name can
 only ever hold the bytes that hash to it. Files are readable by the owner only.

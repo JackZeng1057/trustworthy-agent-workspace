@@ -33,7 +33,7 @@ onMounted(async () => {
 });
 
 const shownInFull = (card: (typeof cards.value)[number]) => !!card.diff && !card.diff.diff_truncated;
-// An external tool call (agent.md 5.3) runs once when approved and cannot be undone.
+// An external tool call (design.md 5.3) runs once when approved and cannot be undone.
 const isCall = (card: (typeof cards.value)[number]) => card.action.operation === "call";
 
 async function act(card: (typeof cards.value)[number], approve: boolean) {
