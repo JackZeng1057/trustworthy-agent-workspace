@@ -12,6 +12,7 @@ import pytest
 
 from taw import provider_add
 from taw.adapters import prompt_input, provider_keys
+from taw.adapters.provider_presets import PRESETS
 from taw.adapters.provider_profiles import ProfileError, active, read_profile
 from taw.provider_add import add
 from tests_public.test_provider_keys import Recorder
@@ -112,7 +113,7 @@ def test_saying_no_or_not_answering_keeps_the_provider_in_force(
 def test_a_key_of_unknown_shape_is_matched_from_the_list(
     typed: Callable[..., list[str]],
 ) -> None:
-    labels = [p for p in provider_add.PRESETS if p["kind"] != "local" and p["base_url"]]
+    labels = [p for p in PRESETS if p["kind"] != "local" and p["base_url"]]
     number = 1 + next(i for i, p in enumerate(labels) if p["id"] == "dashscope")
     fake = Recorder("dashscope.aliyuncs.com/compatible", ["qwen-plus"])
     typed(ODD_KEY, str(number), "", fake=fake)
