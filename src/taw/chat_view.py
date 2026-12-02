@@ -15,6 +15,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from typing import Any, TextIO
 
+from taw.chat_notes import MODEL_NOTES
 from taw.check_view import checked
 from taw.domain.events import Event
 
@@ -136,6 +137,8 @@ def step(event: Event) -> tuple[str, str] | None:
         return "failed", f"没成功：{str(payload.get('error', ''))[:160]}"
     if event.type in _PHASES:
         return "phase", _PHASES[event.type](payload)
+    if event.type in MODEL_NOTES:  # the provider changed or the network dropped (9.63, 9.64)
+        return MODEL_NOTES[event.type](payload)
     return _noted(event)
 
 
@@ -178,6 +181,8 @@ def step_line(event: Event) -> str | None:
     kind, text = found
     if event.type == "action.resolved":
         return f"  {'✓' if kind == 'tool' else '·'} {text}"
+    if kind == "switched":
+        return f"  ! {text}"
     return f"    ✗ {text}" if kind == "failed" else f"  · {text}"
 
 

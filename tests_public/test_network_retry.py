@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from taw.adapters.openai_compatible import ProviderTimeout
+from taw.chat_view import step
 from taw.domain.contract import make_contract
 from taw.domain.messages import ModelRequest, ModelResponse
 from taw.harness import model_step
@@ -47,6 +48,10 @@ def test_a_call_cut_by_the_network_is_tried_again(
     status, text, events = _run(runtime(model), workspace)
     assert (status, text) == ("completed", "back online")
     assert events.count("model.retrying") == 2 and "model.failed" not in events
+    rt = runtime(ScriptedModel([failing(APIConnectionError("Connection error.")), answer("ok")]))
+    result = run_contract(make_contract("hello", workspace_root=str(workspace)), rt.deps, rt.saver)
+    shown = [s for s in map(step, rt.deps.store.events(result.task_id)) if s and s[0] == "retrying"]
+    assert shown == [("retrying", "网络断了，0 秒后重试（第 1 次）")]  # noqa: RUF001  (the page's words)
 
 
 def test_the_network_staying_down_still_fails_the_run(

@@ -93,7 +93,14 @@ def _switched(  # noqa: PLR0913  (the failed call's facts)
     if target is None:
         return None
     deps.check_lease()
-    switch = {"from": model_id, "to": target, "reason": "out_of_credit", "error": str(error)[:300]}
+    switch = {
+        "from": model_id,
+        "to": target,
+        "reason": "out_of_credit",
+        "error": str(error)[:300],
+        "from_provider": _provider(deps, model_id),
+        "to_provider": _provider(deps, target),
+    }
     deps.store.append(state["task_id"], "model.switched", switch)
     # Another provider cannot read this one's thinking blocks (design.md 5.21).
     moved: AgentState = {**state, "model_id": target, "counters": counters,

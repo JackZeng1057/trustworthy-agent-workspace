@@ -12,7 +12,8 @@ const HEADLINE: Record<string, string> = {
   interrupted: "已中断 · 查看过程",
   awaiting_approval: "等你批准 · 查看过程",
 };
-const KIND_ICON: Record<string, string> = { failed: "alert", compacted: "fold", tool: "tools" };
+const KIND_ICON: Record<string, string> = {
+  failed: "alert", compacted: "fold", tool: "tools", switched: "refresh", retrying: "history" };
 
 const props = defineProps<{ item: Item }>();
 const open = ref(props.item.status === "running");

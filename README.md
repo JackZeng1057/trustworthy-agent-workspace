@@ -294,8 +294,10 @@ credit:
   balance or quota is used up (HTTP 402, or its own wording such as "Insufficient Balance", "insufficient_quota",
   "Arrearage", "余额不足"), the same call goes to the default model of another profile in
   `~/.taw/providers/` that has a key, and new tasks start there for the next 30 minutes. Local profiles
-  are not used for this. The switch is recorded as `model.switched`, and every later call records the
-  profile it went through, so you can see who was billed. `TAW_PROVIDER_FALLBACK=off` makes the task fail
+  are not used for this. The page says so in orange in the task's steps and under the answer
+  ("deepseek 余额不足，已换到 qwen…"), and the terminal prints it with a `!`. The switch is recorded as
+  `model.switched`, and every later call records the profile it went through, so you can see who was
+  billed. A network retry shows as a step too. `TAW_PROVIDER_FALLBACK=off` makes the task fail
   instead.
 - **A task runs in one process at a time.** The terminal and the page share `~/.taw`. A task running in
   one of them shows as running in the other, and resuming it there is refused instead of running it twice.

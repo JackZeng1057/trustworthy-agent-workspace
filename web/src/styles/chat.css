@@ -72,6 +72,10 @@
 .trace li.tool { color: var(--ink); }
 .trace li.failed { color: var(--red); }
 .trace li.compacted { font-style: italic; }
+.trace li.switched, .trace li.retrying { color: var(--orange); }
+.switch-line { margin: 10px 0 0; padding: 6px 10px; border-radius: 8px; font-size: 12.5px;
+  background: var(--orange-soft); color: var(--orange); overflow-wrap: anywhere; }
+.switch-line::before { content: "! "; }
 .trace li time { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .spinner {
   width: 12px;

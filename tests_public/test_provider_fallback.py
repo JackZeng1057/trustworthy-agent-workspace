@@ -9,6 +9,7 @@ import pytest
 
 from taw.adapters.provider_errors import out_of_credit
 from taw.adapters.provider_profiles import save_profile
+from taw.chat_view import step, step_line
 from taw.domain.contract import make_contract
 from taw.domain.messages import ModelRequest, ModelResponse
 from taw.domain.models import ModelProfile, Requirements
@@ -74,6 +75,11 @@ def test_a_task_moves_to_another_provider_and_the_next_one_starts_there(
     (switched,) = [e.payload for e in events if e.type == "model.switched"]
     assert (switched["from"], switched["to"], switched["reason"]) == (
         "deepseek-flash", "qwen-plus", "out_of_credit")  # fmt: skip
+    assert (switched["from_provider"], switched["to_provider"]) == ("", "qwen")
+    lines = [line for e in events if (line := step_line(e))]
+    (said,) = [text for kind, text in filter(None, map(step, events)) if kind == "switched"]
+    assert "已换到 qwen（qwen-plus）" in said  # noqa: RUF001  (as the page shows it)
+    assert f"  ! {said}" in lines  # and the terminal
     asked = [e.payload["provider"] for e in events if e.type == "model.requested"]
     answered = [e.payload["provider"] for e in events if e.type == "model.completed"]
     assert asked[-1] == "qwen" and answered == ["qwen"]

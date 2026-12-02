@@ -17,6 +17,8 @@ const props = defineProps<{ item: Item }>();
 const verdict = ref("");
 
 const proposed = (prefix: string) => props.item.steps.some((s) => s.text.startsWith(prefix));
+// A provider out of credit handed the task to another profile: said under the answer too (9.64).
+const switches = computed(() => props.item.steps.filter((s) => s.kind === "switched"));
 const usage = computed(() => {
   const c = props.item.counters || {};
   if (!c.model_calls) return "";
@@ -66,6 +68,8 @@ async function carryOn() {
           <p v-else-if="item.status === 'interrupted'" class="problem">
             任务被中断了（比如服务重启）。进度已保存，可以从断点继续。</p>
           <p v-else-if="item.status !== 'running'" class="problem">{{ item.error || "失败了，没有给出原因。" }}</p>
+          <p v-for="(s, i) in switches" :key="`sw${i}`" class="switch-line"
+             title="原来的服务商余额或额度用完了，任务自动换到你存过的另一个服务商档案">{{ s.text }}</p>
           <p v-if="item.check && item.status !== 'running'" :class="`check-line ${item.check.kind}`"
              title="自动核对：输出条件逐字检查；引用的文件、行号、原文和本次是否读过">{{ item.check.text }}</p>
           <ProposalCards v-if="item.task_id && item.status !== 'running' && proposed('提议记住')"
