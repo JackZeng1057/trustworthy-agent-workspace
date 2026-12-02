@@ -46,9 +46,10 @@ def test_a_run_that_slept_carries_on_when_nobody_took_its_task(tmp_path: Path) -
 
 
 def test_a_running_task_keeps_its_lease_and_frees_it_at_the_end(tmp_path: Path) -> None:
-    leases = TaskLeases(tmp_path / "db.sqlite", ttl_s=0.3, renew_s=0.05)
+    # Wide margins: a busy CI runner once let 0.3 s pass between renewals (2026-12-02).
+    leases = TaskLeases(tmp_path / "db.sqlite", ttl_s=1.0, renew_s=0.05)
     with leases.held("t"):
-        time.sleep(0.5)  # longer than the lease: the background renewal keeps it
+        time.sleep(1.5)  # longer than the lease: the background renewal keeps it
         assert leases.holder("t") is not None
         with pytest.raises(TaskBusy), leases.held("t"):
             pass
