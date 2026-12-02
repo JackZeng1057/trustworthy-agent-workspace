@@ -6,8 +6,13 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from taw.adapters.openai_compatible import ProviderTimeout
-from taw.adapters.provider_errors import out_of_credit
+from taw.adapters.provider_errors import (
+    COOLS_DOWN,
+    HINTS,
+    failure_kind,
+    network_failure,
+    out_of_credit,
+)
 from taw.domain.budget import BudgetExceeded, Counters, after_model_call, before_model_call
 from taw.domain.context import calibrate, request_tokens
 from taw.domain.events import ModelAdapter
@@ -112,12 +117,14 @@ def _failed(
     state: AgentState, deps: RunDeps, model_id: str, counters: Counters, error: Exception
 ) -> dict[str, Any]:
     deps.check_lease()
-    if deps.fabric:  # the next task is routed elsewhere for a while (design.md 5.8)
+    kind = failure_kind(error)
+    if deps.fabric and kind in COOLS_DOWN:  # the next task goes elsewhere for a while (5.8)
         deps.fabric.mark_failed(model_id)
-    payload = {"call": counters["model_calls"], "model": model_id,
-               "provider": deps.provider, "error": str(error)[:300]}  # fmt: skip
+    payload = {"call": counters["model_calls"], "model": model_id, "kind": kind,
+               "provider": _provider(deps, model_id), "error": str(error)[:300]}  # fmt: skip
     deps.store.append(state["task_id"], "model.failed", payload)
-    return {"counters": counters, "status": "failed", "error": f"Provider error: {error}"}
+    hint = f"\n{HINTS[kind]}" if kind in HINTS else ""
+    return {"counters": counters, "status": "failed", "error": f"Provider error: {error}{hint}"}
 
 
 MAX_OUTPUT_SCALE = 4
@@ -162,7 +169,7 @@ def _call(
         try:
             return _call_once(model, request, deps, state, call)
         except Exception as error:
-            if wait is None or not _network_failure(error):
+            if wait is None or not network_failure(error):
                 raise
             deps.check_lease()
             if deps.stop and deps.stop():
@@ -172,17 +179,6 @@ def _call(
             deps.store.append(state["task_id"], "model.retrying", retry)
             time.sleep(wait)
     raise AssertionError("unreachable")  # the last pass returns or raises
-
-
-def _network_failure(error: BaseException) -> bool:
-    """A connection that failed or broke, not a provider's refusal or the call's deadline."""
-    if isinstance(error, ProviderTimeout):  # the whole call ran too long (9.40): not the network
-        return False
-    names = {cls.__name__ for cls in type(error).__mro__}
-    # openai/anthropic APIConnectionError (and their APITimeoutError), httpx TransportError
-    return bool(names & {"APIConnectionError", "TransportError"}) or isinstance(
-        error, ConnectionError
-    )
 
 
 def _call_once(

@@ -31,3 +31,56 @@ def out_of_credit(error: BaseException) -> bool:
         return True
     text = f"{error} {getattr(error, 'body', '') or ''}".lower()
     return any(marker in text for marker in _MARKERS)
+
+
+# -- what kind of failure it was, and what follows from it (2026-12-02) ---------------------
+
+UNAUTHORIZED = frozenset({401, 403})
+REFUSED_REQUEST = frozenset({400, 413, 422})
+NO_SUCH_MODEL = 404
+TOO_MANY = 429
+SERVER_ERROR = 500
+# A model that is busy, slow, refused to this key (a relay often grants some models only),
+# missing, or failing for an unknown reason sits out a while: the next task may work on
+# another. A refused request is about this request, not the model, and a lost network
+# fails every model alike, so neither benches it.
+COOLS_DOWN = frozenset({"busy", "auth", "model", "other"})
+HINTS = {
+    "credit": "余额或额度用完了：充值后再试，或者用 taw provider add 存一个别的服务商，"
+              "TAW 会在余额不足时自动换过去。",
+    "auth": "服务商拒绝了密钥：检查密钥有没有输错、过期、被删除，或者没有这个模型的权限。",
+    "model": "服务商说没有这个模型：检查模型名（taw provider show 名称），或换一个模型。",
+    "request": "服务商不接受这次请求：可能是这个模型不支持某项内容（如图片、PDF），或内容太长。"
+               "换个模型或去掉附件再试。",
+    "network": "连不上服务商，已经等了约一分钟并重试过：检查网络或代理后，从断点继续。",
+    "busy": "服务商繁忙、限流或出错：过一会儿再试；TAW 接下来 5 分钟会尽量用别的模型。",
+}  # fmt: skip
+
+
+def network_failure(error: BaseException) -> bool:
+    """A connection that failed or broke, not a provider's refusal or the call's deadline."""
+    if isinstance(error, TimeoutError):  # the whole call ran past its deadline (9.40)
+        return False
+    names = {cls.__name__ for cls in type(error).__mro__}
+    # openai/anthropic APIConnectionError (and their APITimeoutError), httpx TransportError
+    return bool(names & {"APIConnectionError", "TransportError"}) or isinstance(
+        error, ConnectionError
+    )
+
+
+def failure_kind(error: BaseException) -> str:
+    """credit, auth, model, request, network, busy or other: what the person can do differs."""
+    if out_of_credit(error):
+        return "credit"
+    if network_failure(error):
+        return "network"
+    status = getattr(error, "status_code", None)
+    if (
+        isinstance(error, TimeoutError)
+        or status == TOO_MANY
+        or (isinstance(status, int) and status >= SERVER_ERROR)
+    ):
+        return "busy"
+    by_status = {**dict.fromkeys(UNAUTHORIZED, "auth"), NO_SUCH_MODEL: "model",
+                 **dict.fromkeys(REFUSED_REQUEST, "request")}  # fmt: skip
+    return by_status.get(status, "other") if isinstance(status, int) else "other"

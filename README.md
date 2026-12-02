@@ -299,6 +299,10 @@ credit:
   `model.switched`, and every later call records the profile it went through, so you can see who was
   billed. A network retry shows as a step too. `TAW_PROVIDER_FALLBACK=off` makes the task fail
   instead.
+- **A failure says what to do.** A refused key, a model the provider does not have, a request it will
+  not take (an image to a model that cannot see), a lost network and a busy provider each come with
+  their own advice under the error. Only the model's own failures (busy, refused, missing) make TAW
+  route the next tasks to another model for five minutes; a refused request or a lost network does not.
 - **A task runs in one process at a time.** The terminal and the page share `~/.taw`. A task running in
   one of them shows as running in the other, and resuming it there is refused instead of running it twice.
 

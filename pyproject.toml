@@ -66,7 +66,7 @@ max-complexity = 10
 # Citations are written with Chinese punctuation and dashes; the pattern must match them.
 "src/taw/domain/checks.py" = ["RUF001"]
 # Reasons a file cannot be attached are shown to people as they are.
-"src/taw/{domain/attachments,adapters/attachment_store,adapters/mcp_config,adapters/provider_file,web/config_routes}.py" = ["RUF001"]
+"src/taw/{domain/attachments,adapters/attachment_store,adapters/provider_errors,adapters/mcp_config,adapters/provider_file,web/config_routes}.py" = ["RUF001"]
 
 [tool.uv]
 # Transitive releases younger than two weeks at lock time (2026-11-09) are held back.
