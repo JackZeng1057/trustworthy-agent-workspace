@@ -45,6 +45,9 @@ export TAW_PROVIDER_BASE_URL=https://api.deepseek.com TAW_API_KEY=... TAW_MODEL=
 uv run taw doctor                          # shows the model, key source, workspace and optional tools
 ```
 
+Or keep it as a profile: `uv run taw provider add deepseek` asks for the key, works out the address and
+model from it, and switches to it when you press Enter.
+
 Then use it:
 
 ```bash
@@ -194,7 +197,8 @@ included):
 
 - `taw provider add NAME` asks for the key without echoing it and works out the rest: which maker
   the key belongs to, its address, and a default model from the models the key can call
-  (`--base-url … --model …` to say them yourself);
+  (`--base-url … --model …` to say them yourself). Then it asks whether to switch to the new
+  profile now (`--use` or `--no-use` decides in a script). More on what it checks below;
 - `taw provider detect` only says whose a key is, without saving it (`--check` to confirm and list
   its models);
 - `taw provider save NAME` keeps the settings in force;
@@ -205,6 +209,11 @@ name their maker, and only that maker is asked for its model list. DeepSeek, 百
 硅基流动 keys only look alike, so TAW lists the official addresses it would ask (their free
 `GET /models`, no tokens used, stopping at the first that accepts the key) and waits for your yes, in
 the terminal or with "同意并核对" on the page. The key goes nowhere else and is never shown back.
+
+When the key's shape names no maker, `taw provider add` shows a numbered list of makers, and only the
+one you pick is asked. With `--base-url`, that address's model list is asked first, so a key it refuses
+is not saved. Each prompt gives up after five minutes and saves nothing, so a forgotten prompt does not
+stay open.
 
 Each maker's own request rules come from its docs: OpenAI gets `max_completion_tokens` (its reasoning
 models refuse `max_tokens`); `TAW_THINKING=on|off` turns thinking on or off with DeepSeek, 智谱 and
@@ -237,8 +246,8 @@ unchanged within a task, and `TAW_ANTHROPIC_CACHE_TTL=1h` keeps the prompt cache
 ### Local models
 
 Ollama and LM Studio work without a key: `taw provider add ollama --protocol ollama --base-url
-http://127.0.0.1:11434/v1 --model qwen2.5:3b` (press Enter at the key prompt), then `taw provider use
-ollama`. A local runtime may take minutes before its first byte, so TAW waits up to 10 minutes for it
+http://127.0.0.1:11434/v1 --model qwen2.5:3b` (press Enter at the key prompt, and again to switch to
+it). A local runtime may take minutes before its first byte, so TAW waits up to 10 minutes for it
 (120 s for cloud endpoints).
 
 What happened on an 8 GB Apple M1 (2026-11-30), so you know what to expect from a small model:
@@ -263,6 +272,33 @@ to its Files API and cited by id, and the uploads are deleted when TAW exits (`T
 
 Answers are written to the terminal and the page as the model produces them; `TAW_STREAM=off` turns that
 off.
+
+### Long tasks: sleep, the network and running out of credit
+
+A task should not be lost because the computer slept, the Wi-Fi dropped or a provider ran out of
+credit:
+
+- **The computer stays awake while a task runs.** TAW holds off idle sleep for the length of a run only
+  (`caffeinate -i` on macOS, `systemd-inhibit` on Linux, `SetThreadExecutionState` on Windows); the screen
+  may still turn off. `taw doctor` shows whether it is on; `TAW_KEEP_AWAKE=off` turns it off.
+- **Closing the lid pauses the task. It does not stop it.** On battery, macOS sleeps when the lid
+  closes, whatever an app asks, and the same holds for other local coding agents. When the computer wakes,
+  the task carries on from where it was. Measured on 2026-12-01: a task on Qwen ran for about 28 s after
+  the lid closed, slept 2 min 37 s, and finished 50 s after the lid opened, with no retry and nothing
+  lost. To keep running with the lid closed, use mains power with an external display, or run TAW on
+  a machine that stays on.
+- **A model call cut by the network is tried again**, after 2, 5, 15 and 30 s (about a minute in all,
+  enough for Wi-Fi to come back after a wake). A refused key or a call that ran too long is not
+  retried. Each retry is recorded as `model.retrying`.
+- **A provider out of credit hands the task to another saved profile.** When the provider answers that the
+  balance or quota is used up (HTTP 402, or its own wording such as "Insufficient Balance", "insufficient_quota",
+  "Arrearage", "余额不足"), the same call goes to the default model of another profile in
+  `~/.taw/providers/` that has a key, and new tasks start there for the next 30 minutes. Local profiles
+  are not used for this. The switch is recorded as `model.switched`, and every later call records the
+  profile it went through, so you can see who was billed. `TAW_PROVIDER_FALLBACK=off` makes the task fail
+  instead.
+- **A task runs in one process at a time.** The terminal and the page share `~/.taw`. A task running in
+  one of them shows as running in the other, and resuming it there is refused instead of running it twice.
 
 ### Settings on the page
 
