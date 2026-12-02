@@ -57,7 +57,16 @@ class Workspace:
 
     def list_files(self, under: str = "", limit: int = MAX_FILES) -> list[dict[str, object]]:
         """Text files below `under` (the root by default), sorted, at most `limit`."""
-        files: list[dict[str, object]] = []
+        return [{"path": path, "bytes": stat.st_size} for path, stat in self._listed(under, limit)]
+
+    def text_file_stats(self, limit: int = MAX_FILES) -> dict[str, tuple[int, int]]:
+        """Every listed text file's (size, mtime_ns), from the walk itself: the search index
+        compares these and opens only what changed, instead of checking each file again
+        (about two thirds of a search on 1,442 files, 2026-12-02)."""
+        return {path: (stat.st_size, stat.st_mtime_ns) for path, stat in self._listed("", limit)}
+
+    def _listed(self, under: str, limit: int) -> list[tuple[str, os.stat_result]]:
+        files: list[tuple[str, os.stat_result]] = []
         base = (self.root / under).resolve()
         if base != self.root and self.root not in base.parents:
             return files
@@ -70,8 +79,7 @@ class Workspace:
             # Only a symlink can lead out: folders reached here are real, below a resolved base.
             if entry.is_symlink() and self.root not in path.resolve().parents:
                 continue
-            size = entry.stat().st_size  # follows a symlink, like Path.stat
-            files.append({"path": str(path.relative_to(self.root)), "bytes": size})
+            files.append((str(path.relative_to(self.root)), entry.stat()))  # follows a symlink
             if len(files) >= limit:
                 break
         return files

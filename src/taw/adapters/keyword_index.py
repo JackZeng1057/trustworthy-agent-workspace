@@ -18,6 +18,10 @@ from taw.adapters.workspace import Workspace
 from taw.domain.retrieval import Chunk, chunk_file
 
 MAX_QUERY_TERMS = 64
+# 2: a chunk's full-text row shares its rowid, so dropping a file's chunks is a lookup.
+# Before, `id` (unindexed in FTS5) made every drop scan the whole table: 13.6 of the 14 s
+# a 1,442-file project took to index (2026-12-02). An older index is rebuilt: it is a cache.
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (
@@ -68,19 +72,27 @@ class KeywordIndex:
         self._conn = open_sqlite(path)
         self._lock = threading.Lock()
         with self._lock, self._conn:
+            if self._conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+                self._conn.executescript(
+                    "DROP TABLE IF EXISTS chunks_fts; DROP TABLE IF EXISTS chunks; "
+                    "DROP TABLE IF EXISTS files;"
+                )
             self._conn.executescript(_SCHEMA)
+            self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def sync(self, workspace: Workspace) -> SyncReport:
-        """Bring the index in line with the workspace; unchanged files are only stat-ed."""
-        listed = {str(item["path"]) for item in workspace.list_files()}
+        """Bring the index in line with the workspace; a file whose size and time are as
+        indexed is not touched again (the walk already read them)."""
+        listed = workspace.text_file_stats()
         changed = 0
         with self._lock, self._conn:
             known = {row[0]: row[1:] for row in self._conn.execute("SELECT * FROM files")}
-            for gone in set(known) - listed:
+            for gone in set(known) - set(listed):
                 self._drop(gone)
                 changed += 1  # a removal is a change: the vector index must drop it too
             for path in sorted(listed):
-                changed += self._refresh(workspace, path, known.get(path))
+                if known.get(path, ())[:2] != listed[path]:
+                    changed += self._refresh(workspace, path, known.get(path))
             files, chunks = self._conn.execute(
                 "SELECT (SELECT COUNT(*) FROM files), (SELECT COUNT(*) FROM chunks)"
             ).fetchone()
@@ -89,13 +101,12 @@ class KeywordIndex:
     def _refresh(self, workspace: Workspace, path: str, known: tuple[int, int, str] | None) -> int:
         real = workspace.resolve(path)
         stat = real.stat()
-        if known and known[0] == stat.st_size and known[1] == stat.st_mtime_ns:
-            return 0
         text = real.read_text(encoding="utf-8", errors="replace")
         sha = hashlib.sha256(text.encode()).hexdigest()
         if not known or known[2] != sha:
-            self._drop(path)
-            self._insert(chunk_file(path, text))
+            if known:  # a new file has nothing to drop
+                self._drop(path)
+            self._insert(path, chunk_file(path, text))
         self._conn.execute(
             "INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?)",
             (path, stat.st_size, stat.st_mtime_ns, sha),
@@ -104,18 +115,21 @@ class KeywordIndex:
 
     def _drop(self, path: str) -> None:
         self._conn.execute(
-            "DELETE FROM chunks_fts WHERE id IN (SELECT id FROM chunks WHERE path = ?)", (path,)
+            "DELETE FROM chunks_fts WHERE rowid IN (SELECT rowid FROM chunks WHERE path = ?)",
+            (path,),
         )
         self._conn.execute("DELETE FROM chunks WHERE path = ?", (path,))
         self._conn.execute("DELETE FROM files WHERE path = ?", (path,))
 
-    def _insert(self, chunks: list[Chunk]) -> None:
+    def _insert(self, path: str, chunks: list[Chunk]) -> None:
         self._conn.executemany(
             "INSERT OR REPLACE INTO chunks VALUES (?, ?, ?, ?, ?)",
             [(c.id, c.path, c.start_line, c.end_line, c.text) for c in chunks],
         )
-        self._conn.executemany(
-            "INSERT INTO chunks_fts (text, id) VALUES (?, ?)", [(c.text, c.id) for c in chunks]
+        self._conn.execute(
+            "INSERT INTO chunks_fts (rowid, text, id) SELECT rowid, text, id FROM chunks "
+            "WHERE path = ?",
+            (path,),
         )
 
     def search(self, query: str, limit: int) -> list[str]:
