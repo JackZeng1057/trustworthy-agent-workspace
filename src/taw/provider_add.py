@@ -21,7 +21,7 @@ from taw.adapters.prompt_input import WAIT_S, ask
 from taw.adapters.provider_file import overridden
 from taw.adapters.provider_keys import Found, addresses, check_at, confirm, guess
 from taw.adapters.provider_presets import PRESET_BY_ID, PRESETS, preset_for
-from taw.adapters.provider_profiles import ProfileError, save_profile, use_profile
+from taw.adapters.provider_profiles import ProfileError, names, save_profile, use_profile
 
 YES = frozenset({"y", "yes", "是"})
 NO = frozenset({"n", "no", "否", "不"})
@@ -84,7 +84,7 @@ def _settings(found: Found, args: argparse.Namespace, key: str) -> dict[str, str
         print("没拿到模型列表，请用 --model 写明默认模型。", file=sys.stderr)
         return None
     if found.models:
-        listed = ", ".join(found.models[:SHOWN_MODELS])
+        listed = ", ".join(_ranked(found, model)[:SHOWN_MODELS])
         more = f" 等 {len(found.models)} 个" if len(found.models) > SHOWN_MODELS else ""
         print(f"这个密钥能用的模型：{listed}{more}")
     print(f"默认模型：{model}（换一个：taw provider add 同名 --model 名称）")
@@ -98,6 +98,23 @@ def _settings(found: Found, args: argparse.Namespace, key: str) -> dict[str, str
         "TAW_MODELS": args.models or model,
         "TAW_MODEL_CONTEXT_LIMIT_TOKENS": args.context,
     }
+
+
+def _family(model: str) -> str:
+    """The name before its version and size: qwen3.6-plus is a qwen."""
+    return model.rsplit("/", maxsplit=1)[-1].split("-", maxsplit=1)[0].rstrip("0123456789.").lower()
+
+
+def _ranked(found: Found, model: str) -> list[str]:
+    """The maker's own models first: a 百炼 key's list began with GLM and step models
+    resold there, which read as if the key were someone else's (2026-12-03)."""
+    known = {str(m) for m in PRESET_BY_ID[found.preset]["models"]}
+
+    def rank(name: str) -> tuple[int, str]:
+        own = 0 if name in known else 1 if _family(name) == _family(model) else 2
+        return (own + (1 if "/" in name else 0), name.lower())
+
+    return sorted(found.models, key=rank)
 
 
 def _warn_mismatch(key: str, base_url: str) -> None:
@@ -114,7 +131,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taw provider add", description="新建一个服务商档案；只给密钥时自动识别是哪家"
     )
-    parser.add_argument("name")
+    parser.add_argument("name", nargs="?", default="", help="档案名；不写就用认出的服务商名")
     parser.add_argument("--base-url", default="", help="不写就按密钥自动识别")
     parser.add_argument("--model", default="", help="默认模型；不写就从这个密钥能用的模型里选")
     parser.add_argument("--models", default="", help="可用的全部模型，逗号分隔")
@@ -139,6 +156,7 @@ def add(argv: list[str]) -> int:
     values = _given(args, key) if args.base_url else _found(args, key)
     if values is None:
         return 1
+    args.name = args.name or _free_name(values["TAW_PROVIDER_BASE_URL"])
     try:
         path = save_profile(args.name, values)
     except ProfileError as error:
@@ -146,6 +164,14 @@ def add(argv: list[str]) -> int:
         return 1
     print(f"已建档案 {args.name}：{path}")
     return _switch(args)
+
+
+def _free_name(base_url: str) -> str:
+    """A name for a profile left unnamed: its maker's, numbered when taken (2026-12-03)."""
+    preset = preset_for(base_url)
+    stem = str(preset["id"]) if preset else "custom"
+    taken = set(names())
+    return next(n for n in (stem, *(f"{stem}-{i}" for i in range(2, 100))) if n not in taken)
 
 
 def _given(args: argparse.Namespace, key: str) -> dict[str, str] | None:

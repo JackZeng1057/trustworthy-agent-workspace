@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import re
 import shlex
+import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
-from taw.adapters.config import DEFAULT_CONFIG, setting
+from taw.adapters.config import DEFAULT_CONFIG, ProviderConfigError, setting
 from taw.adapters.mcp_config import config_path
 from taw.adapters.provider_file import overlay_path, overridden, read_overlay
 from taw.chat import ChatSession
@@ -27,6 +28,7 @@ from taw.chat_session import Session
 from taw.chat_skills import show_rules, show_skills
 from taw.chat_tools import doctor, files, mcp, tools
 from taw.cli_probe import probe
+from taw.first_run import unconfigured_doctor
 from taw.runtime import open_runtime
 from taw.runtime_settings import home_dir
 
@@ -172,6 +174,15 @@ def _init(argv: list[str]) -> int:
     return 0
 
 
+def _doctor(argv: list[str]) -> int:
+    """`taw doctor`, which also answers before a model is set up: that is when it helps most."""
+    try:
+        return slash(doctor)(argv)
+    except ProviderConfigError as error:
+        print(unconfigured_doctor(error), file=sys.stderr)
+        return 2
+
+
 def _version(argv: list[str]) -> int:
     print(f"taw {metadata.version('taw')}")
     return 0
@@ -186,7 +197,7 @@ def _serve(argv: list[str]) -> int:
 
 
 INFO: dict[str, Handler] = {
-    "doctor": slash(doctor),
+    "doctor": _doctor,
     "probe": probe,
     "provider": provider_shell,
     "tools": slash(tools, drop=("list",)),

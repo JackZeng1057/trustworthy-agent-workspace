@@ -30,7 +30,7 @@ account and no SaaS behind it.
 
 ## Quick start
 
-Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/). Node is not needed: the web page ships prebuilt.
+Needs Python 3.12+. Node is not needed: the web page ships prebuilt.
 
 ```bash
 git clone https://github.com/JackZeng1057/trustworthy-agent-workspace.git
@@ -38,15 +38,24 @@ cd trustworthy-agent-workspace
 uv sync --extra api --extra mcp            # add --extra models for local embedding/reranking
 ```
 
-Point it at a model (DeepSeek here; any OpenAI-compatible endpoint works the same way):
+No [uv](https://docs.astral.sh/uv/)? Plain pip works too (about a minute and a half on a fresh cache);
+then drop `uv run` from the commands below, or run them as `.venv/bin/taw`:
 
 ```bash
-export TAW_PROVIDER_BASE_URL=https://api.deepseek.com TAW_API_KEY=... TAW_MODEL=deepseek-flash
+python3 -m venv .venv && .venv/bin/pip install -e ".[api,mcp]"
+source .venv/bin/activate                  # now `taw` and `taw-api` work directly
+```
+
+Point it at a model. Paste your API key when asked: TAW works out whose key it is (DeepSeek, 百炼,
+Kimi, …), picks a model the key can call and switches to it when you press Enter:
+
+```bash
+uv run taw provider add                    # the key is not echoed and never lands in shell history
 uv run taw doctor                          # shows the model, key source, workspace and optional tools
 ```
 
-Or keep it as a profile: `uv run taw provider add deepseek` asks for the key, works out the address and
-model from it, and switches to it when you press Enter.
+Prefer environment variables? `export TAW_PROVIDER_BASE_URL=https://api.deepseek.com TAW_API_KEY=...
+TAW_MODEL=deepseek-flash` works the same for any OpenAI-compatible endpoint.
 
 Then use it:
 
@@ -199,10 +208,11 @@ and a PDF sent to DeepSeek through a relay is refused. The exit code is 1 when a
 Several providers can be kept side by side as profiles in `~/.taw/providers/` (owner-only, keys
 included):
 
-- `taw provider add NAME` asks for the key without echoing it and works out the rest: which maker
+- `taw provider add [NAME]` asks for the key without echoing it and works out the rest: which maker
   the key belongs to, its address, and a default model from the models the key can call
   (`--base-url … --model …` to say them yourself). Then it asks whether to switch to the new
-  profile now (`--use` or `--no-use` decides in a script). More on what it checks below;
+  profile now (`--use` or `--no-use` decides in a script). Left out, NAME is the maker's
+  (`dashscope`, `deepseek`, …, numbered when taken). More on what it checks below;
 - `taw provider detect` only says whose a key is, without saving it (`--check` to confirm and list
   its models);
 - `taw provider save NAME` keeps the settings in force;

@@ -10,6 +10,8 @@ called the request itself "never instructions".
 
 from __future__ import annotations
 
+import re
+
 from taw.domain.contract import TaskContract
 from taw.domain.messages import Message, assistant, system, user
 
@@ -49,7 +51,31 @@ def first_messages(
     earlier: list[Message] = []
     for turn in contract.history:  # earlier turns, oldest first; notes ride only with this one
         earlier += [_request(turn.question), assistant(turn.answer)]
-    return [system("\n".join(lines)), *earlier, _request(contract.objective, notes)]
+    current = _request(contract.objective, notes)
+    if language := reply_language(contract.objective):  # after the cached prefix (9.71)
+        current = user(f"{current['content']}\n\n[Write the answer in {language}.]")
+    return [system("\n".join(lines)), *earlier, current]
+
+
+_HAN = re.compile(r"[\u4e00-\u9fff]")
+_KANA = re.compile(r"[\u3040-\u30ff]")
+_HANGUL = re.compile(r"[\uac00-\ud7af]")
+
+
+def reply_language(text: str) -> str:
+    """The language a request is written in, when it is not English: models given English
+    rules and English tool results answered a Chinese question in English (design.md 9.71)."""
+    if _KANA.search(text):
+        return "Japanese"
+    if _HANGUL.search(text):
+        return "Korean"
+    if _HAN.search(text):
+        return "Chinese (简体中文)" if not _TRADITIONAL.search(text) else "Chinese (繁體中文)"
+    return ""
+
+
+# Characters only traditional Chinese writes: enough to tell 繁體 from 简体 on a short request.
+_TRADITIONAL = re.compile("[這個們來說對會時從為與讓請問題檔頁訊號鍵輸變開關嗎麼裡後還]")
 
 
 MAP_FILES = 80

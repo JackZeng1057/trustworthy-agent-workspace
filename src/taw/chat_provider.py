@@ -72,7 +72,10 @@ def run_provider(say: Say, arg: str, reload: Reload) -> bool:
 def _list(say: Say) -> None:
     found, using = names(), active()
     if not found:
-        say("还没有服务商档案。用 /provider save 名称 把当前设置存成第一个。")
+        say(
+            "还没有服务商档案。用 taw provider add 输入密钥建第一个；"
+            "已有设置可以用 /provider save 名称 存下来。"
+        )
         return
     say("服务商档案（▶ 正在用）：", "dim")
     for name in found:

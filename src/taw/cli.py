@@ -207,6 +207,7 @@ def _one_run_provider(argv: list[str]) -> list[str]:
 def _route(argv: list[str]) -> tuple[Handler, list[str]] | list[str]:
     """A subcommand's handler and its arguments, or the argv for the main parser."""
     head, rest = (argv[0], argv[1:]) if argv else ("", [])
+    head = "version" if head in ("--version", "-V") else head
     if head == "ask" or (head == "task" and rest[:1] == ["run"]):  # the words up to a flag
         words = rest if head == "ask" else rest[1:]
         flags_at = next((i for i, w in enumerate(words) if w.startswith("-")), len(words))

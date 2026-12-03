@@ -48,6 +48,8 @@ def retrieval_setting(home: Path) -> Retrieval | None:
     models_dir = Path(os.environ.get("TAW_MODELS_DIR", MODELS_DIR))
     rerank = env("RERANK", "off").strip().lower() == "on"
     embedder, reranker, note = load_local_models(models_dir, rerank=rerank)
-    if embedder is None or (rerank and reranker is None):
-        print(f"[retrieval: keyword only; {note}]", file=sys.stderr)
+    # Keyword search is the default install (no `models` extra): nothing to say then, and
+    # `taw doctor` shows the mode. Models installed but not found are worth a line.
+    if (embedder is None and "not installed" not in note) or (rerank and reranker is None):
+        print(f"[检索只用关键词 - {note}]", file=sys.stderr)
     return Retrieval(home / "index", embedder, reranker)
