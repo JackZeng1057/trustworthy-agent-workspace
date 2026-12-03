@@ -14,11 +14,10 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from taw.adapters.bounded_process import Outcome, run_keeping_tail
+from taw.adapters.bounded_process import run_keeping_tail
 from taw.adapters.sandbox import (
     PINNED_IMAGE,
     SAFE_PATH,
@@ -27,20 +26,23 @@ from taw.adapters.sandbox import (
     Setting,
     docker_env,
 )
+from taw.adapters.test_runner_support import check_scratch, copy_size, left_out, report
 from taw.domain.execution import Capabilities, ExecutionDenied
-from taw.domain.testing import (
-    OUTPUT_KEEP_BYTES,
-    TestRequest,
-    TestRun,
-    TestSetup,
-    setup_from,
-    shown_output,
-)
+from taw.domain.testing import OUTPUT_KEEP_BYTES, TestRequest, TestRun, TestSetup, setup_from
 
-MAX_COPY_BYTES = 1_000_000_000
-NOT_COPIED = frozenset({".git", "__pycache__"})
-COPY_STEP = ("tar -C /src --exclude=./.git --exclude=__pycache__ -cf - . "
-             "| tar -C /work --no-same-owner -xf -")  # fmt: skip
+__all__ = [
+    "ContainerTests",
+    "MacTests",
+    "NoTests",
+    "check_scratch",
+    "choose_test_runner",
+    "env_roots",
+]
+
+COPY_STEP = (
+    "tar -C /src --exclude=./.git --exclude=__pycache__ -cf - . "
+    "| tar -C /work --no-same-owner -xf -"
+)
 
 
 class TestRunner(Protocol):
@@ -49,54 +51,21 @@ class TestRunner(Protocol):
     def run(self, workspace_root: Path, request: TestRequest) -> TestRun: ...
 
 
-def check_scratch(root: Path, request: TestRequest) -> None:
-    """Scratch files are new files in folders the workspace has: an existing file is changed
-    through an approved edit (5.6), and a mistyped folder would leave the test uncollected."""
-    for path, _ in request.scratch:
-        target = root / path
-        if not target.parent.is_dir() or not target.parent.resolve().is_relative_to(root):
-            raise ExecutionDenied(f"Scratch file {path}: its folder is not in the workspace")
-        if target.exists() or target.is_symlink():
-            raise ExecutionDenied(f"Scratch file {path} already exists: scratch files are new "
-                                  "files; change existing ones with an approved edit")  # fmt: skip
-
-
-def copy_size(root: Path) -> int:
-    """Bytes a copy would take; refused past MAX_COPY_BYTES before anything is copied."""
-    total = 0
-    for folder, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in NOT_COPIED]
-        for name in files:
-            path = Path(folder) / name
-            total += path.lstat().st_size
-            if total > MAX_COPY_BYTES:
-                raise ExecutionDenied("The workspace is over 1 GB: too large to copy for tests")
-    return total
-
-
-def _left_out(root: Path) -> Callable[[str, list[str]], set[str]]:
-    """What the copy leaves out: .git, caches, and links out of the workspace, which the
-    sandbox refuses to follow anyway (pytest stops on the refusal while listing a folder)."""
-
-    def ignore(folder: str, names: list[str]) -> set[str]:
-        out = {n for n in names if n in NOT_COPIED}
-        for name in names:
-            path = Path(folder) / name
-            if path.is_symlink() and not path.resolve().is_relative_to(root):
-                out.add(name)
-        return out
-
-    return ignore
-
-
-def _report(backend: str, request: TestRequest, outcome: Outcome) -> TestRun:
-    output, trimmed = shown_output(outcome.stdout, outcome.stderr)
-    return TestRun(backend=backend, targets=request.targets,
-                   scratch_files=tuple(path for path, _ in request.scratch),
-                   exit_code=outcome.exit_code,
-                   passed=outcome.exit_code == 0, timed_out=outcome.timed_out,
-                   duration_ms=outcome.duration_ms, output=output,
-                   output_cut=trimmed or outcome.truncated)  # fmt: skip
+def _scratch(request: TestRequest) -> tuple[list[str], list[str]]:
+    """Shell steps that write each scratch file into the copy, and the --env flags that
+    carry their text (base64: colima sees only the home folder, not a temporary one)."""
+    steps: list[str] = []
+    env: list[str] = []
+    for i, (path, text) in enumerate(request.scratch):
+        env += [
+            f"--env=TAW_SCRATCH_{i}={base64.b64encode(text.encode()).decode()}",
+            f"--env=TAW_SCRATCH_PATH_{i}={path}",
+        ]
+        steps += [
+            f'printf %s "$TAW_SCRATCH_{i}" | base64 -d > "/work/$TAW_SCRATCH_PATH_{i}"',
+            f"unset TAW_SCRATCH_{i} TAW_SCRATCH_PATH_{i}",
+        ]
+    return steps, env
 
 
 class ContainerTests:
@@ -109,28 +78,57 @@ class ContainerTests:
         found = OciSandbox(self.image, self.docker).capabilities()
         if not found.available:
             return found
-        return Capabilities(backend="oci-container", available=True,
-                            reason="pinned container on a copy of the workspace: no network, "
-                                   "read-only root, memory, CPU and process limits")  # fmt: skip
+        return Capabilities(
+            backend="oci-container",
+            available=True,
+            reason="pinned container on a copy of the workspace: no network, "
+            "read-only root, memory, CPU and process limits",
+        )
 
     def argv(self, root: Path, name: str, request: TestRequest) -> list[str]:
         """The copy, then each scratch file (sent base64 in the environment: colima sees only
         the home folder, not this process's temporary one), then the command."""
-        steps, scratch_env = [COPY_STEP], []
-        for i, (path, text) in enumerate(request.scratch):
-            scratch_env += [f"--env=TAW_SCRATCH_{i}={base64.b64encode(text.encode()).decode()}",
-                            f"--env=TAW_SCRATCH_PATH_{i}={path}"]  # fmt: skip
-            steps += [f'printf %s "$TAW_SCRATCH_{i}" | base64 -d > "/work/$TAW_SCRATCH_PATH_{i}"',
-                      f"unset TAW_SCRATCH_{i} TAW_SCRATCH_PATH_{i}"]  # fmt: skip
-        script = " && ".join([*steps, 'exec "$@"'])
-        return [self.docker, "run", "--rm", "--name", name, "--network", "none", "--read-only",
-                "--memory", "3g", "--cpus", "2", "--pids-limit", "256",
-                "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
-                "--tmpfs", "/tmp:rw,exec,size=512m",  # noqa: S108  (the container's own tmpfs)
-                "--tmpfs", "/work:rw,exec,size=2g", "--env", "HOME=/tmp",
-                *(f"--env={name}={value}" for name, value in self.setup.env), *scratch_env,
-                "--volume", f"{root}:/src:ro", "--workdir", "/work", self.image,
-                "sh", "-c", script, "sh", *self.setup.command, *request.targets]  # fmt: skip
+        steps, scratch_env = _scratch(request)
+        script = " && ".join([COPY_STEP, *steps, 'exec "$@"'])
+        return [
+            self.docker,
+            "run",
+            "--rm",
+            "--name",
+            name,
+            "--network",
+            "none",
+            "--read-only",
+            "--memory",
+            "3g",
+            "--cpus",
+            "2",
+            "--pids-limit",
+            "256",
+            "--security-opt",
+            "no-new-privileges",
+            "--cap-drop",
+            "ALL",
+            "--tmpfs",
+            "/tmp:rw,exec,size=512m",  # noqa: S108  (the container's own tmpfs)
+            "--tmpfs",
+            "/work:rw,exec,size=2g",
+            "--env",
+            "HOME=/tmp",
+            *(f"--env={name}={value}" for name, value in self.setup.env),
+            *scratch_env,
+            "--volume",
+            f"{root}:/src:ro",
+            "--workdir",
+            "/work",
+            self.image,
+            "sh",
+            "-c",
+            script,
+            "sh",
+            *self.setup.command,
+            *request.targets,
+        ]
 
     def run(self, workspace_root: Path, request: TestRequest) -> TestRun:
         root = workspace_root.resolve()
@@ -138,14 +136,23 @@ class ContainerTests:
         copy_size(root)
         name = f"taw-test-{uuid.uuid4().hex[:12]}"
         with tempfile.TemporaryDirectory(prefix="taw-test-") as tmp:
-            env = {"PATH": f"{SAFE_PATH}:/opt/homebrew/bin:/usr/local/bin", "HOME": tmp,
-                   **docker_env()}  # fmt: skip
-            outcome = run_keeping_tail(self.argv(root, name, request), tmp, env,
-                                       self.setup.timeout_s, OUTPUT_KEEP_BYTES)  # fmt: skip
+            env = {
+                "PATH": f"{SAFE_PATH}:/opt/homebrew/bin:/usr/local/bin",
+                "HOME": tmp,
+                **docker_env(),
+            }
+            outcome = run_keeping_tail(
+                self.argv(root, name, request), tmp, env, self.setup.timeout_s, OUTPUT_KEEP_BYTES
+            )
             if outcome.timed_out:  # stopping the client leaves the container running
-                subprocess.run([self.docker, "rm", "-f", name], capture_output=True, env=env,  # noqa: S603
-                               timeout=30, check=False)  # fmt: skip
-        return _report("oci-container", request, outcome)
+                subprocess.run(  # noqa: S603
+                    [self.docker, "rm", "-f", name],
+                    capture_output=True,
+                    env=env,
+                    timeout=30,
+                    check=False,
+                )
+        return report("oci-container", request, outcome)
 
 
 def env_roots(first_word: str, home: Path) -> tuple[Path, ...]:
@@ -161,8 +168,10 @@ def env_roots(first_word: str, home: Path) -> tuple[Path, ...]:
     keys = home / ".taw"
     for root in roots:
         if root in (keys, home, Path("/")) or root in keys.parents:
-            raise ExecutionDenied(f"TAW_TEST_COMMAND would expose {root} to the tests: "
-                                  "use an interpreter in its own environment folder")  # fmt: skip
+            raise ExecutionDenied(
+                f"TAW_TEST_COMMAND would expose {root} to the tests: "
+                "use an interpreter in its own environment folder"
+            )
     return tuple(sorted(r for r in roots if r.is_relative_to("/Users")))
 
 
@@ -170,20 +179,28 @@ def mac_test_profile(tmp: str, shown: tuple[Path, ...]) -> str:
     def text(value: str) -> str:
         return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
-    return "\n".join([
-        "(version 1)", "(allow default)", "(deny network*)", "(deny file-write*)",
-        '(deny file-read* (subpath "/Users"))', '(deny file-read* (subpath "/Volumes"))',
-        '(deny file-read* (subpath "/Network"))',
-        '(deny file-read* (subpath "/private/tmp"))',
-        '(deny file-read* (subpath "/private/var/folders"))',
-        f"(allow file-read* (subpath {text(tmp)}))",
-        f"(allow file-write* (subpath {text(tmp)}))",
-        '(allow file-write* (literal "/dev/null"))',
-        *(f"(allow file-read* (subpath {text(str(root))}))" for root in shown),
-        # Their parent folders may be looked at (Python resolves its own path), not listed.
-        *(f"(allow file-read-metadata (literal {text(str(up))}))"
-          for up in sorted({up for root in shown for up in root.parents})),
-    ])  # fmt: skip
+    return "\n".join(
+        [
+            "(version 1)",
+            "(allow default)",
+            "(deny network*)",
+            "(deny file-write*)",
+            '(deny file-read* (subpath "/Users"))',
+            '(deny file-read* (subpath "/Volumes"))',
+            '(deny file-read* (subpath "/Network"))',
+            '(deny file-read* (subpath "/private/tmp"))',
+            '(deny file-read* (subpath "/private/var/folders"))',
+            f"(allow file-read* (subpath {text(tmp)}))",
+            f"(allow file-write* (subpath {text(tmp)}))",
+            '(allow file-write* (literal "/dev/null"))',
+            *(f"(allow file-read* (subpath {text(str(root))}))" for root in shown),
+            # Their parent folders may be looked at (Python resolves its own path), not listed.
+            *(
+                f"(allow file-read-metadata (literal {text(str(up))}))"
+                for up in sorted({up for root in shown for up in root.parents})
+            ),
+        ]
+    )
 
 
 class MacTests:
@@ -194,9 +211,12 @@ class MacTests:
         self.shown = env_roots(setup.command[0], Path.home())
 
     def capabilities(self) -> Capabilities:
-        return Capabilities(backend="macos-sandbox-exec", available=True,
-                            reason="macOS sandbox-exec on a copy of the workspace: no network, "
-                                   "writes only to the copy (deprecated by Apple)")  # fmt: skip
+        return Capabilities(
+            backend="macos-sandbox-exec",
+            available=True,
+            reason="macOS sandbox-exec on a copy of the workspace: no network, "
+            "writes only to the copy (deprecated by Apple)",
+        )
 
     def run(self, workspace_root: Path, request: TestRequest) -> TestRun:
         root = workspace_root.resolve()
@@ -205,19 +225,30 @@ class MacTests:
         with tempfile.TemporaryDirectory(prefix="taw-test-") as raw:
             tmp = Path(raw).resolve()
             work = tmp / "work"
-            shutil.copytree(root, work, ignore=_left_out(root))  # links inside: copied
+            shutil.copytree(root, work, ignore=left_out(root))  # links inside: copied
             for path, text in request.scratch:
                 (work / path).write_text(text, encoding="utf-8")
             first = self.setup.command[0]
             bins = str(Path(first).parent) if first.startswith("/") else ""
-            env = {"PATH": f"{bins}:{SAFE_PATH}" if bins else SAFE_PATH, "HOME": str(tmp),
-                   "TMPDIR": str(tmp), "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8",
-                   **dict(self.setup.env)}  # fmt: skip
-            argv = [SANDBOX_EXEC, "-p", mac_test_profile(str(tmp), self.shown),
-                    *self.setup.command, *request.targets]  # fmt: skip
-            outcome = run_keeping_tail(argv, str(work), env, self.setup.timeout_s,
-                                       OUTPUT_KEEP_BYTES)  # fmt: skip
-        return _report("macos-sandbox-exec", request, outcome)
+            env = {
+                "PATH": f"{bins}:{SAFE_PATH}" if bins else SAFE_PATH,
+                "HOME": str(tmp),
+                "TMPDIR": str(tmp),
+                "LANG": "en_US.UTF-8",
+                "LC_ALL": "en_US.UTF-8",
+                **dict(self.setup.env),
+            }
+            argv = [
+                SANDBOX_EXEC,
+                "-p",
+                mac_test_profile(str(tmp), self.shown),
+                *self.setup.command,
+                *request.targets,
+            ]
+            outcome = run_keeping_tail(
+                argv, str(work), env, self.setup.timeout_s, OUTPUT_KEEP_BYTES
+            )
+        return report("macos-sandbox-exec", request, outcome)
 
 
 class NoTests:

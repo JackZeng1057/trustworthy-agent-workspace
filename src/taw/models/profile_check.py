@@ -41,6 +41,7 @@ def summarize(report: ModelReport, place: str) -> dict[str, Any]:
         "verdict": worst if worst in RANK else "ok",
         "input_tokens": report.input_tokens,
         "where": place,
-        "checks": [{"name": c.name, "verdict": c.verdict, "detail": c.detail}
-                   for c in report.checks],
-    }  # fmt: skip
+        "checks": [
+            {"name": c.name, "verdict": c.verdict, "detail": c.detail} for c in report.checks
+        ],
+    }

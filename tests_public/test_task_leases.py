@@ -58,8 +58,9 @@ def test_a_running_task_keeps_its_lease_and_frees_it_at_the_end(tmp_path: Path) 
 
 
 def _paused(home: Path, workspace: Path) -> str:
-    first = open_runtime(home, model=ScriptedModel([
-        call("propose_file_write", path="new.md", content="hi\n")]))  # fmt: skip
+    first = open_runtime(
+        home, model=ScriptedModel([call("propose_file_write", path="new.md", content="hi\n")])
+    )
     contract = make_contract("write new.md", workspace_root=str(workspace), autonomy="propose")
     paused = run_contract(contract, first.deps, first.saver)
     (record,) = first.actions.listing(task_id=paused.task_id)

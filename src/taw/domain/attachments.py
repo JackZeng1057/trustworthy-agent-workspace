@@ -32,13 +32,28 @@ IMAGE_TOKENS = 1_000
 PAGE_TOKENS = 2_000
 
 TEXT_TYPES = {
-    ".txt": "text/plain", ".md": "text/markdown", ".log": "text/plain", ".csv": "text/csv",
-    ".json": "application/json", ".yaml": "text/yaml", ".yml": "text/yaml",
-    ".toml": "text/plain", ".xml": "text/xml", ".html": "text/html", ".py": "text/x-python",
-    ".js": "text/javascript", ".ts": "text/plain", ".sql": "text/plain", ".ini": "text/plain",
-}  # fmt: skip
-IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-               ".webp": "image/webp"}  # fmt: skip
+    ".txt": "text/plain",
+    ".md": "text/markdown",
+    ".log": "text/plain",
+    ".csv": "text/csv",
+    ".json": "application/json",
+    ".yaml": "text/yaml",
+    ".yml": "text/yaml",
+    ".toml": "text/plain",
+    ".xml": "text/xml",
+    ".html": "text/html",
+    ".py": "text/x-python",
+    ".js": "text/javascript",
+    ".ts": "text/plain",
+    ".sql": "text/plain",
+    ".ini": "text/plain",
+}
+IMAGE_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
 DOCUMENT_TYPES = {".pdf": "application/pdf"}
 _SIGNATURES = {
     "image/png": (b"\x89PNG\r\n\x1a\n",),

@@ -52,8 +52,9 @@ class ConversationStore:
 
     def create(self, title: str, workspace: str | None) -> Conversation:
         now = time.time()
-        conversation = Conversation(id=str(uuid.uuid4()), title=title, workspace=workspace,
-                                    created=now, updated=now)  # fmt: skip
+        conversation = Conversation(
+            id=str(uuid.uuid4()), title=title, workspace=workspace, created=now, updated=now
+        )
         with self._lock, self._conn:
             self._conn.execute(
                 "INSERT INTO conversations VALUES (?, ?, ?, ?, ?)",

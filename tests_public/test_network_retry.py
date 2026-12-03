@@ -42,9 +42,13 @@ def _run(rt: Runtime, workspace: Path) -> tuple[str, str, list[str]]:
 def test_a_call_cut_by_the_network_is_tried_again(
     runtime: Callable[[ScriptedModel], Runtime], workspace: Path
 ) -> None:
-    model = ScriptedModel([failing(APIConnectionError("Connection error.")),
-                           failing(ConnectionResetError("reset by peer")),
-                           answer("back online")])  # fmt: skip
+    model = ScriptedModel(
+        [
+            failing(APIConnectionError("Connection error.")),
+            failing(ConnectionResetError("reset by peer")),
+            answer("back online"),
+        ]
+    )
     status, text, events = _run(runtime(model), workspace)
     assert (status, text) == ("completed", "back online")
     assert events.count("model.retrying") == 2 and "model.failed" not in events

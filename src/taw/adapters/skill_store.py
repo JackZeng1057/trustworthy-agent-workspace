@@ -44,9 +44,14 @@ class SqliteSkillStore:
         with self._lock, self._conn:
             self._conn.execute(
                 "INSERT OR REPLACE INTO skill_proposals VALUES (?, ?, ?, ?, ?)",
-                (proposal.id, proposal.draft.task_id, proposal.status, proposal.created,
-                 proposal.model_dump_json()),
-            )  # fmt: skip
+                (
+                    proposal.id,
+                    proposal.draft.task_id,
+                    proposal.status,
+                    proposal.created,
+                    proposal.model_dump_json(),
+                ),
+            )
 
     def get_proposal(self, proposal_id: str) -> SkillProposal | None:
         with self._lock:

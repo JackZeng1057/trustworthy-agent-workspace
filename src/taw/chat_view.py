@@ -188,8 +188,13 @@ def step_line(event: Event) -> str | None:
 
 def status_label(event: Event) -> str | None:
     """What the spinner says while waiting after this event."""
-    if event.type in {"run.started", "model.requested", "tool.completed", "context.compacted",
-                      "action.resolved"}:  # fmt: skip
+    if event.type in {
+        "run.started",
+        "model.requested",
+        "tool.completed",
+        "context.compacted",
+        "action.resolved",
+    }:
         return "正在思考"
     if event.type == "tool.called":
         return "正在执行"
@@ -221,12 +226,14 @@ def context_panel(last_input: int, limit: int, turns: int, color: bool) -> str:
     meter = "█" * filled + "░" * (20 - filled)
     health = "空间充足" if share < 0.5 else "用了一半以上" if share < 0.85 else "接近上限"
     tone = "green" if share < 0.5 else "amber" if share < 0.85 else "red"
-    return "\n".join([
-        f"上下文  {paint(meter, tone, color)}  {share * 100:.1f}%  {health}",
-        f"  最近一次请求 {tokens(last_input)} / {tokens(limit)} Token",
-        f"  对话里记着 {turns} 轮问答（最多 8 轮，只带问题和回答）",
-        "  快满时安全网会收起旧的只读工具结果，需要时 Agent 会重新读取",
-    ])  # fmt: skip
+    return "\n".join(
+        [
+            f"上下文  {paint(meter, tone, color)}  {share * 100:.1f}%  {health}",
+            f"  最近一次请求 {tokens(last_input)} / {tokens(limit)} Token",
+            f"  对话里记着 {turns} 轮问答（最多 8 轮，只带问题和回答）",
+            "  快满时安全网会收起旧的只读工具结果，需要时 Agent 会重新读取",
+        ]
+    )
 
 
 class Spinner:

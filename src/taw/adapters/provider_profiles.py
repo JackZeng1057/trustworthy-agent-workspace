@@ -119,10 +119,15 @@ def detail(name: str) -> dict[str, object]:
     """A profile's settings for the edit form; the key itself never leaves this module."""
     values, brief = read_profile(name), summary(name)
     limit = values.get("TAW_MODEL_CONTEXT_LIMIT_TOKENS", "")
-    return {"name": name, "base_url": values.get("TAW_PROVIDER_BASE_URL", ""),
-            "protocol": brief.protocol, "models": list(brief.models),
-            "default_model": brief.default_model, "has_key": brief.has_key,
-            "context_limit": int(limit) if limit.isdigit() else None}  # fmt: skip
+    return {
+        "name": name,
+        "base_url": values.get("TAW_PROVIDER_BASE_URL", ""),
+        "protocol": brief.protocol,
+        "models": list(brief.models),
+        "default_model": brief.default_model,
+        "has_key": brief.has_key,
+        "context_limit": int(limit) if limit.isdigit() else None,
+    }
 
 
 def use_profile(name: str, via: str = "terminal", *, record: bool = True) -> ProviderConfig:

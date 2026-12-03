@@ -57,12 +57,16 @@ class ProfileRequest(BaseModel):
     def changes(self) -> dict[str, str | None]:
         listed = ",".join(m.strip() for m in self.models if m.strip()) if self.models else None
         return {
-            "TAW_PROVIDER_BASE_URL": self.base_url, "TAW_MODEL_PROTOCOL": self.protocol,
-            "TAW_API_KEY": self.api_key or None, "TAW_MODELS": listed,
-            "TAW_MODEL": self.default_model, "TAW_HARNESS_MODEL": self.default_model,
-            "TAW_MODEL_CONTEXT_LIMIT_TOKENS": str(self.context_limit) if self.context_limit
+            "TAW_PROVIDER_BASE_URL": self.base_url,
+            "TAW_MODEL_PROTOCOL": self.protocol,
+            "TAW_API_KEY": self.api_key or None,
+            "TAW_MODELS": listed,
+            "TAW_MODEL": self.default_model,
+            "TAW_HARNESS_MODEL": self.default_model,
+            "TAW_MODEL_CONTEXT_LIMIT_TOKENS": str(self.context_limit)
+            if self.context_limit
             else None,
-        }  # fmt: skip
+        }
 
 
 class IdentifyRequest(BaseModel):
@@ -79,15 +83,23 @@ def identify_view(request: IdentifyRequest) -> dict[str, Any]:
     shape is read; checked, the first candidate that accepts it and its model list."""
     found = guess(request.api_key)
     listed = [{"id": c, "label": PRESET_BY_ID[c]["label"]} for c in found.candidates]
-    view: dict[str, Any] = {"candidates": listed, "certain": found.certain,
-                            "addresses": addresses(found.candidates), "found": None}  # fmt: skip
+    view: dict[str, Any] = {
+        "candidates": listed,
+        "certain": found.certain,
+        "addresses": addresses(found.candidates),
+        "found": None,
+    }
     if request.check and found.candidates:
         result = confirm(request.api_key, found.candidates)
         if result:
             preset = PRESET_BY_ID[result.preset]
-            view["found"] = {"preset": result.preset, "base_url": result.base_url,
-                             "protocol": preset["protocol"], "models": list(result.models[:200]),
-                             "tried": list(result.tried)}  # fmt: skip
+            view["found"] = {
+                "preset": result.preset,
+                "base_url": result.base_url,
+                "protocol": preset["protocol"],
+                "models": list(result.models[:200]),
+                "tried": list(result.tried),
+            }
     return view
 
 

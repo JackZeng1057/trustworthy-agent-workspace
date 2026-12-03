@@ -25,9 +25,16 @@ from taw.domain.messages import ToolCall, Usage
 
 REASONING = "reasoning_content"
 # host fragment -> maker, for the request options that differ (first match wins)
-_MAKERS = (("deepseek.com", "deepseek"), ("dashscope", "dashscope"), ("moonshot", "moonshot"),
-           ("bigmodel.cn", "zhipu"), ("z.ai", "zhipu"), ("siliconflow", "siliconflow"),
-           ("openrouter.ai", "openrouter"), ("api.openai.com", "openai"))  # fmt: skip
+_MAKERS = (
+    ("deepseek.com", "deepseek"),
+    ("dashscope", "dashscope"),
+    ("moonshot", "moonshot"),
+    ("bigmodel.cn", "zhipu"),
+    ("z.ai", "zhipu"),
+    ("siliconflow", "siliconflow"),
+    ("openrouter.ai", "openrouter"),
+    ("api.openai.com", "openai"),
+)
 REASONING_FIELDS = (REASONING, "reasoning")
 _FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
 _TAGGED = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.DOTALL)

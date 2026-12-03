@@ -115,8 +115,11 @@ def forget(session: Session, arg: str) -> None:
 def _decide(session: Session, approve: bool, prefix: str) -> None:
     memory = session.runtime.memory
     actor = session.runtime.actor
-    matches = [p for p in memory.proposals(status="proposed") if prefix
-               and p.id.startswith(prefix) and memory.visible(actor, p.draft.scope)]  # fmt: skip
+    matches = [
+        p
+        for p in memory.proposals(status="proposed")
+        if prefix and p.id.startswith(prefix) and memory.visible(actor, p.draft.scope)
+    ]
     if len(matches) != 1:
         session.say("没找到这条待定的记忆（或编号不唯一）。", "red")
     elif approve:

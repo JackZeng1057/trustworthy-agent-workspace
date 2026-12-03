@@ -47,29 +47,33 @@ class SqliteOrchestrationStore:
             )
         return execution_id
 
-    def finished(self, execution_id: str, status: str, result: OrchestrationResult | None,
-                 error: str = "") -> None:  # fmt: skip
+    def finished(
+        self, execution_id: str, status: str, result: OrchestrationResult | None, error: str = ""
+    ) -> None:
         body = result.model_dump_json() if result else json.dumps({"error": error[:2_000]})
         with self._lock, self._conn:
             self._conn.execute(
                 "UPDATE orchestration_executions SET status = ?, result = ?, updated = ? "
-                "WHERE id = ?", (status, body, time.time(), execution_id),
-            )  # fmt: skip
+                "WHERE id = ?",
+                (status, body, time.time(), execution_id),
+            )
 
     def get(self, execution_id: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._conn.execute(
                 "SELECT id, status, plan, result, created, updated FROM orchestration_executions "
-                "WHERE id = ?", (execution_id,),
-            ).fetchone()  # fmt: skip
+                "WHERE id = ?",
+                (execution_id,),
+            ).fetchone()
         return _record(row) if row else None
 
     def listing(self, limit: int = 100) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT id, status, plan, result, created, updated FROM orchestration_executions "
-                "ORDER BY created DESC, id LIMIT ?", (limit,),
-            ).fetchall()  # fmt: skip
+                "ORDER BY created DESC, id LIMIT ?",
+                (limit,),
+            ).fetchall()
         return [_record(row) for row in rows]
 
     def close(self) -> None:
@@ -78,6 +82,11 @@ class SqliteOrchestrationStore:
 
 def _record(row: tuple[Any, ...]) -> dict[str, Any]:
     execution_id, status, plan, result, created, updated = row
-    return {"id": execution_id, "status": status, "plan": json.loads(plan),
-            "result": json.loads(result) if result else None,
-            "created": created, "updated": updated}  # fmt: skip
+    return {
+        "id": execution_id,
+        "status": status,
+        "plan": json.loads(plan),
+        "result": json.loads(result) if result else None,
+        "created": created,
+        "updated": updated,
+    }

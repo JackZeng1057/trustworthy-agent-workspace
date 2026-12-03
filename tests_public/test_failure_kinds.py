@@ -55,10 +55,12 @@ def _fails_with(error: Exception) -> Callable[[ModelRequest], ModelResponse]:
 
 @pytest.mark.parametrize(
     ("error", "benched"),
-    [(APIStatusError("Incorrect API key provided", 401), True),  # a relay may grant some models
-     (APIStatusError("This model does not support images", 400), False),
-     (APIStatusError("Bad gateway", 502), True)],
-)  # fmt: skip
+    [
+        (APIStatusError("Incorrect API key provided", 401), True),  # a relay may grant some models
+        (APIStatusError("This model does not support images", 400), False),
+        (APIStatusError("Bad gateway", 502), True),
+    ],
+)
 def test_a_model_is_benched_only_for_its_own_failures_and_the_person_is_told_what_to_do(
     runtime: Callable[[ScriptedModel], Runtime],
     workspace: Path,

@@ -28,8 +28,10 @@ def _stats(profile: EvalProfile) -> str:
     quality = "没人评过" if profile.mean_quality is None else f"好评 {profile.mean_quality:.0%}"
     counted = "" if profile.samples >= MIN_SAMPLES else f"（不满 {MIN_SAMPLES} 次，暂不参与选择）"
     done = f"完成 {profile.completion_rate:.0%}"
-    return (f"{KINDS[profile.category]}：{profile.samples} 次{counted} · {done} · {quality}"
-            f" · 综合分 {profile.utility:.2f}")  # fmt: skip
+    return (
+        f"{KINDS[profile.category]}：{profile.samples} 次{counted} · {done} · {quality}"
+        f" · 综合分 {profile.utility:.2f}"
+    )
 
 
 def table(fabric: ModelFabric, pinned: str | None) -> list[str]:
@@ -37,13 +39,21 @@ def table(fabric: ModelFabric, pinned: str | None) -> list[str]:
     lines = []
     evals = fabric.eval_profiles()
     for profile in fabric.profiles():
-        marks = [m for m, on in (("默认", profile.id == fabric.default_model),
-                                 ("已固定", profile.id == pinned),
-                                 ("暂时不可用", not profile.healthy)) if on]  # fmt: skip
+        marks = [
+            m
+            for m, on in (
+                ("默认", profile.id == fabric.default_model),
+                ("已固定", profile.id == pinned),
+                ("暂时不可用", not profile.healthy),
+            )
+            if on
+        ]
         where = "本机" if profile.location == "local" else "云端"
         tools = "" if profile.tool_calling == "supported" else " · 不支持工具"
-        lines.append(f"  {profile.id}  {where} · 上下文 {profile.context_limit_tokens:,}{tools}"
-                     f"{'  [' + '，'.join(marks) + ']' if marks else ''}")  # fmt: skip
+        lines.append(
+            f"  {profile.id}  {where} · 上下文 {profile.context_limit_tokens:,}{tools}"
+            f"{'  [' + '，'.join(marks) + ']' if marks else ''}"
+        )
         mine = [e for e in evals if e.model_id == profile.id]
         lines += [f"      {_stats(e)}" for e in mine] or ["      还没有运行记录"]
         for kind, value in fabric.regrets(profile.id).items():

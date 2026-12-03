@@ -17,15 +17,23 @@ from taw.chat_view import Spinner, pad
 from taw.domain.capsule import CapsuleRefused, WorkCapsule, compared
 from taw.domain.contract import on_behalf_of
 from taw.harness.graph import run_contract
-from taw.runtime import home_dir
+from taw.runtime_settings import home_dir
 
 if TYPE_CHECKING:
     from taw.chat_session import Session
 
-_LABELS = {"model": "模型", "status": "结果", "input tokens": "输入 Token",
-           "uncached input": "未命中缓存", "output tokens": "输出 Token", "model calls": "模型调用",
-           "tool calls": "工具调用", "seconds": "用时（秒）", "answer chars": "回答字数",
-           "output check failures": "输出检查未过"}  # fmt: skip
+_LABELS = {
+    "model": "模型",
+    "status": "结果",
+    "input tokens": "输入 Token",
+    "uncached input": "未命中缓存",
+    "output tokens": "输出 Token",
+    "model calls": "模型调用",
+    "tool calls": "工具调用",
+    "seconds": "用时（秒）",
+    "answer chars": "回答字数",
+    "output check failures": "输出检查未过",
+}
 
 
 def _home() -> Path:
@@ -45,8 +53,10 @@ def capsule(session: Session, arg: str) -> None:
     save(packed, target)
     files = len(packed.evidence.files_read)
     session.say(f"已保存工作胶囊：{target}", "dim")
-    session.say(f"  结果 {packed.outcome.status} · 模型 {packed.outcome.model or '-'} · "
-                f"读过 {files} 个文件 · 校验码 {packed.content_hash[:12]}…")  # fmt: skip
+    session.say(
+        f"  结果 {packed.outcome.status} · 模型 {packed.outcome.model or '-'} · "
+        f"读过 {files} 个文件 · 校验码 {packed.content_hash[:12]}…"
+    )
     session.say("  不含密钥和工具输出；用 /rerun 模型名 路径 换模型重跑。", "dim")
 
 

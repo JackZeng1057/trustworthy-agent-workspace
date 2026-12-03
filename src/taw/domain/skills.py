@@ -137,9 +137,15 @@ class PublishedSkill(BaseModel):
     created: float
 
     def as_skill(self) -> Skill:
-        return Skill(name=self.name, title=self.title, description=self.description,
-                     instructions=self.instructions, keywords=self.keywords,
-                     source="published", origin=f"v{self.version}")  # fmt: skip
+        return Skill(
+            name=self.name,
+            title=self.title,
+            description=self.description,
+            instructions=self.instructions,
+            keywords=self.keywords,
+            source="published",
+            origin=f"v{self.version}",
+        )
 
 
 class Selection(BaseModel):

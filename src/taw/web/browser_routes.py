@@ -46,8 +46,9 @@ def _policy(runtime: Runtime) -> BrowserPolicy:
 def _execute(runtime: Runtime, request: ExecuteRequest, who: str) -> dict[str, Any]:
     """Authorize, write the run to the ledger, run it, and record how it ended."""
     if runtime.enterprise is not None:  # a person's plan may click and type (5.22.1)
-        runtime.enterprise.require(who, "executor:execute", "browser:plan",
-                                   runtime.enterprise.network())  # fmt: skip
+        runtime.enterprise.require(
+            who, "executor:execute", "browser:plan", runtime.enterprise.network()
+        )
     ledger = runtime.browser_ledger
     if not runtime.browser.ready or ledger is None:
         raise HTTPException(409, f"Browser is not set up: {runtime.browser.reason}")
@@ -62,8 +63,13 @@ def _execute(runtime: Runtime, request: ExecuteRequest, who: str) -> dict[str, A
         ledger.finished(execution_id, error=str(error))
         raise _refused(error) from error
     ledger.finished(execution_id, final_url=view.final_url)
-    return {"execution_id": execution_id, "status": "succeeded", "final_url": view.final_url,
-            "title": view.title, "text": view.text[:PAGE_CHARS]}  # fmt: skip
+    return {
+        "execution_id": execution_id,
+        "status": "succeeded",
+        "final_url": view.final_url,
+        "title": view.title,
+        "text": view.text[:PAGE_CHARS],
+    }
 
 
 def mount_browser(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None:
@@ -97,10 +103,13 @@ def _mount_reading(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None
     @app.get("/browser/status", dependencies=guarded)
     def status() -> dict[str, Any]:
         found = runtime.browser
-        return {"ready": found.ready, "reason": found.reason,
-                "allowed_origins": sorted(found.policy.allowed) if found.policy else [],
-                "driver_configured": found.driver is not None,
-                "mutation_approval_required": True}  # fmt: skip
+        return {
+            "ready": found.ready,
+            "reason": found.reason,
+            "allowed_origins": sorted(found.policy.allowed) if found.policy else [],
+            "driver_configured": found.driver is not None,
+            "mutation_approval_required": True,
+        }
 
     ledger = runtime.browser_ledger
     if ledger is None:

@@ -80,8 +80,10 @@ def _list(say: Say) -> None:
         mark = "▶" if name == using else " "
         changed = "，网页上改过、未存回" if name == using and edited(name) else ""
         key = "有密钥" if info.has_key else "无密钥"
-        say(f" {mark} {name:<14} {info.host} · {info.protocol} · 默认 {info.default_model}"
-            f" · {len(info.models)} 个模型 · {key}{changed}")  # fmt: skip
+        say(
+            f" {mark} {name:<14} {info.host} · {info.protocol} · 默认 {info.default_model}"
+            f" · {len(info.models)} 个模型 · {key}{changed}"
+        )
     if not using:
         say("当前设置不属于任何档案；/provider save 名称 可以把它存下来。", "dim")
 

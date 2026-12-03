@@ -173,8 +173,9 @@ class NoTeams:
 
     def access(self, actor: str, scope: str, classification: str | None) -> None:
         if is_team(scope) or scope.startswith(PERSON_PREFIX):
-            raise MemoryRefused("invalid", "Team and per-person notes need enterprise features "
-                                "(enterprise.json)")  # fmt: skip
+            raise MemoryRefused(
+                "invalid", "Team and per-person notes need enterprise features (enterprise.json)"
+            )
 
     def readable(self, scope: str, classification: str | None) -> bool:
         return not (is_team(scope) or scope.startswith(PERSON_PREFIX))
@@ -243,11 +244,14 @@ def select(memories: list[Memory], objective: str, now: float) -> Recall:
     """Pick what fits the budget: standing instructions first, then what matches the request."""
     live = [m for m in memories if m.live(now)]
     query = terms(objective)
-    standing = sorted((m for m in live if m.kind == "procedural"),
-                      key=lambda m: (-m.confidence, -m.created, m.id))  # fmt: skip
+    standing = sorted(
+        (m for m in live if m.kind == "procedural"), key=lambda m: (-m.confidence, -m.created, m.id)
+    )
     others = [m for m in live if m.kind != "procedural"]
-    matching = sorted((m for m in others if relevance(query, m) >= MIN_RELEVANCE),
-                      key=lambda m: (-score(query, m, now), m.id))  # fmt: skip
+    matching = sorted(
+        (m for m in others if relevance(query, m) >= MIN_RELEVANCE),
+        key=lambda m: (-score(query, m, now), m.id),
+    )
     used, always, relevant = 0, [], []
     for memory in standing:
         if used + len(memory.content) <= RECALL_BUDGET_CHARS:
@@ -257,8 +261,9 @@ def select(memories: list[Memory], objective: str, now: float) -> Recall:
         if used + len(memory.content) <= RECALL_BUDGET_CHARS:
             relevant.append(memory)
             used += len(memory.content)
-    return Recall(always=tuple(always), relevant=tuple(relevant),
-                  left_out=len(others) - len(relevant))  # fmt: skip
+    return Recall(
+        always=tuple(always), relevant=tuple(relevant), left_out=len(others) - len(relevant)
+    )
 
 
 _LABEL = {"procedural": "do", "semantic": "fact", "episodic": "earlier"}

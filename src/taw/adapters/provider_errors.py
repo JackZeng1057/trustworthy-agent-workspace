@@ -47,14 +47,14 @@ SERVER_ERROR = 500
 COOLS_DOWN = frozenset({"busy", "auth", "model", "other"})
 HINTS = {
     "credit": "余额或额度用完了：充值后再试，或者用 taw provider add 存一个别的服务商，"
-              "TAW 会在余额不足时自动换过去。",
+    "TAW 会在余额不足时自动换过去。",
     "auth": "服务商拒绝了密钥：检查密钥有没有输错、过期、被删除，或者没有这个模型的权限。",
     "model": "服务商说没有这个模型：检查模型名（taw provider show 名称），或换一个模型。",
     "request": "服务商不接受这次请求：可能是这个模型不支持某项内容（如图片、PDF），或内容太长。"
-               "换个模型或去掉附件再试。",
+    "换个模型或去掉附件再试。",
     "network": "连不上服务商，已经等了约一分钟并重试过：检查网络或代理后，从断点继续。",
     "busy": "服务商繁忙、限流或出错：过一会儿再试；TAW 接下来 5 分钟会尽量用别的模型。",
-}  # fmt: skip
+}
 
 
 def network_failure(error: BaseException) -> bool:
@@ -81,6 +81,9 @@ def failure_kind(error: BaseException) -> str:
         or (isinstance(status, int) and status >= SERVER_ERROR)
     ):
         return "busy"
-    by_status = {**dict.fromkeys(UNAUTHORIZED, "auth"), NO_SUCH_MODEL: "model",
-                 **dict.fromkeys(REFUSED_REQUEST, "request")}  # fmt: skip
+    by_status = {
+        **dict.fromkeys(UNAUTHORIZED, "auth"),
+        NO_SUCH_MODEL: "model",
+        **dict.fromkeys(REFUSED_REQUEST, "request"),
+    }
     return by_status.get(status, "other") if isinstance(status, int) else "other"

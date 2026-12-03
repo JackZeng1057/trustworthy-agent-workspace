@@ -10,9 +10,30 @@ from pathlib import Path
 from taw.domain.tools import ToolFailure
 
 TEXT_EXTENSIONS = frozenset(
-    {".md", ".txt", ".log", ".csv", ".json", ".yaml", ".yml", ".toml", ".py", ".ts", ".js",
-     ".tsx", ".vue", ".html", ".css", ".sql", ".sh", ".ini", ".cfg", ".xml", ".rst"}
-)  # fmt: skip
+    {
+        ".md",
+        ".txt",
+        ".log",
+        ".csv",
+        ".json",
+        ".yaml",
+        ".yml",
+        ".toml",
+        ".py",
+        ".ts",
+        ".js",
+        ".tsx",
+        ".vue",
+        ".html",
+        ".css",
+        ".sql",
+        ".sh",
+        ".ini",
+        ".cfg",
+        ".xml",
+        ".rst",
+    }
+)
 MAX_FILES = 2_000
 WALK_FILES = 20_000  # one directory's listing: names only, so a large repository fits
 COUNT_SAMPLE = 20
@@ -36,8 +57,10 @@ class Workspace:
         if candidate != self.root and self.root not in candidate.parents:
             raise ToolFailure(f"Path is outside the workspace: {relative_path}")
         if candidate.is_dir():  # a cheap hint: the model meant a folder as a file
-            raise ToolFailure(f"{relative_path} is a directory, not a file: list it with "
-                              "list_workspace_files or search it with count_lines")  # fmt: skip
+            raise ToolFailure(
+                f"{relative_path} is a directory, not a file: list it with "
+                "list_workspace_files or search it with count_lines"
+            )
         if not candidate.is_file():
             raise ToolFailure(f"Not a file in the workspace: {relative_path}")
         return candidate
@@ -147,17 +170,29 @@ class Workspace:
         files = self.files_under(directory)
         for item in files:
             lines = self._text_lines(str(item["path"]))
-            numbers = [n for n, line in enumerate(lines, start=1)
-                       if wanted in (line.casefold() if ignore_case else line)]  # fmt: skip
+            numbers = [
+                n
+                for n, line in enumerate(lines, start=1)
+                if wanted in (line.casefold() if ignore_case else line)
+            ]
             if numbers:
-                hits.append({"path": item["path"], "matching_lines": len(numbers),
-                             "line_numbers": numbers[:DIR_HIT_LINES],
-                             "first": lines[numbers[0] - 1].strip()[:160]})  # fmt: skip
+                hits.append(
+                    {
+                        "path": item["path"],
+                        "matching_lines": len(numbers),
+                        "line_numbers": numbers[:DIR_HIT_LINES],
+                        "first": lines[numbers[0] - 1].strip()[:160],
+                    }
+                )
         shown = hits[:DIR_HIT_FILES]
         result: dict[str, object] = {
-            "path": directory, "contains": needle, "ignore_case": ignore_case,
+            "path": directory,
+            "contains": needle,
+            "ignore_case": ignore_case,
             "matching_lines": sum(int(str(h["matching_lines"])) for h in hits),
-            "matching_files": len(hits), "files": shown}  # fmt: skip
+            "matching_files": len(hits),
+            "files": shown,
+        }
         if len(files) >= WALK_FILES:  # a partial count must not read as the whole one
             result["note"] = f"Only the first {WALK_FILES} files were searched; give a deeper path."
         return result

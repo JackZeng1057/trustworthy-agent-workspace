@@ -107,10 +107,12 @@ def test_autonomy_levels(tmp_path: Path, workspace: Path) -> None:
 def test_a_run_pauses_and_the_model_cannot_approve_its_own_change(
     runtime: Callable[[ScriptedModel], Runtime], workspace: Path
 ) -> None:
-    model = ScriptedModel([
-        call("propose_file_write", path="notes.md", content="new text\n"),
-        answer("done"),
-    ])  # fmt: skip
+    model = ScriptedModel(
+        [
+            call("propose_file_write", path="notes.md", content="new text\n"),
+            answer("done"),
+        ]
+    )
     rt = runtime(model)
     contract = make_contract("rewrite notes", workspace_root=str(workspace), autonomy="propose")
     paused = run_contract(contract, rt.deps, rt.saver)
@@ -165,9 +167,14 @@ def test_the_terminal_approves_only_what_it_showed_in_full(tmp_path: Path, works
 
 @pytest.mark.parametrize(
     ("path", "hinted"),
-    [("test_repro.py", True), ("tests/reproduce_bug.py", True), ("check_repro.py", True),
-     ("notes.md", False), ("tests/test_views.py", False)],
-)  # fmt: skip
+    [
+        ("test_repro.py", True),
+        ("tests/reproduce_bug.py", True),
+        ("check_repro.py", True),
+        ("notes.md", False),
+        ("tests/test_views.py", False),
+    ],
+)
 def test_a_one_off_test_file_is_pointed_at_scratch_files(
     runtime: Callable[[ScriptedModel], Runtime], workspace: Path, path: str, hinted: bool
 ) -> None:

@@ -66,8 +66,11 @@ def _skill_files(root: Path) -> list[str]:
         base = root / directory
         if base.is_symlink() or not base.is_dir():
             continue
-        found += [f"{directory}/{entry.name}/SKILL.md" for entry in base.iterdir()
-                  if entry.is_dir() and not entry.is_symlink()]  # fmt: skip
+        found += [
+            f"{directory}/{entry.name}/SKILL.md"
+            for entry in base.iterdir()
+            if entry.is_dir() and not entry.is_symlink()
+        ]
     return sorted(found)[:MAX_SKILL_FILES]
 
 
@@ -85,11 +88,17 @@ def project_skills(workspace_root: str | None) -> list[Skill]:
         folder = source.split("/")[-2]
         name = fields.get("name") or folder
         words = fields.get("keywords", "").replace(",", " ").split()
-        skills.append(Skill(
-            name=name[:48], title=name[:80], description=fields.get("description", "")[:300],
-            instructions=body or "(empty)", keywords=(*words, *folder.split("-")),
-            source="project", origin=source,
-        ))  # fmt: skip
+        skills.append(
+            Skill(
+                name=name[:48],
+                title=name[:80],
+                description=fields.get("description", "")[:300],
+                instructions=body or "(empty)",
+                keywords=(*words, *folder.split("-")),
+                source="project",
+                origin=source,
+            )
+        )
     return skills
 
 

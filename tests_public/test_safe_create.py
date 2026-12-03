@@ -24,11 +24,25 @@ def create(tmp_path: Path, root: Path, path: str) -> ActionRecord:
 
 @pytest.mark.parametrize(
     "path",
-    ["json.py", "conftest.py", "src/pkg/sitecustomize.py", "scripts/run.sh",
-     ".github/workflows/x.yml", ".vscode/tasks.json", ".devcontainer/devcontainer.json",
-     "package.json", "pyproject.toml", "Makefile.md.py", "AGENTS.md", "docs/CLAUDE.md",
-     ".cursor/rules.md", "requirements.txt", "requirements-dev.txt", "notes.md."],
-)  # fmt: skip
+    [
+        "json.py",
+        "conftest.py",
+        "src/pkg/sitecustomize.py",
+        "scripts/run.sh",
+        ".github/workflows/x.yml",
+        ".vscode/tasks.json",
+        ".devcontainer/devcontainer.json",
+        "package.json",
+        "pyproject.toml",
+        "Makefile.md.py",
+        "AGENTS.md",
+        "docs/CLAUDE.md",
+        ".cursor/rules.md",
+        "requirements.txt",
+        "requirements-dev.txt",
+        "notes.md.",
+    ],
+)
 def test_code_config_and_steering_files_wait_for_a_person(
     tmp_path: Path, workspace: Path, path: str
 ) -> None:

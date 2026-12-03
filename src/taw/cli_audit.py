@@ -15,7 +15,7 @@ from taw.adapters.enterprise_file import load_enterprise
 from taw.adapters.enterprise_store import SqliteDecisionStore
 from taw.domain.audit import LOCAL_ORGANIZATION, AuditBroken, since_of
 from taw.enterprise.service import Enterprise, EnterpriseDenied
-from taw.runtime import home_dir
+from taw.runtime_settings import home_dir
 
 USAGE = "taw enterprise audit export 绝对路径 [--since 2026-11-01] | verify 路径"
 
@@ -54,8 +54,10 @@ def _export(path: Path, since: float) -> int:
     organization = organization_for_export(home)
     done = export(path, read_audit(home / "taw.sqlite", since), organization)
     tail = done.tail
-    print(f"追加 {done.appended} 条，文件里共 {tail.count} 条（{tail.first_at or '—'} 到 "
-          f"{tail.last_at or '—'}）。")  # fmt: skip
+    print(
+        f"追加 {done.appended} 条，文件里共 {tail.count} 条（{tail.first_at or '—'} 到 "
+        f"{tail.last_at or '—'}）。"
+    )
     print(f"最后一行的哈希：{tail.last_hash}（另存一份，可查出末尾被截掉）")
     return 0
 

@@ -50,13 +50,19 @@ class SkillService:
 
     def packs(self) -> list[tuple[Pack, bool]]:
         switches = self._store.pack_switches()
-        return [(pack, switches.get(pack.id, True) and self.pack_allowed(pack.id))
-                for pack in (*PACKS, *self.extra_packs())]  # fmt: skip
+        return [
+            (pack, switches.get(pack.id, True) and self.pack_allowed(pack.id))
+            for pack in (*PACKS, *self.extra_packs())
+        ]
 
     def catalog(self, workspace_root: str | None, principal: str | None = None) -> list[Skill]:
         """Skills of the enabled packs, the active approved ones, and the workspace's own."""
-        packed = [skill for pack, on in self.packs() if on and self.may_use(pack, principal)
-                  for skill in pack.skills]  # fmt: skip
+        packed = [
+            skill
+            for pack, on in self.packs()
+            if on and self.may_use(pack, principal)
+            for skill in pack.skills
+        ]
         return [*packed, *(s.as_skill() for s in self.active()), *project_skills(workspace_root)]
 
     def select(
@@ -97,10 +103,14 @@ class SkillService:
                 if pending.proposal_hash == digest:
                     return pending
             proposal = SkillProposal(
-                id=str(uuid.uuid4()), draft=draft, proposal_hash=digest, status="proposed",
-                proposed_by=proposed_by, replaces=current.version if current else None,
+                id=str(uuid.uuid4()),
+                draft=draft,
+                proposal_hash=digest,
+                status="proposed",
+                proposed_by=proposed_by,
+                replaces=current.version if current else None,
                 created=self._now(),
-            )  # fmt: skip
+            )
             self._store.save_proposal(proposal)
         return proposal
 
@@ -134,15 +144,29 @@ class SkillService:
                 self._store.save_skill(current.model_copy(update={"status": "superseded"}))
             known = self._store.versions(draft.name)
             skill = PublishedSkill(
-                name=draft.name, version=(known[0].version + 1) if known else 1,
-                title=draft.title, description=draft.description, instructions=draft.instructions,
-                keywords=draft.keywords, status="active", content_hash=proposal.proposal_hash,
-                proposal_id=proposal.id, approved_by=actor, created=now,
-            )  # fmt: skip
+                name=draft.name,
+                version=(known[0].version + 1) if known else 1,
+                title=draft.title,
+                description=draft.description,
+                instructions=draft.instructions,
+                keywords=draft.keywords,
+                status="active",
+                content_hash=proposal.proposal_hash,
+                proposal_id=proposal.id,
+                approved_by=actor,
+                created=now,
+            )
             self._store.save_skill(skill)
-            self._store.save_proposal(proposal.model_copy(update={
-                "status": "published", "decided_by": actor, "decided": now,
-                "version": skill.version}))  # fmt: skip
+            self._store.save_proposal(
+                proposal.model_copy(
+                    update={
+                        "status": "published",
+                        "decided_by": actor,
+                        "decided": now,
+                        "version": skill.version,
+                    }
+                )
+            )
         return skill
 
     def reject(self, proposal_id: str, actor: str) -> SkillProposal:
@@ -153,8 +177,9 @@ class SkillService:
                 return proposal
             if proposal.status != "proposed":
                 raise SkillRefused("transition", f"Cannot reject from {proposal.status}")
-            rejected = proposal.model_copy(update={"status": "rejected", "decided_by": actor,
-                                                   "decided": self._now()})  # fmt: skip
+            rejected = proposal.model_copy(
+                update={"status": "rejected", "decided_by": actor, "decided": self._now()}
+            )
             self._store.save_proposal(rejected)
         return rejected
 

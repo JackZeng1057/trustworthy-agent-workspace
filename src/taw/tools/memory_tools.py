@@ -75,29 +75,45 @@ def _full_id(context: ToolContext, short: str | None) -> str | None:
 def _propose(args: ProposeInput, context: ToolContext) -> Any:
     if context.memory is None:
         raise ToolFailure("This task has no memory")
-    draft = MemoryDraft(kind=args.kind, scope=_scope(context, args.scope), content=args.content,
-                        source=args.source, supersedes=_full_id(context, args.replaces),
-                        task_id=context.task_id)  # fmt: skip
+    draft = MemoryDraft(
+        kind=args.kind,
+        scope=_scope(context, args.scope),
+        content=args.content,
+        source=args.source,
+        supersedes=_full_id(context, args.replaces),
+        task_id=context.task_id,
+    )
     try:
         proposal = context.memory.propose(draft, PROPOSER)
     except MemoryRefused as error:
         raise ToolFailure(str(error)) from error
     note = "Filed for the user's review. It is not in effect until they approve."
-    return {"proposal_id": proposal.id, "status": proposal.status, "kind": args.kind,
-            "content": proposal.draft.content, "note": note}  # fmt: skip
+    return {
+        "proposal_id": proposal.id,
+        "status": proposal.status,
+        "kind": args.kind,
+        "content": proposal.draft.content,
+        "note": note,
+    }
 
 
 def _view(memory: Memory) -> dict[str, Any]:
-    return {"id": memory.id[:8], "kind": memory.kind, "content": memory.content,
-            "source": memory.source}  # fmt: skip
+    return {
+        "id": memory.id[:8],
+        "kind": memory.kind,
+        "content": memory.content,
+        "source": memory.source,
+    }
 
 
 def _recall(args: RecallInput, context: ToolContext) -> Any:
     if context.memory is None:
         raise ToolFailure("This task has no memory")
     found = context.memory.search(context.scopes, args.query, args.top_k)
-    return {"notes": [_view(m) for m in found],
-            "note": "Approved earlier and possibly outdated; files win over them."}  # fmt: skip
+    return {
+        "notes": [_view(m) for m in found],
+        "note": "Approved earlier and possibly outdated; files win over them.",
+    }
 
 
 _PROPOSE = (
@@ -108,8 +124,18 @@ _RECALL = "Look up notes the user approved earlier (facts and past events) by to
 
 
 def register_memory_tools(catalog: ToolCatalog) -> None:
-    catalog.register(RegisteredTool(
-        ToolManifest(name=PROPOSE_MEMORY, description=_PROPOSE, side_effect="local_write",
-                     idempotent=False), ProposeInput, _propose))  # fmt: skip
-    catalog.register(RegisteredTool(
-        ToolManifest(name=RECALL_MEMORY, description=_RECALL), RecallInput, _recall))  # fmt: skip
+    catalog.register(
+        RegisteredTool(
+            ToolManifest(
+                name=PROPOSE_MEMORY,
+                description=_PROPOSE,
+                side_effect="local_write",
+                idempotent=False,
+            ),
+            ProposeInput,
+            _propose,
+        )
+    )
+    catalog.register(
+        RegisteredTool(ToolManifest(name=RECALL_MEMORY, description=_RECALL), RecallInput, _recall)
+    )

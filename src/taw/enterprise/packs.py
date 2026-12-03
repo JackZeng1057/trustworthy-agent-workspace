@@ -51,8 +51,10 @@ class IndustryPacks:
 
     def may_use(self, pack: Pack, principal: str | None) -> bool:
         gate = self._enterprise
-        return all(gate.check(principal, cast(Permission, p), f"pack:{pack.id}",
-                              record=False).allowed for p in pack.required)  # fmt: skip
+        return all(
+            gate.check(principal, cast(Permission, p), f"pack:{pack.id}", record=False).allowed
+            for p in pack.required
+        )
 
     def register(self, manifest: dict[str, Any], actor: str) -> IndustryPack:
         try:

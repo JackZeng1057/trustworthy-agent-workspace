@@ -57,8 +57,9 @@ def identify(key: str, agreed: bool, check: bool = True) -> Found | None:
 
 
 def _agree(candidates: tuple[str, ...]) -> bool:
-    print("要确认是哪家，需要把这个密钥发到下面这些官方地址（只调用免费的模型列表接口，"
-          "认出来就停）：")  # fmt: skip
+    print(
+        "要确认是哪家，需要把这个密钥发到下面这些官方地址（只调用免费的模型列表接口，认出来就停）："
+    )
     for url in addresses(candidates):
         print(f"  {url}")
     if not sys.stdin.isatty():
@@ -89,10 +90,14 @@ def _settings(found: Found, args: argparse.Namespace, key: str) -> dict[str, str
     print(f"默认模型：{model}（换一个：taw provider add 同名 --model 名称）")
     protocol = str(PRESET_BY_ID[found.preset]["protocol"])
     return {
-        "TAW_PROVIDER_BASE_URL": found.base_url, "TAW_MODEL_PROTOCOL": protocol,
-        "TAW_API_KEY": key, "TAW_MODEL": model, "TAW_HARNESS_MODEL": model,
-        "TAW_MODELS": args.models or model, "TAW_MODEL_CONTEXT_LIMIT_TOKENS": args.context,
-    }  # fmt: skip
+        "TAW_PROVIDER_BASE_URL": found.base_url,
+        "TAW_MODEL_PROTOCOL": protocol,
+        "TAW_API_KEY": key,
+        "TAW_MODEL": model,
+        "TAW_HARNESS_MODEL": model,
+        "TAW_MODELS": args.models or model,
+        "TAW_MODEL_CONTEXT_LIMIT_TOKENS": args.context,
+    }
 
 
 def _warn_mismatch(key: str, base_url: str) -> None:
@@ -106,8 +111,9 @@ def _warn_mismatch(key: str, base_url: str) -> None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="taw provider add", description="新建一个服务商档案；"
-                                     "只给密钥时自动识别是哪家")  # fmt: skip
+    parser = argparse.ArgumentParser(
+        prog="taw provider add", description="新建一个服务商档案；只给密钥时自动识别是哪家"
+    )
     parser.add_argument("name")
     parser.add_argument("--base-url", default="", help="不写就按密钥自动识别")
     parser.add_argument("--model", default="", help="默认模型；不写就从这个密钥能用的模型里选")
@@ -147,20 +153,28 @@ def _given(args: argparse.Namespace, key: str) -> dict[str, str] | None:
     _warn_mismatch(key, args.base_url)
     status, models = check_at(key, args.base_url, args.protocol)
     if status in REFUSED:
-        print(f"这个地址拒绝了密钥（{status}）：密钥错了、过期了，或者不是这家的。没有保存。",
-              file=sys.stderr)  # fmt: skip
+        print(
+            f"这个地址拒绝了密钥（{status}）：密钥错了、过期了，或者不是这家的。没有保存。",
+            file=sys.stderr,
+        )
         return None
     if status == OK:
         print(f"密钥核对通过：这个地址认了它，能看到 {len(models)} 个模型。")
         if models and args.model not in models:
             print(f"注意：模型列表里没有 {args.model}，请确认名字没写错。", file=sys.stderr)
     else:
-        print("没能核对密钥（地址连不上，或者它不提供模型列表）；先保存，"
-              "之后可以用 taw probe 检查。")  # fmt: skip
-    return {"TAW_PROVIDER_BASE_URL": args.base_url, "TAW_MODEL_PROTOCOL": args.protocol,
-            "TAW_API_KEY": key, "TAW_MODEL": args.model, "TAW_HARNESS_MODEL": args.model,
-            "TAW_MODELS": args.models or args.model,
-            "TAW_MODEL_CONTEXT_LIMIT_TOKENS": args.context}  # fmt: skip
+        print(
+            "没能核对密钥（地址连不上，或者它不提供模型列表）；先保存，之后可以用 taw probe 检查。"
+        )
+    return {
+        "TAW_PROVIDER_BASE_URL": args.base_url,
+        "TAW_MODEL_PROTOCOL": args.protocol,
+        "TAW_API_KEY": key,
+        "TAW_MODEL": args.model,
+        "TAW_HARNESS_MODEL": args.model,
+        "TAW_MODELS": args.models or args.model,
+        "TAW_MODEL_CONTEXT_LIMIT_TOKENS": args.context,
+    }
 
 
 def _found(args: argparse.Namespace, key: str) -> dict[str, str] | None:
@@ -188,8 +202,10 @@ def _pick(key: str) -> Found | None:
     preset = choices[int(answer) - 1]
     found = confirm(key, (str(preset["id"]),))
     if found is None:
-        print(f"{preset['label']} 没认这个密钥。去这里看看密钥对不对：{preset['key_page']}",
-              file=sys.stderr)  # fmt: skip
+        print(
+            f"{preset['label']} 没认这个密钥。去这里看看密钥对不对：{preset['key_page']}",
+            file=sys.stderr,
+        )
     return found
 
 
@@ -216,8 +232,9 @@ def _switch(args: argparse.Namespace) -> int:
 
 
 def detect(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="taw provider detect",
-                                     description="看一个密钥是哪家的（不保存）")  # fmt: skip
+    parser = argparse.ArgumentParser(
+        prog="taw provider detect", description="看一个密钥是哪家的（不保存）"
+    )
     parser.add_argument("--check", action="store_true", help="到候选服务商核对，并列出能用的模型")
     parser.add_argument("--yes", action="store_true", help="同意把密钥发给候选服务商核对")
     args = parser.parse_args(argv)

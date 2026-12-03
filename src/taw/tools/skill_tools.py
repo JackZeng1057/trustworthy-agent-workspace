@@ -33,16 +33,27 @@ def _propose(args: ProposeSkillInput, context: ToolContext) -> Any:
     if context.skills is None:
         raise ToolFailure("This task cannot propose skills")
     words = tuple(word.strip()[:40] for word in args.keywords if word.strip())
-    draft = SkillDraft(name=args.name, title=args.title, description=args.description,
-                       instructions=args.instructions, keywords=words, reason=args.reason,
-                       task_id=context.task_id)  # fmt: skip
+    draft = SkillDraft(
+        name=args.name,
+        title=args.title,
+        description=args.description,
+        instructions=args.instructions,
+        keywords=words,
+        reason=args.reason,
+        task_id=context.task_id,
+    )
     try:
         proposal = context.skills.propose(draft, PROPOSER)
     except SkillRefused as error:
         raise ToolFailure(str(error)) from error
     note = "Filed for the user's review. It is not in effect until they approve."
-    return {"proposal_id": proposal.id, "status": proposal.status, "name": args.name,
-            "replaces_version": proposal.replaces, "note": note}  # fmt: skip
+    return {
+        "proposal_id": proposal.id,
+        "status": proposal.status,
+        "name": args.name,
+        "replaces_version": proposal.replaces,
+        "note": note,
+    }
 
 
 _DESCRIPTION = (
@@ -53,6 +64,15 @@ _DESCRIPTION = (
 
 
 def register_skill_tools(catalog: ToolCatalog) -> None:
-    catalog.register(RegisteredTool(
-        ToolManifest(name=PROPOSE_SKILL, description=_DESCRIPTION, side_effect="local_write",
-                     idempotent=False), ProposeSkillInput, _propose))  # fmt: skip
+    catalog.register(
+        RegisteredTool(
+            ToolManifest(
+                name=PROPOSE_SKILL,
+                description=_DESCRIPTION,
+                side_effect="local_write",
+                idempotent=False,
+            ),
+            ProposeSkillInput,
+            _propose,
+        )
+    )

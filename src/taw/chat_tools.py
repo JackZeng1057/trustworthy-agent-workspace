@@ -41,8 +41,11 @@ def files(session: Session, arg: str) -> None:
         session.say(f"读不了工作区：{error}", "red")
         return
     wanted = [f for f in found if arg.casefold() in str(f["path"]).casefold()]
-    session.say(f"{session.workspace} · 可读文件 {len(found)} 个"
-                f"{f'，含「{arg}」的 {len(wanted)} 个' if arg else ''}：", "dim")  # fmt: skip
+    session.say(
+        f"{session.workspace} · 可读文件 {len(found)} 个"
+        f"{f'，含「{arg}」的 {len(wanted)} 个' if arg else ''}：",
+        "dim",
+    )
     for item in wanted[:FILES_SHOWN]:
         session.say(f"  {item['path']}  ({int(str(item['bytes'])):,} 字节)")
     if len(wanted) > FILES_SHOWN:

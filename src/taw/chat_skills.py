@@ -34,8 +34,10 @@ def default_skills() -> bool:
 def _proposal_text(proposal: SkillProposal) -> str:
     draft = proposal.draft
     change = f"改成第 {proposal.replaces + 1} 版" if proposal.replaces else "新技能"
-    return (f"「{draft.name}」{draft.title}（{change}）\n  什么时候用：{draft.description}\n"
-            f"  做法：{draft.instructions}\n  起因：{draft.reason}")  # fmt: skip
+    return (
+        f"「{draft.name}」{draft.title}（{change}）\n  什么时候用：{draft.description}\n"
+        f"  做法：{draft.instructions}\n  起因：{draft.reason}"
+    )
 
 
 def review_skills(session: Session, task_id: str) -> None:

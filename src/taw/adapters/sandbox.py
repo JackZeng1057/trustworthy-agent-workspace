@@ -43,8 +43,15 @@ class Sandbox(Protocol):
 
 def _env(tmp: str) -> dict[str, str]:
     """No inherited variables: keys and tokens in this process never reach the command."""
-    return {"PATH": SAFE_PATH, "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8", "TMPDIR": tmp,
-            "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1", "GIT_OPTIONAL_LOCKS": "0"}  # fmt: skip
+    return {
+        "PATH": SAFE_PATH,
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
+        "TMPDIR": tmp,
+        "HOME": tmp,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_OPTIONAL_LOCKS": "0",
+    }
 
 
 def docker_env() -> dict[str, str]:
@@ -63,29 +70,39 @@ def _cwd(root: Path, relative: str) -> Path:
 
 
 def _result(backend: str, command: Command, outcome: Outcome) -> ExecutionResult:
-    return ExecutionResult(backend=backend, executable=command.executable,  # type: ignore[arg-type]
-                           args=command.args, **outcome.__dict__)  # fmt: skip
+    return ExecutionResult(
+        backend=backend,  # type: ignore[arg-type]
+        executable=command.executable,
+        args=command.args,
+        **outcome.__dict__,
+    )
 
 
 def mac_profile(workspace: Path, tmp: str, executable: str) -> str:
     def text(value: str) -> str:
         return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
-    return "\n".join([
-        "(version 1)", "(allow default)", "(deny network*)", "(deny file-write*)",
-        '(deny file-read* (subpath "/Users"))', '(deny file-read* (subpath "/Volumes"))',
-        '(deny file-read* (subpath "/Network"))',
-        # Other processes' temporary files; the run's own folder is allowed again below.
-        '(deny file-read* (subpath "/private/tmp"))',
-        '(deny file-read* (subpath "/private/var/folders"))',
-        f"(allow file-read* (subpath {text(str(workspace))}))",
-        f"(allow file-read* (subpath {text(tmp)}))",
-        f"(allow file-read* (literal {text(executable)}))",
-        f"(allow file-write* (subpath {text(tmp)}))",
-        '(allow file-write* (literal "/dev/null"))',  # git opens it for writing
-        # The workspace's parent folders may be looked at, not listed or read (ls -la, find).
-        *(f"(allow file-read-metadata (literal {text(str(up))}))" for up in workspace.parents),
-    ])  # fmt: skip
+    return "\n".join(
+        [
+            "(version 1)",
+            "(allow default)",
+            "(deny network*)",
+            "(deny file-write*)",
+            '(deny file-read* (subpath "/Users"))',
+            '(deny file-read* (subpath "/Volumes"))',
+            '(deny file-read* (subpath "/Network"))',
+            # Other processes' temporary files; the run's own folder is allowed again below.
+            '(deny file-read* (subpath "/private/tmp"))',
+            '(deny file-read* (subpath "/private/var/folders"))',
+            f"(allow file-read* (subpath {text(str(workspace))}))",
+            f"(allow file-read* (subpath {text(tmp)}))",
+            f"(allow file-read* (literal {text(executable)}))",
+            f"(allow file-write* (subpath {text(tmp)}))",
+            '(allow file-write* (literal "/dev/null"))',  # git opens it for writing
+            # The workspace's parent folders may be looked at, not listed or read (ls -la, find).
+            *(f"(allow file-read-metadata (literal {text(str(up))}))" for up in workspace.parents),
+        ]
+    )
 
 
 class MacSandbox:
@@ -94,13 +111,21 @@ class MacSandbox:
     def capabilities(self) -> Capabilities:
         probe = subprocess.run(  # noqa: S603
             [SANDBOX_EXEC, "-p", "(version 1)\n(allow default)", "/usr/bin/true"],
-            capture_output=True, timeout=5, env={}, check=False,
-        )  # fmt: skip
+            capture_output=True,
+            timeout=5,
+            env={},
+            check=False,
+        )
         if probe.returncode != 0:
-            return Capabilities(backend="unavailable", available=False,
-                                reason="sandbox-exec exists but refused a test run")  # fmt: skip
-        reason = ("macOS sandbox-exec: no network, no writes, home and temp folders hidden "
-                  "except the workspace (deprecated by Apple)")  # fmt: skip
+            return Capabilities(
+                backend="unavailable",
+                available=False,
+                reason="sandbox-exec exists but refused a test run",
+            )
+        reason = (
+            "macOS sandbox-exec: no network, no writes, home and temp folders hidden "
+            "except the workspace (deprecated by Apple)"
+        )
         return Capabilities(backend="macos-sandbox-exec", available=True, reason=reason)
 
     def run(self, workspace_root: Path, command: Command) -> ExecutionResult:
@@ -112,8 +137,14 @@ class MacSandbox:
         folder = _cwd(root, command.cwd)
         with tempfile.TemporaryDirectory(prefix="taw-run-") as raw:
             tmp = str(Path(raw).resolve())
-            argv = [SANDBOX_EXEC, "-p", mac_profile(root, tmp, executable), executable,
-                    *rule.prefix, *command.args]  # fmt: skip
+            argv = [
+                SANDBOX_EXEC,
+                "-p",
+                mac_profile(root, tmp, executable),
+                executable,
+                *rule.prefix,
+                *command.args,
+            ]
             outcome = run_bounded(argv, str(folder), _env(tmp), TIMEOUT_S, MAX_OUTPUT_BYTES)
         return _result("macos-sandbox-exec", command, outcome)
 
@@ -126,26 +157,57 @@ class OciSandbox:
 
     def capabilities(self) -> Capabilities:
         try:
-            info = subprocess.run([self.docker, "info"], capture_output=True, timeout=10,  # noqa: S603
-                                  check=False)  # fmt: skip
+            info = subprocess.run(  # noqa: S603
+                [self.docker, "info"],
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
         except (OSError, subprocess.TimeoutExpired):
             info = None
         if info is None or info.returncode != 0:
             why = "container engine is not running (docker info failed)"
             return Capabilities(backend="unavailable", available=False, reason=why)
-        return Capabilities(backend="oci-container", available=True,
-                            reason="pinned container: no network, read-only root and workspace, "
-                                   "CPU, memory and process limits")  # fmt: skip
+        return Capabilities(
+            backend="oci-container",
+            available=True,
+            reason="pinned container: no network, read-only root and workspace, "
+            "CPU, memory and process limits",
+        )
 
     def argv(self, root: Path, command: Command) -> list[str]:
         rule = checked(command)
         inside = (Path("/workspace") / command.cwd).as_posix()
-        return [self.docker, "run", "--rm", "--network", "none", "--read-only", "--memory", "256m",
-                "--cpus", "1", "--pids-limit", "64", "--security-opt", "no-new-privileges",
-                "--cap-drop", "ALL", "--tmpfs", "/tmp:size=16m",  # noqa: S108  (the container's own tmpfs)
-                "--env", "HOME=/tmp",
-                "--volume", f"{root}:/workspace:ro", "--workdir", inside, self.image,
-                command.executable, *rule.prefix, *command.args]  # fmt: skip
+        return [
+            self.docker,
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--read-only",
+            "--memory",
+            "256m",
+            "--cpus",
+            "1",
+            "--pids-limit",
+            "64",
+            "--security-opt",
+            "no-new-privileges",
+            "--cap-drop",
+            "ALL",
+            "--tmpfs",
+            "/tmp:size=16m",  # noqa: S108  (the container's own tmpfs)
+            "--env",
+            "HOME=/tmp",
+            "--volume",
+            f"{root}:/workspace:ro",
+            "--workdir",
+            inside,
+            self.image,
+            command.executable,
+            *rule.prefix,
+            *command.args,
+        ]
 
     def run(self, workspace_root: Path, command: Command) -> ExecutionResult:
         root = workspace_root.resolve()

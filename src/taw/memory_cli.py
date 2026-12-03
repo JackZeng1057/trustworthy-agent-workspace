@@ -38,23 +38,31 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--kind", default="procedural", help="procedural, semantic or episodic")
     add.add_argument("--workspace", help="Only for this workspace (default: everywhere)")
     add.add_argument("--team", help="Share with this team (enterprise; members only)")
-    add.add_argument("--classification", default="internal", choices=CLASSES,
-                     help="With --team: public, internal (default) or confidential")  # fmt: skip
+    add.add_argument(
+        "--classification",
+        default="internal",
+        choices=CLASSES,
+        help="With --team: public, internal (default) or confidential",
+    )
     return parser
 
 
 def _list(memory: MemoryService, actor: str) -> None:
     for item in memory.memories():
         if item.status == "active" and memory.visible(actor, item.scope):
-            print(f"{item.id[:8]}  {KINDS[item.kind]}  {_where(item.scope, item.classification)}"
-                  f"  {item.content}")  # fmt: skip
+            print(
+                f"{item.id[:8]}  {KINDS[item.kind]}  {_where(item.scope, item.classification)}"
+                f"  {item.content}"
+            )
     for proposal in memory.proposals(status="proposed"):
         draft = proposal.draft
         if not memory.visible(actor, draft.scope):
             continue
-        print(f"{proposal.id[:8]}  待定·{KINDS[draft.kind]}  "
-              f"{_where(draft.scope, draft.classification)}  {draft.content}"
-              f"  （来源：{draft.source}）")  # fmt: skip
+        print(
+            f"{proposal.id[:8]}  待定·{KINDS[draft.kind]}  "
+            f"{_where(draft.scope, draft.classification)}  {draft.content}"
+            f"  （来源：{draft.source}）"
+        )
 
 
 def _where(scope: str, classification: str | None) -> str:
@@ -62,8 +70,11 @@ def _where(scope: str, classification: str | None) -> str:
 
 
 def _proposal_id(memory: MemoryService, prefix: str, actor: str) -> tuple[str, str]:
-    matches = [p for p in memory.proposals(status="proposed")
-               if p.id.startswith(prefix) and memory.visible(actor, p.draft.scope)]  # fmt: skip
+    matches = [
+        p
+        for p in memory.proposals(status="proposed")
+        if p.id.startswith(prefix) and memory.visible(actor, p.draft.scope)
+    ]
     if len(matches) != 1:
         raise MemoryRefused("not_found", f"No single waiting proposal starts with {prefix!r}")
     return matches[0].id, matches[0].proposal_hash
@@ -80,8 +91,11 @@ def _run(runtime: Runtime, args: argparse.Namespace) -> None:
         memory.reject(_proposal_id(memory, args.id, actor)[0], actor)
         print("没有记。")
     elif args.command == "forget":
-        matches = [m for m in memory.memories() if m.status == "active"
-                   and m.id.startswith(args.id) and memory.visible(actor, m.scope)]  # fmt: skip
+        matches = [
+            m
+            for m in memory.memories()
+            if m.status == "active" and m.id.startswith(args.id) and memory.visible(actor, m.scope)
+        ]
         if len(matches) != 1:
             raise MemoryRefused("not_found", f"No single active note starts with {args.id!r}")
         print("已忘掉：", memory.revoke(matches[0].id, actor).content)
@@ -96,9 +110,13 @@ def _add(runtime: Runtime, args: argparse.Namespace) -> None:
     if args.team:  # design.md 5.22.3
         if runtime.enterprise is None:
             raise MemoryRefused("invalid", "Team notes need enterprise features (enterprise.json)")
-        draft = MemoryDraft(kind=kind, scope=runtime.enterprise.config.team_scope(args.team),
-                            content=args.text, source="user said",
-                            classification=args.classification)  # fmt: skip
+        draft = MemoryDraft(
+            kind=kind,
+            scope=runtime.enterprise.config.team_scope(args.team),
+            content=args.text,
+            source="user said",
+            classification=args.classification,
+        )
         saved = runtime.memory.share(draft, runtime.actor)
         waiting = isinstance(saved, MemoryProposal)
         print("已提交，等团队里能批准的人审：" if waiting else "已记住（团队可见）：", args.text)

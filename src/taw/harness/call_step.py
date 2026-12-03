@@ -31,16 +31,20 @@ _NOTES = {
 }
 
 
-def propose_call(deps: RunDeps, context: ToolContext, call: ToolCall,
-                 arguments: dict[str, Any]) -> ActionRecord:  # fmt: skip
+def propose_call(
+    deps: RunDeps, context: ToolContext, call: ToolCall, arguments: dict[str, Any]
+) -> ActionRecord:
     """Record the call for approval; refused (observe, no action store) as a tool failure."""
     if deps.actions is None:
         raise ToolFailure(f"{call['name']} needs a person's approval, which this task cannot ask")
     proposal = CallProposal(
-        tool=call["name"], arguments=arguments, autonomy=context.autonomy,
-        task_id=context.task_id, call_id=call["id"],
+        tool=call["name"],
+        arguments=arguments,
+        autonomy=context.autonomy,
+        task_id=context.task_id,
+        call_id=call["id"],
         workspace_root=str(context.workspace.root) if context.workspace else "",
-    )  # fmt: skip
+    )
     try:
         return deps.actions.propose_call(proposal)
     except ActionError as error:
@@ -59,10 +63,17 @@ def settle_call(state: AgentState, deps: RunDeps, record: ActionRecord) -> tuple
     action = record.action
     deps.check_lease()
     deps.store.append(
-        state["task_id"], "action.resolved",
-        {"action_id": action.id, "path": action.path, "operation": action.operation,
-         "status": action.status, "decided_by": record.decided_by, "error": error},
-    )  # fmt: skip
+        state["task_id"],
+        "action.resolved",
+        {
+            "action_id": action.id,
+            "path": action.path,
+            "operation": action.operation,
+            "status": action.status,
+            "decided_by": record.decided_by,
+            "error": error,
+        },
+    )
     told: dict[str, Any] = {**summary(record), "note": _NOTES.get(action.status, "Not run.")}
     if action.status == "verified":
         told["result"] = result
@@ -71,8 +82,9 @@ def settle_call(state: AgentState, deps: RunDeps, record: ActionRecord) -> tuple
     return tool_text(told), spilled
 
 
-def _run(state: AgentState, deps: RunDeps,
-         record: ActionRecord) -> tuple[ActionRecord, Any, str, bool]:  # fmt: skip
+def _run(
+    state: AgentState, deps: RunDeps, record: ActionRecord
+) -> tuple[ActionRecord, Any, str, bool]:
     actions, tool = deps.actions, record.action.path
     assert actions is not None  # checked by the caller
     deps.check_lease()

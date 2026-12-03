@@ -59,36 +59,67 @@ USAGE = """subcommands (task, artifact and change ids may be shortened):
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="taw", description="TAW agent runtime", epilog=USAGE,
+        prog="taw",
+        description="TAW agent runtime",
+        epilog=USAGE,
         formatter_class=argparse.RawDescriptionHelpFormatter,
-    )  # fmt: skip
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("-p", "--prompt", help="Run one task and print the answer")
     group.add_argument("--resume", metavar="TASK_ID", help="Continue an interrupted task")
-    group.add_argument("-c", "--continue", dest="again", action="store_true",
-                       help="Open the conversation on the latest saved chat")  # fmt: skip
+    group.add_argument(
+        "-c",
+        "--continue",
+        dest="again",
+        action="store_true",
+        help="Open the conversation on the latest saved chat",
+    )
     parser.add_argument("--workspace", default=".", help="Workspace root (default: cwd)")
     parser.add_argument("--no-workspace", action="store_true", help="Run without file tools")
     parser.add_argument("--json", action="store_true", help="Print the result as JSON")
-    parser.add_argument("--model", help="With -p: use this model instead of routing")
-    parser.add_argument("--memory", action="store_true",
-                        help="With -p: recall approved notes, allow new proposals")  # fmt: skip
-    parser.add_argument("--skills", action="store_true",
-                        help="With -p: start with fitting skills, may propose")  # fmt: skip
-    parser.add_argument("--mode", default="general", choices=MODES,
-                        help="With -p: bring that work mode's pack")  # fmt: skip
-    parser.add_argument("--check-citations", action="store_true",
-                        help="With -p: send wrong citations back once")  # fmt: skip
-    parser.add_argument("--expect", action="append", default=[], metavar="TEXT",
-                        help="With -p: the answer must contain TEXT (repeatable)")  # fmt: skip
-    parser.add_argument("--min-chars", type=int, help="With -p: the answer's minimum length")
-    parser.add_argument("--json-keys", metavar="A,B",
-                        help="With -p: the answer is a JSON object with these keys")  # fmt: skip
-    parser.add_argument("--attach", action="append", default=[], metavar="FILE",
-                        help="With -p: attach a text or image file (repeatable)")  # fmt: skip
-    parser.add_argument("--autonomy", default="observe", metavar="LEVEL",
-                        help="With -p: observe (default), propose or execute-safe")  # fmt: skip
+    _task_options(parser)
     return parser
+
+
+def _task_options(parser: argparse.ArgumentParser) -> None:
+    """The options that shape a single `-p` task."""
+    parser.add_argument("--model", help="With -p: use this model instead of routing")
+    parser.add_argument(
+        "--memory", action="store_true", help="With -p: recall approved notes, allow new proposals"
+    )
+    parser.add_argument(
+        "--skills", action="store_true", help="With -p: start with fitting skills, may propose"
+    )
+    parser.add_argument(
+        "--mode", default="general", choices=MODES, help="With -p: bring that work mode's pack"
+    )
+    parser.add_argument(
+        "--check-citations", action="store_true", help="With -p: send wrong citations back once"
+    )
+    parser.add_argument(
+        "--expect",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="With -p: the answer must contain TEXT (repeatable)",
+    )
+    parser.add_argument("--min-chars", type=int, help="With -p: the answer's minimum length")
+    parser.add_argument(
+        "--json-keys", metavar="A,B", help="With -p: the answer is a JSON object with these keys"
+    )
+    parser.add_argument(
+        "--attach",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="With -p: attach a text or image file (repeatable)",
+    )
+    parser.add_argument(
+        "--autonomy",
+        default="observe",
+        metavar="LEVEL",
+        help="With -p: observe (default), propose or execute-safe",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -129,14 +160,19 @@ def _main(argv: list[str]) -> int:
         if args.resume:
             result = resume_task(args.resume, runtime.deps, runtime.saver)
         else:
-            contract = make_contract(args.prompt, workspace_root=root,
-                                     autonomy=autonomy if root else "observe",
-                                     memory=args.memory, model=args.model,
-                                     skills=args.skills, mode=args.mode,
-                                     output_checks=_output_checks(args),
-                                     check_citations=args.check_citations,
-                                     attachments=_attached(runtime, args.attach),
-                                     principal=runtime.principal)  # fmt: skip
+            contract = make_contract(
+                args.prompt,
+                workspace_root=root,
+                autonomy=autonomy if root else "observe",
+                memory=args.memory,
+                model=args.model,
+                skills=args.skills,
+                mode=args.mode,
+                output_checks=_output_checks(args),
+                check_citations=args.check_citations,
+                attachments=_attached(runtime, args.attach),
+                principal=runtime.principal,
+            )
             result = run_task(args.prompt, runtime.deps, runtime.saver, contract=contract)
         note = _check_line(result.task_id, runtime)
     finally:
@@ -182,11 +218,14 @@ def _route(argv: list[str]) -> tuple[Handler, list[str]] | list[str]:
     if head == "browser" and rest[:1] == ["check"]:
         return TASKS["browser check"], rest[1:]
     simple: dict[str, Handler] = {
-        **INFO, **TASKS, "action": action_cli.main, "memory": memory_cli.main,
+        **INFO,
+        **TASKS,
+        "action": action_cli.main,
+        "memory": memory_cli.main,
         "enterprise": enterprise,
         "models": lambda more: _models() if more in ([], ["list"]) else _bad("taw models [list]"),
         "help": lambda _more: _bad(""),
-    }  # fmt: skip
+    }
     if head in simple:
         return simple[head], rest
     return argv

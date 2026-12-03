@@ -46,9 +46,15 @@ class SqliteActionStore:
         with self._lock, self._conn:
             self._conn.execute(
                 "INSERT INTO actions VALUES (?, ?, ?, ?, ?, ?)",
-                (action.id, action.task_id, action.workspace_root, action.idempotency_key,
-                 action.created, record.model_dump_json()),
-            )  # fmt: skip
+                (
+                    action.id,
+                    action.task_id,
+                    action.workspace_root,
+                    action.idempotency_key,
+                    action.created,
+                    record.model_dump_json(),
+                ),
+            )
 
     def update(self, record: ActionRecord) -> None:
         with self._lock, self._conn:
@@ -102,10 +108,11 @@ class SqliteActionStore:
                 (action_id,),
             ).fetchall()
         return [
-            AuditEntry(action_id=action_id, sequence=seq, type=type_, at=at,
-                       payload=json.loads(payload))
+            AuditEntry(
+                action_id=action_id, sequence=seq, type=type_, at=at, payload=json.loads(payload)
+            )
             for seq, type_, at, payload in rows
-        ]  # fmt: skip
+        ]
 
     def close(self) -> None:
         self._conn.close()

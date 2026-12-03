@@ -41,8 +41,12 @@ class EnterpriseDenied(PermissionError):
 
 
 class Enterprise:
-    def __init__(self, file: EnterpriseFile, ledger: SqliteDecisionStore,
-                 mcp_server: Callable[[str], str | None] = lambda _name: None) -> None:  # fmt: skip
+    def __init__(
+        self,
+        file: EnterpriseFile,
+        ledger: SqliteDecisionStore,
+        mcp_server: Callable[[str], str | None] = lambda _name: None,
+    ) -> None:
         self._file, self._ledger = file, ledger
         # Registered tool name -> its MCP server, None for other tools; set by the runtime.
         self.mcp_server = mcp_server
@@ -61,17 +65,25 @@ class Enterprise:
 
     # -- deciding ----------------------------------------------------------------
 
-    def check(self, actor: str | None, permission: Permission, resource: str,  # noqa: PLR0913
-              problem: str = "", *, record: bool = True,
-              code: Code = "policy_denied") -> Decision:  # fmt: skip
+    def check(  # noqa: PLR0913
+        self,
+        actor: str | None,
+        permission: Permission,
+        resource: str,
+        problem: str = "",
+        *,
+        record: bool = True,
+        code: Code = "policy_denied",
+    ) -> Decision:
         config = self.config
         decision = decide(config, actor, permission, resource, problem, problem_code=code)
         if record:
             self._ledger.record(config.organization, decision)
         return decision
 
-    def require(self, actor: str | None, permission: Permission, resource: str,
-                problem: str = "") -> Decision:  # fmt: skip
+    def require(
+        self, actor: str | None, permission: Permission, resource: str, problem: str = ""
+    ) -> Decision:
         decision = self.check(actor, permission, resource, problem)
         if not decision.allowed:
             raise EnterpriseDenied(decision)
@@ -85,8 +97,9 @@ class Enterprise:
         """May this task start at all: its creator, its budget, its file autonomy."""
         cap = over_cap(self.config.policy.max_task_budget, contract.budget)
         problem = f"budget over the organization's cap: {'; '.join(cap)}" if cap else ""
-        decision = self.check(contract.principal, "task:create", "task:new", problem,
-                              code="task_budget_exceeded")  # fmt: skip
+        decision = self.check(
+            contract.principal, "task:create", "task:new", problem, code="task_budget_exceeded"
+        )
         if decision.allowed and contract.autonomy == "execute_safe":
             decision = self.check(contract.principal, "executor:execute", "autonomy:execute_safe")
         return decision
@@ -140,15 +153,26 @@ class Enterprise:
     def status(self, actor: str | None) -> dict[str, Any]:
         config = self.config
         member = config.member(actor)
-        you = None if member is None else {
-            "id": member.id, "roles": list(member.roles), "teams": list(member.teams),
-            "permissions": sorted(member.permissions()),
-        }  # fmt: skip
+        you = (
+            None
+            if member is None
+            else {
+                "id": member.id,
+                "roles": list(member.roles),
+                "teams": list(member.teams),
+                "permissions": sorted(member.permissions()),
+            }
+        )
         active = sum(1 for m in config.members if not m.disabled)
-        return {"enabled": True, "organization": config.organization, "you": you,
-                "members": {"active": active, "disabled": len(config.members) - active},
-                "policy": config.policy.model_dump(mode="json"),
-                "decisions": self._ledger.counts(), "default_decision": "deny"}  # fmt: skip
+        return {
+            "enabled": True,
+            "organization": config.organization,
+            "you": you,
+            "members": {"active": active, "disabled": len(config.members) - active},
+            "policy": config.policy.model_dump(mode="json"),
+            "decisions": self._ledger.counts(),
+            "default_decision": "deny",
+        }
 
     def close(self) -> None:
         self._ledger.close()

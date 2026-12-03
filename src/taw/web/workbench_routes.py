@@ -77,9 +77,14 @@ def _tools(runner: TaskRunner) -> list[dict[str, Any]]:
         manifest = catalog.manifest(name)
         if manifest is None:
             continue
-        listed.append({"name": name, "description": manifest.description,
-                       "source": "mcp" if name.startswith("mcp_") else "builtin",
-                       "read_only": manifest.rereadable})  # fmt: skip
+        listed.append(
+            {
+                "name": name,
+                "description": manifest.description,
+                "source": "mcp" if name.startswith("mcp_") else "builtin",
+                "read_only": manifest.rereadable,
+            }
+        )
     return listed
 
 
@@ -123,8 +128,11 @@ def mount_workbench(
         task = view.model_dump()
         if view.status != "running":  # the finished answer's check line (design.md 5.11)
             task["check"] = latest_check(store.events(task_id))
-        return {"last": events[-1].sequence if events else after, "steps": steps_of(events),
-                "task": task}  # fmt: skip
+        return {
+            "last": events[-1].sequence if events else after,
+            "steps": steps_of(events),
+            "task": task,
+        }
 
     @app.get("/ui/tasks/{task_id}/inspect", dependencies=guarded)
     def details(task_id: str = TASK) -> dict[str, Any]:
@@ -164,5 +172,9 @@ def mount_files(app: FastAPI, settings: ApiSettings, guarded: list[Any]) -> None
         if resolved.suffix.lower() not in TEXT_EXTENSIONS:
             raise HTTPException(415, "Only text files can be previewed")
         data = resolved.read_bytes()
-        return {"path": path, "bytes": len(data), "truncated": len(data) > PREVIEW_BYTES,
-                "text": data[:PREVIEW_BYTES].decode("utf-8", errors="replace")}  # fmt: skip
+        return {
+            "path": path,
+            "bytes": len(data),
+            "truncated": len(data) > PREVIEW_BYTES,
+            "text": data[:PREVIEW_BYTES].decode("utf-8", errors="replace"),
+        }

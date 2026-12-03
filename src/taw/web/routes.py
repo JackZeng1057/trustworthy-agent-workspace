@@ -64,8 +64,7 @@ def _serving(name: str) -> Callable[[], Response]:
 
 def mount_ui(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: list[Any]) -> None:
     for published, name in _files().items():
-        app.add_api_route(f"/{published}", _serving(name), methods=["GET"],
-                          include_in_schema=False)  # fmt: skip
+        app.add_api_route(f"/{published}", _serving(name), methods=["GET"], include_in_schema=False)
     mount_conversations(app, runner, settings, guarded)
     mount_stream(app, runner, guarded)
     mount_workbench(app, runner, settings, guarded)

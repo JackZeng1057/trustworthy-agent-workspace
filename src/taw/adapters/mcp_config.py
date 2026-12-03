@@ -48,15 +48,20 @@ def resolve_command(command: str) -> str:
     return str(Path(found).absolute())  # not resolve(): a venv python is a symlink that matters
 
 
-def put_server(name: str, command: str, args: list[str], read_only: bool,
-               path: Path | None = None) -> dict[str, Any]:  # fmt: skip
+def put_server(
+    name: str, command: str, args: list[str], read_only: bool, path: Path | None = None
+) -> dict[str, Any]:
     if not re.match(NAME, name):
         raise McpConfigRefused("名字只能用小写字母、数字、- 和 _，最多 32 个字符")
     if len(args) > MAX_ARGS or any(len(a) > MAX_ARG_CHARS for a in args):
         raise McpConfigRefused(f"参数最多 {MAX_ARGS} 个，每个不超过 {MAX_ARG_CHARS} 个字符")
     servers = read_servers(path)
-    entry = {**servers.get(name, {}), "command": resolve_command(command), "args": list(args),
-             "read_only": read_only}  # fmt: skip
+    entry = {
+        **servers.get(name, {}),
+        "command": resolve_command(command),
+        "args": list(args),
+        "read_only": read_only,
+    }
     servers[name] = entry
     _write(servers, path)
     return entry

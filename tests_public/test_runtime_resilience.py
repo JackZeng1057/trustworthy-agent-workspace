@@ -157,7 +157,7 @@ def test_open_runtime_cleans_up_on_mid_init_failure(
     def boom(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("orchestration init failed")
 
-    monkeypatch.setattr(runtime_mod, "_add_orchestration", boom)
+    monkeypatch.setattr(runtime_mod, "add_orchestration", boom)
     with pytest.raises(RuntimeError, match="orchestration init failed"):
         open_runtime(home=tmp_path, model=ScriptedModel([]))
     assert closed == 1

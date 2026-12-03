@@ -52,8 +52,9 @@ class MemoryService:
 
     def propose(self, draft: MemoryDraft, proposed_by: str) -> MemoryProposal:
         """File a note for review. The same pending note is returned, not filed twice."""
-        draft = draft.model_copy(update={"content": draft.content.strip(),
-                                         "source": draft.source.strip()})  # fmt: skip
+        draft = draft.model_copy(
+            update={"content": draft.content.strip(), "source": draft.source.strip()}
+        )
         check_content(draft.content)
         if is_team(draft.scope) and draft.classification in (None, "restricted"):
             raise MemoryRefused("invalid", "A team note needs a classification below restricted")
@@ -69,9 +70,14 @@ class MemoryService:
             for pending in self._store.proposals(status="proposed", limit=500):
                 if pending.proposal_hash == digest:
                     return pending
-            proposal = MemoryProposal(id=str(uuid.uuid4()), draft=draft, proposal_hash=digest,
-                                      status="proposed", proposed_by=proposed_by,
-                                      created=self._now())  # fmt: skip
+            proposal = MemoryProposal(
+                id=str(uuid.uuid4()),
+                draft=draft,
+                proposal_hash=digest,
+                status="proposed",
+                proposed_by=proposed_by,
+                created=self._now(),
+            )
             self._store.save_proposal(proposal)
         return proposal
 
@@ -117,22 +123,40 @@ class MemoryService:
             replaced = self._store.get_memory(draft.supersedes) if draft.supersedes else None
             if draft.supersedes and (replaced is None or replaced.status != "active"):
                 # Another proposal replaced it first: two version-2 notes would both be active.
-                raise MemoryRefused("transition", "The note this replaces is no longer active; "
-                                    "propose the change again")  # fmt: skip
+                raise MemoryRefused(
+                    "transition",
+                    "The note this replaces is no longer active; propose the change again",
+                )
             if replaced:
                 self._store.save_memory(replaced.model_copy(update={"status": "superseded"}))
             memory = Memory(
-                id=str(uuid.uuid4()), kind=draft.kind, scope=draft.scope, content=draft.content,
-                source=draft.source, confidence=draft.confidence, status="active",
+                id=str(uuid.uuid4()),
+                kind=draft.kind,
+                scope=draft.scope,
+                content=draft.content,
+                source=draft.source,
+                confidence=draft.confidence,
+                status="active",
                 version=(replaced.version + 1) if replaced else 1,
-                content_hash=proposal.proposal_hash, supersedes=replaced.id if replaced else None,
-                proposal_id=proposal.id, approved_by=actor, created=now,
-                expires_at=draft.expires_at, classification=draft.classification,
-            )  # fmt: skip
+                content_hash=proposal.proposal_hash,
+                supersedes=replaced.id if replaced else None,
+                proposal_id=proposal.id,
+                approved_by=actor,
+                created=now,
+                expires_at=draft.expires_at,
+                classification=draft.classification,
+            )
             self._store.save_memory(memory)
-            self._store.save_proposal(proposal.model_copy(update={
-                "status": "published", "decided_by": actor, "decided": now,
-                "memory_id": memory.id}))  # fmt: skip
+            self._store.save_proposal(
+                proposal.model_copy(
+                    update={
+                        "status": "published",
+                        "decided_by": actor,
+                        "decided": now,
+                        "memory_id": memory.id,
+                    }
+                )
+            )
         return memory
 
     def reject(self, proposal_id: str, actor: str) -> MemoryProposal:
@@ -145,8 +169,9 @@ class MemoryService:
                 return proposal
             if proposal.status != "proposed":
                 raise MemoryRefused("transition", f"Cannot reject from {proposal.status}")
-            rejected = proposal.model_copy(update={"status": "rejected", "decided_by": actor,
-                                                   "decided": self._now()})  # fmt: skip
+            rejected = proposal.model_copy(
+                update={"status": "rejected", "decided_by": actor, "decided": self._now()}
+            )
             self._store.save_proposal(rejected)
         return rejected
 

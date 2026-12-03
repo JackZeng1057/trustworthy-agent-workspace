@@ -126,8 +126,11 @@ def mcp_groups(catalog: ToolCatalog, owners: Mapping[str, str]) -> dict[str, tup
     by_server: dict[str, list[str]] = {}
     for name, server in owners.items():
         by_server.setdefault(server, []).append(name)
-    return {server: tuple(names) for server, names in by_server.items()
-            if tool_tokens(catalog.specs(names)) > SMALL_SERVER_TOKENS}  # fmt: skip
+    return {
+        server: tuple(names)
+        for server, names in by_server.items()
+        if tool_tokens(catalog.specs(names)) > SMALL_SERVER_TOKENS
+    }
 
 
 def unlock(group: str, active: list[str], deferred: dict[str, list[str]]) -> dict[str, Any]:
@@ -158,8 +161,7 @@ def _input_for(groups: list[str]) -> type[BaseModel]:
     if not groups:
         return MoreToolsInput
     only = Field(json_schema_extra={"enum": list(groups)})
-    return create_model("MoreToolsInput", __config__=ConfigDict(extra="forbid"),
-                        group=(str, only))  # fmt: skip
+    return create_model("MoreToolsInput", __config__=ConfigDict(extra="forbid"), group=(str, only))
 
 
 def _handled_by_the_tools_node(_args: BaseModel, _context: ToolContext) -> Any:
@@ -173,8 +175,9 @@ def register_more_tools(catalog: ToolCatalog) -> None:
     have = set(catalog.names())
     groups = [group for group in GROUPS if have & set(GROUPS[group])]
     description = _describe({group: list(GROUPS[group]) for group in groups})
-    manifest = ToolManifest(name=MORE_TOOLS, description=description, side_effect="none",
-                            idempotent=False)  # fmt: skip
+    manifest = ToolManifest(
+        name=MORE_TOOLS, description=description, side_effect="none", idempotent=False
+    )
     catalog.register(RegisteredTool(manifest, _input_for(groups), _handled_by_the_tools_node))
 
 
@@ -188,15 +191,23 @@ def offered_specs(
     if MORE_TOOLS not in active or not deferred:
         return specs
     groups = sorted(deferred)
-    shown = ToolSpec(name=MORE_TOOLS, description=_describe(deferred), parameters={
-        "type": "object", "properties": {"group": {"type": "string", "enum": groups}},
-        "required": ["group"]})  # fmt: skip
+    shown = ToolSpec(
+        name=MORE_TOOLS,
+        description=_describe(deferred),
+        parameters={
+            "type": "object",
+            "properties": {"group": {"type": "string", "enum": groups}},
+            "required": ["group"],
+        },
+    )
     return [shown if spec.name == MORE_TOOLS else spec for spec in specs]
 
 
 def _describe(groups: Mapping[str, list[str]]) -> str:
-    texts = [_GROUP_TEXT.get(group) or _server_text(group, names)
-             for group, names in sorted(groups.items())]  # fmt: skip
+    texts = [
+        _GROUP_TEXT.get(group) or _server_text(group, names)
+        for group, names in sorted(groups.items())
+    ]
     return ("Show tools this task does not have yet: " + "; ".join(texts) + ".")[:2_000]
 
 

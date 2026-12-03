@@ -34,8 +34,12 @@ def notes(tmp_path: Path) -> Callable[[bool], Path]:
 
     def configure(read_only: bool = False) -> Path:
         sent = tmp_path / "sent.txt"
-        spec = {"command": sys.executable, "args": [str(SERVER)], "read_only": read_only,
-                "env": {"NOTES_FILE": str(sent)}}  # fmt: skip
+        spec = {
+            "command": sys.executable,
+            "args": [str(SERVER)],
+            "read_only": read_only,
+            "env": {"NOTES_FILE": str(sent)},
+        }
         (tmp_path / "mcp.json").write_text(json.dumps({"servers": {"crm": spec}}))
         return sent
 

@@ -57,8 +57,9 @@ class KeepAwake:
             self._running += 1
             if self._running == 1 and enabled() and method():
                 self._stop = threading.Event()
-                threading.Thread(target=self._hold, args=(self._stop,), daemon=True,
-                                 name="taw-awake").start()  # fmt: skip
+                threading.Thread(
+                    target=self._hold, args=(self._stop,), daemon=True, name="taw-awake"
+                ).start()
         try:
             yield
         finally:
@@ -88,8 +89,17 @@ def _command() -> list[str]:
     pid = str(os.getpid())
     if sys.platform == "darwin":  # -w: ends with this process, even if it crashes
         return ["caffeinate", "-i", "-w", pid]
-    return ["systemd-inhibit", "--what=idle:sleep", "--who=TAW", "--why=A task is running",
-            "--mode=block", "tail", f"--pid={pid}", "-f", "/dev/null"]  # fmt: skip
+    return [
+        "systemd-inhibit",
+        "--what=idle:sleep",
+        "--who=TAW",
+        "--why=A task is running",
+        "--mode=block",
+        "tail",
+        f"--pid={pid}",
+        "-f",
+        "/dev/null",
+    ]
 
 
 def _hold_windows(stop: threading.Event) -> None:

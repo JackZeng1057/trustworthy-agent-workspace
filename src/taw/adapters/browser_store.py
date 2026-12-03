@@ -32,8 +32,19 @@ CREATE TABLE IF NOT EXISTS browser_executions (
 );
 CREATE INDEX IF NOT EXISTS browser_executions_created ON browser_executions(created DESC);
 """
-_COLUMNS = ("id", "plan_hash", "start_origin", "risk", "actions", "actor", "status", "final_url",
-            "error", "created", "updated")  # fmt: skip
+_COLUMNS = (
+    "id",
+    "plan_hash",
+    "start_origin",
+    "risk",
+    "actions",
+    "actor",
+    "status",
+    "final_url",
+    "error",
+    "created",
+    "updated",
+)
 
 
 class SqliteBrowserStore:
@@ -47,9 +58,17 @@ class SqliteBrowserStore:
         with self._lock, self._conn:
             self._conn.execute(
                 "INSERT INTO browser_executions VALUES (?, ?, ?, ?, ?, ?, 'running', '', '', ?, ?)",
-                (execution_id, plan.plan_hash, plan.start_origin, plan.risk,
-                 json.dumps(plan.actions, ensure_ascii=False), actor, now, now),
-            )  # fmt: skip
+                (
+                    execution_id,
+                    plan.plan_hash,
+                    plan.start_origin,
+                    plan.risk,
+                    json.dumps(plan.actions, ensure_ascii=False),
+                    actor,
+                    now,
+                    now,
+                ),
+            )
         return execution_id
 
     def finished(self, execution_id: str, final_url: str = "", error: str = "") -> None:
@@ -57,8 +76,9 @@ class SqliteBrowserStore:
         with self._lock, self._conn:
             self._conn.execute(
                 "UPDATE browser_executions SET status = ?, final_url = ?, error = ?, updated = ? "
-                "WHERE id = ?", (status, final_url, error[:2_000], time.time(), execution_id),
-            )  # fmt: skip
+                "WHERE id = ?",
+                (status, final_url, error[:2_000], time.time(), execution_id),
+            )
 
     def get(self, execution_id: str) -> dict[str, Any] | None:
         with self._lock:

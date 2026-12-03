@@ -34,8 +34,9 @@ def guidance(contract: TaskContract, deps: RunDeps, task_id: str) -> Guidance:
 
 def _selection(contract: TaskContract, deps: RunDeps) -> Selection:
     if deps.skills and contract.skills:
-        return deps.skills.select(contract.workspace_root, contract.objective, contract.mode,
-                                  contract.principal)  # fmt: skip
+        return deps.skills.select(
+            contract.workspace_root, contract.objective, contract.mode, contract.principal
+        )
     # Skills off: a mode the person chose still brings its own pack, and nothing else.
     pack = MODE_PACK.get(contract.mode)
     own = [skill for p in PACKS if p.id == pack for skill in p.skills]

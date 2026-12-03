@@ -83,10 +83,13 @@ def review(session: Session, task_id: str) -> bool:
         whole = shown_in_full(record)
         try:
             # The full input box ignores the prompt text, so the question is printed first.
-            session.say(f"批准{what}吗？输入 y 批准，n 拒绝（Ctrl+C 先不决定）" if whole else
-                        f"{what}太长，这里显示不全，不能在这里批准。看全并批准："
-                        f"taw action approve {record.action.id[:8]}；这里输入 n 拒绝，其他先不决定",
-                        "amber")  # fmt: skip
+            session.say(
+                f"批准{what}吗？输入 y 批准，n 拒绝（Ctrl+C 先不决定）"
+                if whole
+                else f"{what}太长，这里显示不全，不能在这里批准。看全并批准："
+                f"taw action approve {record.action.id[:8]}；这里输入 n 拒绝，其他先不决定",
+                "amber",
+            )
             reply = session.read("› ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             return False

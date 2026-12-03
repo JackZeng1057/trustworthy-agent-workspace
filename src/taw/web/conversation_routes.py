@@ -68,8 +68,11 @@ def steps_of(events: list[Event]) -> list[dict[str, Any]]:
 
 def _summary(runner: TaskRunner, conversation: Conversation) -> dict[str, Any]:
     last = runner.view(conversation.task_ids[-1]) if conversation.task_ids else None
-    return {**conversation.model_dump(exclude={"task_ids"}), "turns": len(conversation.task_ids),
-            "status": last.status if last else "empty"}  # fmt: skip
+    return {
+        **conversation.model_dump(exclude={"task_ids"}),
+        "turns": len(conversation.task_ids),
+        "status": last.status if last else "empty",
+    }
 
 
 def _turn(runner: TaskRunner, task_id: str) -> dict[str, Any]:
@@ -124,8 +127,10 @@ def mount_conversations(
     @app.get("/ui/conversations/{conversation_id}", dependencies=guarded)
     def read(conversation_id: str = ID) -> dict[str, Any]:
         conversation = found(conversation_id)
-        return {**_summary(runner, conversation),
-                "items": [_turn(runner, t) for t in conversation.task_ids]}  # fmt: skip
+        return {
+            **_summary(runner, conversation),
+            "items": [_turn(runner, t) for t in conversation.task_ids],
+        }
 
     # Checking the last turn, starting the task and adding it to the conversation happen
     # together: two follow-ups sent at once would both pass the check and share one history.
@@ -161,13 +166,18 @@ def _ask(
         history = ()
     # Everything that can refuse the question comes first: a refused first question used to
     # leave an empty conversation in the sidebar (2026-12-01).
-    contract = make_contract(request.objective, workspace_root=root,
-                             history=history, autonomy=request.autonomy,
-                             memory=request.memory, skills=request.skills,
-                             mode=request.mode, check_citations=request.check_citations,
-                             attachments=resolve(runner.runtime.deps.attachments,
-                                                 request.attachments),
-                             model=known_model(runner, request.model))  # fmt: skip
+    contract = make_contract(
+        request.objective,
+        workspace_root=root,
+        history=history,
+        autonomy=request.autonomy,
+        memory=request.memory,
+        skills=request.skills,
+        mode=request.mode,
+        check_citations=request.check_citations,
+        attachments=resolve(runner.runtime.deps.attachments, request.attachments),
+        model=known_model(runner, request.model),
+    )
     created = conversation is None
     if conversation is None:
         conversation = store.create(" ".join(request.objective.split())[:TITLE_CHARS], root)

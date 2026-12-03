@@ -40,8 +40,13 @@ class EditInput(_Strict):
 def _propose(context: ToolContext, path: str, content: str) -> dict[str, Any]:
     if context.actions is None or context.workspace is None:
         raise ToolFailure("This task cannot change files")
-    proposal = Proposal(workspace_root=str(context.workspace.root), path=path, content=content,
-                        autonomy=context.autonomy, task_id=context.task_id)  # fmt: skip
+    proposal = Proposal(
+        workspace_root=str(context.workspace.root),
+        path=path,
+        content=content,
+        autonomy=context.autonomy,
+        task_id=context.task_id,
+    )
     try:
         record = context.actions.propose(proposal)
     except ActionError as error:
@@ -132,6 +137,7 @@ def register_action_tools(catalog: ToolCatalog) -> None:
         (PROPOSE_WRITE, _WRITE, WriteInput, _write),
         (PROPOSE_EDIT, _EDIT, EditInput, _edit),
     ):
-        manifest = ToolManifest(name=name, description=description, side_effect="local_write",
-                                idempotent=False)  # fmt: skip
+        manifest = ToolManifest(
+            name=name, description=description, side_effect="local_write", idempotent=False
+        )
         catalog.register(RegisteredTool(manifest, input_model, handler))

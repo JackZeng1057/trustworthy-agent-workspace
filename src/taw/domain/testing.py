@@ -111,9 +111,12 @@ def run_request(targets: list[str], scratch: dict[str, str] | None = None) -> Te
     for path, text in files.items():
         parts = path.split("/")
         if not _TARGET.match(path) or ".." in path or ".git" in parts or "__pycache__" in parts:
-            raise ExecutionDenied(f"Not a scratch file path: {path!r} (relative, inside the "
-                                  "workspace, letters, digits and _ . / - only)")  # fmt: skip
+            raise ExecutionDenied(
+                f"Not a scratch file path: {path!r} (relative, inside the "
+                "workspace, letters, digits and _ . / - only)"
+            )
         if len(text) > MAX_SCRATCH_CHARS or "\x00" in text:
-            raise ExecutionDenied(f"Scratch file {path} must be text of at most "
-                                  f"{MAX_SCRATCH_CHARS} characters")  # fmt: skip
+            raise ExecutionDenied(
+                f"Scratch file {path} must be text of at most {MAX_SCRATCH_CHARS} characters"
+            )
     return TestRequest(targets=checked_targets(targets), scratch=tuple(sorted(files.items())))

@@ -81,8 +81,12 @@ def _list(args: ListInput, context: ToolContext) -> Any:
         else:
             folders[parts[depth]] = folders.get(parts[depth], 0) + 1
     note = "Too many files to list; give path to list a directory."
-    return {**head, "directories": [f"{k}/ ({v} files)" for k, v in folders.items()],
-            "files": direct, "note": note}  # fmt: skip
+    return {
+        **head,
+        "directories": [f"{k}/ ({v} files)" for k, v in folders.items()],
+        "files": direct,
+        "note": note,
+    }
 
 
 def _entry(item: dict[str, object], prefix: str) -> str:
@@ -132,8 +136,15 @@ def _search(args: SearchInput, context: ToolContext) -> Any:
     hits = []
     for hit in result.hits:
         number, text = _best_line(hit.chunk.text, terms)
-        hits.append([hit.chunk.path, hit.chunk.start_line, hit.chunk.end_line,
-                     hit.chunk.start_line + number, text])  # fmt: skip
+        hits.append(
+            [
+                hit.chunk.path,
+                hit.chunk.start_line,
+                hit.chunk.end_line,
+                hit.chunk.start_line + number,
+                text,
+            ]
+        )
     return {"mode": result.mode, "columns": list(HIT_COLUMNS), "hits": hits}
 
 

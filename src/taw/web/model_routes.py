@@ -34,13 +34,18 @@ def mount_models(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None:
     def models() -> dict[str, Any]:
         evals = fabric.eval_profiles()
         listed = [
-            {**profile.model_dump(),
-             "evals": [e.model_dump() for e in evals if e.model_id == profile.id],
-             "regret": fabric.regrets(profile.id)}
+            {
+                **profile.model_dump(),
+                "evals": [e.model_dump() for e in evals if e.model_id == profile.id],
+                "regret": fabric.regrets(profile.id),
+            }
             for profile in fabric.profiles()
-        ]  # fmt: skip
-        return {"default": fabric.default_model, "models": listed,
-                "route_location": runner.runtime.deps.route_location}  # fmt: skip
+        ]
+        return {
+            "default": fabric.default_model,
+            "models": listed,
+            "route_location": runner.runtime.deps.route_location,
+        }
 
     @app.post("/tasks/{task_id}/feedback", dependencies=guarded)
     def feedback(request: Feedback, task_id: str = FEEDBACK_TASK) -> dict[str, str]:

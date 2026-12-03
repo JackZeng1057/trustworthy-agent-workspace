@@ -17,16 +17,20 @@ from taw.cli_industry import USAGE as PACK_USAGE
 from taw.cli_industry import pack
 from taw.domain.enterprise import PERMISSIONS
 from taw.enterprise.service import Enterprise
-from taw.runtime import home_dir
+from taw.runtime_settings import home_dir
 
 USAGE = (
     "taw enterprise status | decide 权限 [资源] | token\n"
     "       taw enterprise audit export 绝对路径 [--since 日期] | audit verify 路径\n"
     f"       {PACK_USAGE}"
 )
-_CODES = {"allowed": "允许", "unknown_member": "不是在册成员",
-          "permission_denied": "角色没有这项权限", "policy_denied": "组织策略不允许",
-          "task_budget_exceeded": "预算超过上限"}  # fmt: skip
+_CODES = {
+    "allowed": "允许",
+    "unknown_member": "不是在册成员",
+    "permission_denied": "角色没有这项权限",
+    "policy_denied": "组织策略不允许",
+    "task_budget_exceeded": "预算超过上限",
+}
 
 
 def enterprise(argv: list[str]) -> int:

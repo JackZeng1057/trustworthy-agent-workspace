@@ -76,8 +76,9 @@ def _mount_reading(
             raise HTTPException(404, "Unknown orchestration execution")
         return found
 
-    @app.post("/orchestration/executions/{execution_id}/cancel", status_code=202,
-              dependencies=guarded)  # fmt: skip
+    @app.post(
+        "/orchestration/executions/{execution_id}/cancel", status_code=202, dependencies=guarded
+    )
     def cancel(execution_id: str = PathParam(pattern=UUID)) -> dict[str, str]:
         if not service().cancel(execution_id):
             raise HTTPException(409, "Orchestration execution is not running")

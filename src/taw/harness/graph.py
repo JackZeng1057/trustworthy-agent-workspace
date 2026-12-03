@@ -59,8 +59,14 @@ class RunResult:
 
 def build_graph(deps: RunDeps, checkpointer: BaseCheckpointSaver[Any]) -> CompiledStateGraph[Any]:
     graph = StateGraph(AgentState)
-    nodes = {"model": model_node, "tools": tools_node, "approval": approval_node,
-             "context": context_node, "check": check_node, "finish": _finish_node}  # fmt: skip
+    nodes = {
+        "model": model_node,
+        "tools": tools_node,
+        "approval": approval_node,
+        "context": context_node,
+        "check": check_node,
+        "finish": _finish_node,
+    }
     for name, node in nodes.items():
         graph.add_node(name, partial(_run_node, node, deps=deps))
     graph.add_edge(START, "model")
@@ -103,9 +109,10 @@ def _finish_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     )
     deps.check_lease()
     deps.store.append(
-        state["task_id"], event,  # type: ignore[arg-type]
+        state["task_id"],
+        event,  # type: ignore[arg-type]
         {"status": status, "error": state["error"], "counters": dict(state["counters"])},
-    )  # fmt: skip
+    )
     observe_task(state, deps, contract_of(state))
     if deps.deltas:
         deps.deltas.wake()  # a live reader sees the final status at once
@@ -155,8 +162,13 @@ def _run_contract(
     if denied := denied_reason(contract, deps):  # before anything is recalled or read (5.22.1)
         failure = {"status": "failed", "error": denied, "counters": dict(empty_counters())}
         deps.store.append(task_id, "run.failed", failure)
-        return RunResult(task_id=task_id, status="failed", answer="", error=denied,
-                         counters=failure["counters"])  # type: ignore[arg-type]  # fmt: skip
+        return RunResult(
+            task_id=task_id,
+            status="failed",
+            answer="",
+            error=denied,
+            counters=failure["counters"],  # type: ignore[arg-type]
+        )
     if deps.retrieval and contract.workspace_root:  # the index is ready by the first search
         deps.retrieval.warm(contract.workspace_root)
     state, recalled, refused = first_state(contract, deps, task_id, workspace is not None)
@@ -213,8 +225,9 @@ def _resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[
     deps.check_lease()
     deps.store.append(task_id, "run.started", {"resumed": True})
     # A paused approval restarts only with a resume command; its value carries no decision.
-    return _result(graph.invoke(Command(resume=True) if waiting else None,
-                                _config(task_id, contract)))  # fmt: skip
+    return _result(
+        graph.invoke(Command(resume=True) if waiting else None, _config(task_id, contract))
+    )
 
 
 def _undecided(deps: RunDeps, values: Any) -> list[str]:

@@ -171,8 +171,9 @@ def _browser_check(argv: list[str]) -> int:
             print("还没设允许的网站（TAW_BROWSER_ALLOWED_ORIGINS）", file=sys.stderr)
             return 1
         try:
-            plan = BrowserPlan.model_validate({"start_url": argv[0],
-                                               "actions": json.loads(argv[1])})  # fmt: skip
+            plan = BrowserPlan.model_validate(
+                {"start_url": argv[0], "actions": json.loads(argv[1])}
+            )
             found = policy.evaluate(plan)
         except (BrowserRefused, ValueError) as error:
             print(f"不允许：{error}", file=sys.stderr)

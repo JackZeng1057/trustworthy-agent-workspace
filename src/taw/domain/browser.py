@@ -157,8 +157,13 @@ class BrowserPolicy:
             shown.append({**dumped, "value": "[redacted]"} if action.type == "fill" else dumped)
         canonical = {"plan": plan.model_dump(mode="json"), "allowed": sorted(self.allowed)}
         digest = hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
-        return EvaluatedPlan(start_origin=start, actions=tuple(shown), risk=risk,
-                             requires_approval=risk != "low", plan_hash=digest)  # fmt: skip
+        return EvaluatedPlan(
+            start_origin=start,
+            actions=tuple(shown),
+            risk=risk,
+            requires_approval=risk != "low",
+            plan_hash=digest,
+        )
 
     def challenge(self, plan: BrowserPlan) -> tuple[str, str]:
         """(plan hash, nonce): the nonce approves this exact plan once, within ten minutes."""

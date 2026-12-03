@@ -27,8 +27,16 @@ CREATE TABLE IF NOT EXISTS enterprise_decisions (
 );
 CREATE INDEX IF NOT EXISTS enterprise_decisions_at ON enterprise_decisions(at DESC);
 """
-_COLUMNS = ("at", "organization", "principal", "permission", "resource", "allowed", "code",
-            "reason")  # fmt: skip
+_COLUMNS = (
+    "at",
+    "organization",
+    "principal",
+    "permission",
+    "resource",
+    "allowed",
+    "code",
+    "reason",
+)
 
 
 class SqliteDecisionStore:
@@ -41,9 +49,17 @@ class SqliteDecisionStore:
         with self._lock, self._conn:
             self._conn.execute(
                 "INSERT INTO enterprise_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (time.time(), organization, decision.principal, decision.permission,
-                 decision.resource, int(decision.allowed), decision.code, decision.reason),
-            )  # fmt: skip
+                (
+                    time.time(),
+                    organization,
+                    decision.principal,
+                    decision.permission,
+                    decision.resource,
+                    int(decision.allowed),
+                    decision.code,
+                    decision.reason,
+                ),
+            )
 
     def recent(self, limit: int = 50, principal: str | None = None) -> list[dict[str, Any]]:
         query = "SELECT * FROM enterprise_decisions"

@@ -80,11 +80,22 @@ def _digest(prev: str, body: dict[str, Any]) -> str:
 
 
 def seal(item: AuditItem, organization: str, seq: int, prev: str) -> dict[str, Any]:
-    body: dict[str, Any] = redacted({
-        "v": VERSION, "seq": seq, "at": iso(item.ts), "ts": item.ts, "source": item.source,
-        "key": item.key, "organization": organization, "actor": item.actor, "type": item.type,
-        "subject": item.subject, "detail": item.detail, "prev": prev,
-    })  # fmt: skip
+    body: dict[str, Any] = redacted(
+        {
+            "v": VERSION,
+            "seq": seq,
+            "at": iso(item.ts),
+            "ts": item.ts,
+            "source": item.source,
+            "key": item.key,
+            "organization": organization,
+            "actor": item.actor,
+            "type": item.type,
+            "subject": item.subject,
+            "detail": item.detail,
+            "prev": prev,
+        }
+    )
     return {**body, "hash": _digest(prev, body)}
 
 
@@ -108,8 +119,11 @@ def verify(lines: Iterable[str]) -> Tail:
         try:
             record = json.loads(line)
             body = {k: v for k, v in record.items() if k != "hash"}
-            intact = (record["prev"] == tail.last_hash and record["seq"] == number
-                      and record["hash"] == _digest(record["prev"], body))  # fmt: skip
+            intact = (
+                record["prev"] == tail.last_hash
+                and record["seq"] == number
+                and record["hash"] == _digest(record["prev"], body)
+            )
             cursor: Cursor = (float(record["ts"]), str(record["source"]), str(record["key"]))
         except (ValueError, KeyError, TypeError) as error:
             raise AuditBroken(f"line {number} is not an audit record: {error}") from error

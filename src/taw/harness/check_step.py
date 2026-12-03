@@ -67,8 +67,11 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
             **escalate(state, deps, "failed check"),
         }
     if failures:
-        return {"check_retry": False, "status": "failed",
-                "error": "The answer failed its output checks: " + "; ".join(failures)}  # fmt: skip
+        return {
+            "check_retry": False,
+            "status": "failed",
+            "error": "The answer failed its output checks: " + "; ".join(failures),
+        }
     return {"check_retry": False}
 
 
@@ -111,9 +114,12 @@ def _cut_off(state: AgentState, deps: RunDeps) -> dict[str, Any]:
             "check_retry": True,
             **escalate(state, deps, "answer cut off"),
         }
-    return {"check_retry": False, "status": "failed",
-            "error": "The answer was cut off by the output limit.",
-            "answer": state["messages"][-1].get("content") or ""}  # fmt: skip
+    return {
+        "check_retry": False,
+        "status": "failed",
+        "error": "The answer was cut off by the output limit.",
+        "answer": state["messages"][-1].get("content") or "",
+    }
 
 
 def _last_finish(deps: RunDeps, task_id: str) -> str:
@@ -201,8 +207,11 @@ def _record(seen: Seen, name: str, args: dict[str, Any], result: Any) -> None:
 def _hit_lines(hit: dict[str, Any]) -> tuple[int, int]:
     """A search hit shows one line (design.md 9.40); results saved before then, its chunk."""
     line = hit.get("line")
-    return (int(line), int(line)) if line is not None else (int(hit["start_line"]),
-                                                             int(hit["end_line"]))  # fmt: skip
+    return (
+        (int(line), int(line))
+        if line is not None
+        else (int(hit["start_line"]), int(hit["end_line"]))
+    )
 
 
 def _payload(
@@ -222,6 +231,8 @@ def _feedback(failures: list[str], hard: list[CitationResult]) -> str:
     lines = ["[automatic check] Your answer was not accepted:"]
     lines += [f"- the answer {failure}" for failure in failures]
     lines += [f"- citation {r.citation.label}: {r.detail}" for r in hard]
-    lines.append("Read what you need, then give the whole answer again. Cite only lines you have "
-                 "read, as path:start-end.")  # fmt: skip
+    lines.append(
+        "Read what you need, then give the whole answer again. Cite only lines you have "
+        "read, as path:start-end."
+    )
     return "\n".join(lines)

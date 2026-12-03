@@ -40,13 +40,15 @@ def from_config(config: ProviderConfig, store: ObservationStore | None) -> Model
     for name in models:
         adapters[name] = _adapter(config, name)
         profiles[name] = ModelProfile(
-            id=name, protocol=config.protocol, location=location,
+            id=name,
+            protocol=config.protocol,
+            location=location,
             context_limit_tokens=config.limit_for(name),
             tool_calling="unsupported" if name in config.without_tools else "supported",
             images="supported" if native or name in config.with_images else "unsupported",
             documents="supported" if native or name in config.with_documents else "unsupported",
             pricing_known=name in config.priced,
-        )  # fmt: skip
+        )
     fabric = ModelFabric(adapters, profiles, default, store)
     fabric.escalation_model = config.escalation_model
     if fallback_enabled():
@@ -72,27 +74,42 @@ def _add_standby(fabric: ModelFabric, current: ProviderConfig) -> None:
         model = config.model or (config.models[:1] or ("",))[0]
         if same or not config.api_key or not model or config.local:
             continue
-        fabric.add_standby(_adapter(config, model), ModelProfile(
-            id=model, protocol=config.protocol, provider=name,
-            context_limit_tokens=config.limit_for(model),
-            tool_calling="unsupported" if model in config.without_tools else "supported",
-            images="supported" if model in config.with_images else "unsupported",
-            documents="supported" if model in config.with_documents else "unsupported",
-        ))  # fmt: skip
+        fabric.add_standby(
+            _adapter(config, model),
+            ModelProfile(
+                id=model,
+                protocol=config.protocol,
+                provider=name,
+                context_limit_tokens=config.limit_for(model),
+                tool_calling="unsupported" if model in config.without_tools else "supported",
+                images="supported" if model in config.with_images else "unsupported",
+                documents="supported" if model in config.with_documents else "unsupported",
+            ),
+        )
 
 
 def _adapter(config: ProviderConfig, name: str) -> ModelAdapter:
     limit = config.limit_for(name)
     if config.protocol == "anthropic-native":
-        return AnthropicModel(base_url=config.base_url, api_key=config.api_key, model=name,
-                              context_limit_tokens=limit, cache_ttl=config.cache_ttl)  # fmt: skip
+        return AnthropicModel(
+            base_url=config.base_url,
+            api_key=config.api_key,
+            model=name,
+            context_limit_tokens=limit,
+            cache_ttl=config.cache_ttl,
+        )
     # A local runtime reads a long prompt before its first byte: an M1 with 8 GB took about
     # 6 minutes for TAW's 7k-token start (design.md 9.54), far past the 120 s read timeout.
     # Only the whole-call deadline bounds it there.
     wait = CALL_DEADLINE_S if config.protocol in LOCAL_PROTOCOLS else 120.0
-    return OpenAICompatibleModel(base_url=config.base_url, api_key=config.api_key, model=name,
-                                 context_limit_tokens=limit, timeout_s=wait,
-                                 thinking=config.thinking)  # fmt: skip
+    return OpenAICompatibleModel(
+        base_url=config.base_url,
+        api_key=config.api_key,
+        model=name,
+        context_limit_tokens=limit,
+        timeout_s=wait,
+        thinking=config.thinking,
+    )
 
 
 def from_adapters(models: tuple[ModelAdapter, ...], store: ObservationStore | None) -> ModelFabric:

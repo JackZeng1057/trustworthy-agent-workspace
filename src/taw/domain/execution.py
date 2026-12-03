@@ -91,8 +91,17 @@ def _no_args(args: tuple[str, ...]) -> None:
 
 def _find(args: tuple[str, ...]) -> None:
     _common(args)
-    acting = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf",
-              "-fls"}  # fmt: skip
+    acting = {
+        "-delete",
+        "-exec",
+        "-execdir",
+        "-ok",
+        "-okdir",
+        "-fprint",
+        "-fprint0",
+        "-fprintf",
+        "-fls",
+    }
     if acting & set(args):
         _deny("find actions that run a command or write a file are not allowed")
 
@@ -129,10 +138,20 @@ RULES: dict[str, Rule] = {
     "find": Rule(("/usr/bin/find",), _find),
     "rg": Rule(tuple(f"{d}/rg" for d in _HOMEBREW), _rg),
     # Hooks a repository can configure (fsmonitor, pagers, external diff) are switched off.
-    "git": Rule(tuple(f"{d}/git" for d in _HOMEBREW), _git,
-                ("--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-                 "-c", "diff.external=")),
-}  # fmt: skip
+    "git": Rule(
+        tuple(f"{d}/git" for d in _HOMEBREW),
+        _git,
+        (
+            "--no-pager",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "diff.external=",
+        ),
+    ),
+}
 
 
 def checked(command: Command) -> Rule:

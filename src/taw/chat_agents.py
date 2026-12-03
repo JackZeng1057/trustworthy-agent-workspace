@@ -25,8 +25,13 @@ if TYPE_CHECKING:
 
 DEFAULT_BUDGET = SharedBudget(max_tokens=300_000, max_tool_calls=60, max_duration_s=600)
 RUNS_SHOWN = 5
-_STATUS = {"running": "进行中", "completed": "全部完成", "partial": "部分完成", "failed": "失败",
-           "cancelled": "已取消"}  # fmt: skip
+_STATUS = {
+    "running": "进行中",
+    "completed": "全部完成",
+    "partial": "部分完成",
+    "failed": "失败",
+    "cancelled": "已取消",
+}
 _USAGE = "用法：/agents 看状态 · /agents 子任务一 | 子任务二 [| 子任务三] 分给几个助手同时做"
 
 
@@ -40,8 +45,12 @@ def agents(session: Session, arg: str) -> None:
         _status(session, service.coordinator.enabled, service.ledger.listing(RUNS_SHOWN))
         return
     workers = tuple(WorkerSpec(id=f"w{i}", objective=text) for i, text in enumerate(parts, 1))
-    given = PlanInput(objective=" | ".join(parts), workspace=session.workspace,
-                      budget=DEFAULT_BUDGET, workers=workers)  # fmt: skip
+    given = PlanInput(
+        objective=" | ".join(parts),
+        workspace=session.workspace,
+        budget=DEFAULT_BUDGET,
+        workers=workers,
+    )
     try:
         result = _run(session, given)
     except OrchestrationRefused as error:
@@ -56,13 +65,17 @@ def _run(session: Session, given: PlanInput) -> OrchestrationResult | None:
     assert service is not None
     service.coordinator.plan(given)  # refuse before printing anything
     if session.runtime.enterprise:  # each worker is then checked as a task (design.md 5.22.1)
-        session.runtime.enterprise.require(session.runtime.actor, "task:create",
-                                           "orchestration:new")  # fmt: skip
+        session.runtime.enterprise.require(
+            session.runtime.actor, "task:create", "orchestration:new"
+        )
     cancel, outcome = threading.Event(), {}
     failure: list[Exception] = []
-    session.say(f"分给 {len(given.workers)} 个助手同时做（只读，共用预算 "
-                f"{DEFAULT_BUDGET.max_tokens:,} Token、{DEFAULT_BUDGET.max_duration_s} 秒）；"
-                "Ctrl+C 取消……", "dim")  # fmt: skip
+    session.say(
+        f"分给 {len(given.workers)} 个助手同时做（只读，共用预算 "
+        f"{DEFAULT_BUDGET.max_tokens:,} Token、{DEFAULT_BUDGET.max_duration_s} 秒）；"
+        "Ctrl+C 取消……",
+        "dim",
+    )
 
     def work() -> None:
         try:
@@ -85,8 +98,10 @@ def _run(session: Session, given: PlanInput) -> OrchestrationResult | None:
 
 
 def _show(session: Session, result: OrchestrationResult) -> None:
-    session.say(f"结果：{_STATUS.get(result.status, result.status)} · 共用 "
-                f"{result.tokens_used:,} Token", "dim")  # fmt: skip
+    session.say(
+        f"结果：{_STATUS.get(result.status, result.status)} · 共用 {result.tokens_used:,} Token",
+        "dim",
+    )
     for item in result.results:
         mark = "✓" if item.status == "completed" else "✗"
         session.say(f"\n{mark} {item.worker_id}（{item.tokens_used:,} Token）")
@@ -104,5 +119,7 @@ def _status(session: Session, enabled: bool, runs: list[dict[str, Any]]) -> None
         when = time.strftime("%m-%d %H:%M", time.localtime(run["created"]))
         workers = len(run["plan"]["workers"])
         used = (run["result"] or {}).get("tokens_used", 0)
-        session.say(f"  {when}  {_STATUS.get(run['status'], run['status'])}  {workers} 个助手 · "
-                    f"{used:,} Token · {run['plan']['objective'][:40]}")  # fmt: skip
+        session.say(
+            f"  {when}  {_STATUS.get(run['status'], run['status'])}  {workers} 个助手 · "
+            f"{used:,} Token · {run['plan']['objective'][:40]}"
+        )

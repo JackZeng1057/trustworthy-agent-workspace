@@ -67,8 +67,9 @@ class McpTools:
     def connect(self, server: str, params: Any) -> list[Any]:
         """Start `server` and return its tools; its connection lives until `close()`."""
         ready: Future[list[Any]] = Future()
-        self._tasks.append(asyncio.run_coroutine_threadsafe(self._serve(server, params, ready),
-                                                            self._loop))  # fmt: skip
+        self._tasks.append(
+            asyncio.run_coroutine_threadsafe(self._serve(server, params, ready), self._loop)
+        )
         return ready.result(timeout=START_TIMEOUT_S)
 
     async def _serve(self, server: str, params: Any, ready: Future[list[Any]]) -> None:
@@ -97,9 +98,13 @@ class McpTools:
                 ready.set_exception(_innermost(error))
 
     def call(
-        self, server: str, tool: str, arguments: dict[str, Any],
-        *, check_lease: Callable[[], None] | None = None,
-    ) -> Any:  # fmt: skip
+        self,
+        server: str,
+        tool: str,
+        arguments: dict[str, Any],
+        *,
+        check_lease: Callable[[], None] | None = None,
+    ) -> Any:
         queue = self._queues.get(server)
         if queue is None:
             raise ToolFailure(f"MCP server {server} is not connected")
@@ -109,10 +114,14 @@ class McpTools:
             return done.result(timeout=CALL_TIMEOUT_S)
         except TimeoutError as error:
             # Still queued: it never runs. Already sent: the server may yet carry it out.
-            outcome = ("it was not run" if done.cancel()
-                       else "it was already sent and may still take effect")  # fmt: skip
-            raise ToolFailure(f"MCP tool {tool} timed out after {CALL_TIMEOUT_S:.0f}s; "
-                              f"{outcome}") from error  # fmt: skip
+            outcome = (
+                "it was not run"
+                if done.cancel()
+                else "it was already sent and may still take effect"
+            )
+            raise ToolFailure(
+                f"MCP tool {tool} timed out after {CALL_TIMEOUT_S:.0f}s; {outcome}"
+            ) from error
 
     def close(self, wait_s: float = 10.0) -> None:
         """Stop every server once the calls already sent to it are done, waiting `wait_s`."""
@@ -150,8 +159,12 @@ def _handler(mcp: McpTools, server: str, tool: Any) -> Any:
         )
         if result.is_error:
             raise ToolFailure(f"MCP tool {tool.name} failed: {text[:2_000]}")
-        return {"server": server, "tool": tool.name, "content": text,
-                "structured": result.structured_content}  # fmt: skip
+        return {
+            "server": server,
+            "tool": tool.name,
+            "content": text,
+            "structured": result.structured_content,
+        }
 
     return run
 
@@ -189,8 +202,12 @@ def _connect_all(
     mcp = McpTools()
     names: list[str] = []
     for server, spec in servers.items():
-        params = StdioServerParameters(command=spec["command"], args=spec.get("args", []),
-                                       env=spec.get("env"), cwd=spec.get("cwd"))  # fmt: skip
+        params = StdioServerParameters(
+            command=spec["command"],
+            args=spec.get("args", []),
+            env=spec.get("env"),
+            cwd=spec.get("cwd"),
+        )
         read_only = bool(spec.get("read_only", False))
         summary: dict[str, Any] = {"command": Path(spec["command"]).name, "read_only": read_only}
         if refuse and (problem := refuse(server, spec)):
@@ -202,17 +219,30 @@ def _connect_all(
             mcp.servers[server] = {**summary, "tools": [], "error": str(error)[:300] or "failed"}
             continue
         mcp.servers[server] = {**summary, "tools": [tool.name for tool in tools]}
-        for tool in tools:
-            manifest = ToolManifest(
-                name=tool_name(server, tool.name),
-                description=f"[MCP {server}] {tool.description or tool.name}"[:2_000],
-                side_effect="network_read" if read_only else "local_write",
-                idempotent=read_only,
-                requires_approval=not read_only,
-            )
-            catalog.register(RegisteredTool(manifest, McpArgs, _handler(mcp, server, tool),
-                                            parameters=tool.input_schema))  # fmt: skip
-            names.append(manifest.name)
-            mcp.owners[manifest.name] = server
+        names += _register(catalog, mcp, server, tools, read_only)
     mcp.names = tuple(names)
     return mcp
+
+
+def _register(
+    catalog: ToolCatalog, mcp: McpTools, server: str, tools: list[Any], read_only: bool
+) -> list[str]:
+    """One server's tools in the catalog: a server not marked read-only writes, so its
+    calls wait for approval."""
+    names = []
+    for tool in tools:
+        manifest = ToolManifest(
+            name=tool_name(server, tool.name),
+            description=f"[MCP {server}] {tool.description or tool.name}"[:2_000],
+            side_effect="network_read" if read_only else "local_write",
+            idempotent=read_only,
+            requires_approval=not read_only,
+        )
+        catalog.register(
+            RegisteredTool(
+                manifest, McpArgs, _handler(mcp, server, tool), parameters=tool.input_schema
+            )
+        )
+        names.append(manifest.name)
+        mcp.owners[manifest.name] = server
+    return names

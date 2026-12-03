@@ -43,9 +43,13 @@ def test_each_providers_way_of_saying_no_balance_is_recognised(error: Exception)
 
 @pytest.mark.parametrize(
     "error",
-    [APIStatusError("Rate limit reached for requests", 429), APIStatusError("Bad gateway", 502),
-     ConnectionError("Connection error."), ValueError("401 Invalid API key")],
-)  # fmt: skip
+    [
+        APIStatusError("Rate limit reached for requests", 429),
+        APIStatusError("Bad gateway", 502),
+        ConnectionError("Connection error."),
+        ValueError("401 Invalid API key"),
+    ],
+)
 def test_other_failures_are_not_taken_for_an_empty_balance(error: Exception) -> None:
     assert not out_of_credit(error)
 
@@ -74,7 +78,10 @@ def test_a_task_moves_to_another_provider_and_the_next_one_starts_there(
     events = rt.deps.store.events(first.task_id)
     (switched,) = [e.payload for e in events if e.type == "model.switched"]
     assert (switched["from"], switched["to"], switched["reason"]) == (
-        "deepseek-flash", "qwen-plus", "out_of_credit")  # fmt: skip
+        "deepseek-flash",
+        "qwen-plus",
+        "out_of_credit",
+    )
     assert (switched["from_provider"], switched["to_provider"]) == ("", "qwen")
     lines = [line for e in events if (line := step_line(e))]
     (said,) = [text for kind, text in filter(None, map(step, events)) if kind == "switched"]
@@ -101,11 +108,20 @@ def test_saved_profiles_become_standbys_unless_turned_off(
 ) -> None:
     from taw.adapters.config import load_provider_config  # noqa: PLC0415
 
-    current = {"TAW_PROVIDER_BASE_URL": "https://api.deepseek.com", "TAW_API_KEY": "sk-test-1",
-               "TAW_MODEL": "deepseek-flash"}  # fmt: skip
+    current = {
+        "TAW_PROVIDER_BASE_URL": "https://api.deepseek.com",
+        "TAW_API_KEY": "sk-test-1",
+        "TAW_MODEL": "deepseek-flash",
+    }
     save_profile("deepseek", current)  # the provider in force: not its own standby
-    save_profile("qwen", {"TAW_PROVIDER_BASE_URL": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-                          "TAW_API_KEY": "sk-test-2", "TAW_MODEL": "qwen-plus"})  # fmt: skip
+    save_profile(
+        "qwen",
+        {
+            "TAW_PROVIDER_BASE_URL": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "TAW_API_KEY": "sk-test-2",
+            "TAW_MODEL": "qwen-plus",
+        },
+    )
     config = load_provider_config(overlay=current, use_env=False)
     fabric = from_config(config, None)
     assert fabric.standby() == ["qwen-plus"] and fabric.model_ids() == ["deepseek-flash"]

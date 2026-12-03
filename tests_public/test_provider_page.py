@@ -26,8 +26,15 @@ HEADERS = {"Authorization": "Bearer t"}
 
 
 def form(name: str, url: str = "https://relay.example.test/v1", **extra: Any) -> dict[str, Any]:
-    return {"name": name, "base_url": url, "protocol": "openai-compatible", "api_key": KEY,
-            "models": ["m-1", "m-2"], "default_model": "m-1", **extra}  # fmt: skip
+    return {
+        "name": name,
+        "base_url": url,
+        "protocol": "openai-compatible",
+        "api_key": KEY,
+        "models": ["m-1", "m-2"],
+        "default_model": "m-1",
+        **extra,
+    }
 
 
 @pytest.fixture
@@ -93,8 +100,11 @@ def test_each_model_call_counts_toward_the_profile_it_went_through(page: Any) ->
 def test_a_task_already_running_keeps_the_provider_it_began_on(page: Any) -> None:
     client, rt = page
     client.post("/ui/config/providers", json=form("alpha"), headers=HEADERS)
-    client.post("/ui/config/providers", json=form("beta", "https://other.example.test/v1",
-                models=["b-1"], default_model="b-1"), headers=HEADERS)  # fmt: skip
+    client.post(
+        "/ui/config/providers",
+        json=form("beta", "https://other.example.test/v1", models=["b-1"], default_model="b-1"),
+        headers=HEADERS,
+    )
     client.post("/ui/config/providers/alpha/use", headers=HEADERS)
     running = rt.deps  # what a task started now holds for its whole run
     client.post("/ui/config/providers/beta/use", headers=HEADERS)

@@ -17,30 +17,73 @@ from taw.domain.memory import PERSON_PREFIX, TEAM_PREFIX, Classification, scopes
 
 Role = Literal["owner", "admin", "operator", "member", "auditor", "service"]
 Permission = Literal[
-    "organization:admin", "policy:read", "policy:write", "task:create", "task:read",
-    "executor:execute", "mcp:connect", "mcp:call", "memory:propose", "memory:approve",
-    "memory:read", "vault:read", "pack:register", "audit:read",
-]  # fmt: skip
-Code = Literal["allowed", "unknown_member", "permission_denied", "policy_denied",
-               "task_budget_exceeded"]  # fmt: skip
+    "organization:admin",
+    "policy:read",
+    "policy:write",
+    "task:create",
+    "task:read",
+    "executor:execute",
+    "mcp:connect",
+    "mcp:call",
+    "memory:propose",
+    "memory:approve",
+    "memory:read",
+    "vault:read",
+    "pack:register",
+    "audit:read",
+]
+Code = Literal[
+    "allowed", "unknown_member", "permission_denied", "policy_denied", "task_budget_exceeded"
+]
 PERMISSIONS: tuple[Permission, ...] = get_args(Permission)
 MEMBER_PREFIX = "member:"
 _ID = r"^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$"
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     "owner": frozenset(PERMISSIONS),
-    "admin": frozenset({"organization:admin", "policy:read", "policy:write", "task:create",
-                        "task:read", "memory:approve", "memory:read", "pack:register",
-                        "audit:read"}),
-    "operator": frozenset({"policy:read", "task:create", "task:read", "executor:execute",
-                           "mcp:connect", "mcp:call", "memory:propose", "memory:read",
-                           "vault:read"}),
-    "member": frozenset({"policy:read", "task:create", "task:read", "memory:propose",
-                         "memory:read"}),
+    "admin": frozenset(
+        {
+            "organization:admin",
+            "policy:read",
+            "policy:write",
+            "task:create",
+            "task:read",
+            "memory:approve",
+            "memory:read",
+            "pack:register",
+            "audit:read",
+        }
+    ),
+    "operator": frozenset(
+        {
+            "policy:read",
+            "task:create",
+            "task:read",
+            "executor:execute",
+            "mcp:connect",
+            "mcp:call",
+            "memory:propose",
+            "memory:read",
+            "vault:read",
+        }
+    ),
+    "member": frozenset(
+        {"policy:read", "task:create", "task:read", "memory:propose", "memory:read"}
+    ),
     "auditor": frozenset({"policy:read", "task:read", "memory:read", "audit:read"}),
-    "service": frozenset({"policy:read", "task:create", "task:read", "executor:execute",
-                          "mcp:connect", "mcp:call", "memory:read", "vault:read"}),
-}  # fmt: skip
+    "service": frozenset(
+        {
+            "policy:read",
+            "task:create",
+            "task:read",
+            "executor:execute",
+            "mcp:connect",
+            "mcp:call",
+            "memory:read",
+            "vault:read",
+        }
+    ),
+}
 
 
 class Member(BaseModel):
@@ -90,7 +133,8 @@ class Policy(BaseModel):
     # Industries whose packs may be registered and used; none by default (design.md 5.22.4).
     allowed_industries: tuple[str, ...] = Field(default=(), max_length=64)
     allowed_data_classifications: tuple[Classification, ...] = Field(
-        default=("public", "internal", "confidential"), min_length=1)  # fmt: skip
+        default=("public", "internal", "confidential"), min_length=1
+    )
     external_network: bool = False
     max_task_budget: BudgetCap = BudgetCap()
 
@@ -148,16 +192,27 @@ class Decision(BaseModel):
     reason: str = ""
 
 
-def decide(config: EnterpriseConfig, actor: str | None, permission: Permission,  # noqa: PLR0913
-           resource: str, policy_problem: str = "", *,
-           problem_code: Code = "policy_denied") -> Decision:  # fmt: skip
+def decide(  # noqa: PLR0913
+    config: EnterpriseConfig,
+    actor: str | None,
+    permission: Permission,
+    resource: str,
+    policy_problem: str = "",
+    *,
+    problem_code: Code = "policy_denied",
+) -> Decision:
     """Role first, then the organization policy problem the caller found (if any)."""
     member = config.member(actor)
 
     def result(code: Code, reason: str = "") -> Decision:
-        return Decision(allowed=code == "allowed", code=code, permission=permission,
-                        principal=member.id if member else str(actor or "-"),
-                        resource=resource[:300], reason=reason)  # fmt: skip
+        return Decision(
+            allowed=code == "allowed",
+            code=code,
+            permission=permission,
+            principal=member.id if member else str(actor or "-"),
+            resource=resource[:300],
+            reason=reason,
+        )
 
     if member is None:
         return result("unknown_member", "not an active member")
@@ -171,8 +226,11 @@ def decide(config: EnterpriseConfig, actor: str | None, permission: Permission, 
 def over_cap(cap: BudgetCap, budget: Budget) -> list[str]:
     """The budget fields above the organization's cap."""
     limits = cap.model_dump().items()
-    return [f"{name} {getattr(budget, name):,} > {limit:,}"
-            for name, limit in limits if getattr(budget, name) > limit]  # fmt: skip
+    return [
+        f"{name} {getattr(budget, name):,} > {limit:,}"
+        for name, limit in limits
+        if getattr(budget, name) > limit
+    ]
 
 
 def looks_like_bearer(value: str) -> bool:

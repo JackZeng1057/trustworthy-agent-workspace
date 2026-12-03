@@ -55,8 +55,11 @@ class OutputChecks(BaseModel):
 
 def check_output(answer: str, checks: OutputChecks) -> list[str]:
     """What the answer misses, in words the model and the person can act on."""
-    failures = [f"does not contain {json.dumps(text, ensure_ascii=False)}"
-                for text in checks.contains if text not in answer]  # fmt: skip
+    failures = [
+        f"does not contain {json.dumps(text, ensure_ascii=False)}"
+        for text in checks.contains
+        if text not in answer
+    ]
     if checks.min_chars and len(answer.strip()) < checks.min_chars:
         failures.append(f"has {len(answer.strip())} characters, needs {checks.min_chars}")
     if checks.json_keys is not None:
@@ -100,8 +103,7 @@ def parse_citations(answer: str, extensions: frozenset[str]) -> list[Citation]:
     for line in _URL.sub(" ", answer).splitlines():
         if line.lstrip().startswith("```"):
             in_code = not in_code
-        matches = [m for m in _CITATION.finditer(line)
-                   if f".{m['ext'].lower()}" in extensions]  # fmt: skip
+        matches = [m for m in _CITATION.finditer(line) if f".{m['ext'].lower()}" in extensions]
         # A quote is tied to a citation only when the line has just that one. Strings inside
         # code (`...` or a fenced block) are code the answer shows or proposes, not quotes of
         # the file: in coding tasks they made correct answers fail (design.md 9.39).
@@ -158,12 +160,17 @@ def check_citations(
                 CitationResult(citation, "missing_file", "no such file in the workspace")
             )
         elif citation.start < 1 or citation.end < citation.start or citation.end > len(lines):
-            results.append(CitationResult(citation, "out_of_range",
-                                          f"the file has {len(lines)} lines"))  # fmt: skip
+            results.append(
+                CitationResult(citation, "out_of_range", f"the file has {len(lines)} lines")
+            )
         elif not _quotes_found(citation, lines):
-            results.append(CitationResult(citation, "quote_mismatch",
-                                          "the quoted text is not in those lines"
-                                          + _found_at(citation, lines)))  # fmt: skip
+            results.append(
+                CitationResult(
+                    citation,
+                    "quote_mismatch",
+                    "the quoted text is not in those lines" + _found_at(citation, lines),
+                )
+            )
         elif not seen.covers(citation):
             results.append(CitationResult(citation, "not_read", "this task did not read them"))
         else:

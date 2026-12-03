@@ -51,9 +51,11 @@ def feed(runner: TaskRunner, task_id: str, after: int) -> Iterator[str]:
             if view and not running:  # the finished answer's check line (design.md 5.11)
                 task["check"] = latest_check(store.events(task_id))
             body: dict[str, Any] = {
-                "last": after, "steps": steps_of(events), "task": task,
+                "last": after,
+                "steps": steps_of(events),
+                "task": task,
                 "draft": {"call": call, "reset": reset, "text": piece},
-            }  # fmt: skip
+            }
             yield f"data: {json.dumps(body, ensure_ascii=False)}\n\n"
             first, quiet_since = False, time.monotonic()
         elif time.monotonic() - quiet_since > KEEPALIVE_S:

@@ -16,11 +16,19 @@ from taw.models.setup import from_config
 
 MARK: dict[Verdict, str] = {"ok": "✓", "warn": "!", "fail": "✗", "skip": "-", "note": "·"}
 # Endpoints run by the model makers themselves; anything else is a third party.
-OFFICIAL_HOSTS = frozenset({
-    "api.deepseek.com", "api.openai.com", "api.anthropic.com", "api.moonshot.cn",
-    "open.bigmodel.cn", "dashscope.aliyuncs.com", "generativelanguage.googleapis.com",
-    "api.mistral.ai", "api.x.ai",
-})  # fmt: skip
+OFFICIAL_HOSTS = frozenset(
+    {
+        "api.deepseek.com",
+        "api.openai.com",
+        "api.anthropic.com",
+        "api.moonshot.cn",
+        "open.bigmodel.cn",
+        "dashscope.aliyuncs.com",
+        "generativelanguage.googleapis.com",
+        "api.mistral.ai",
+        "api.x.ai",
+    }
+)
 
 
 def probe(argv: list[str]) -> int:

@@ -31,8 +31,9 @@ class Outcome:
 class _Capped:
     """Collects one stream up to `limit` bytes; past it, asks for the program to stop."""
 
-    def __init__(self, stream: IO[bytes], limit: int, overflow: threading.Event,
-                 tail: bool = False) -> None:  # fmt: skip
+    def __init__(
+        self, stream: IO[bytes], limit: int, overflow: threading.Event, tail: bool = False
+    ) -> None:
         self.data, self.limit, self.overflow = bytearray(), limit, overflow
         self.tail, self.cut = tail, False
         self.thread = threading.Thread(target=self._drain, args=(stream,), daemon=True)
@@ -80,9 +81,14 @@ def _run(argv: list[str], cwd: str, env: dict[str, str], limits: _Limits) -> Out
     timeout_s, max_bytes, tail = limits.timeout_s, limits.max_bytes, limits.tail
     started = time.monotonic()
     process = subprocess.Popen(  # noqa: S603  (argv is fixed paths plus checked arguments)
-        argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, start_new_session=True,
-    )  # fmt: skip
+        argv,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    )
     assert process.stdout is not None and process.stderr is not None
     overflow = threading.Event()
     out = _Capped(process.stdout, max_bytes, overflow, tail)
@@ -97,10 +103,12 @@ def _run(argv: list[str], cwd: str, env: dict[str, str], limits: _Limits) -> Out
         process.stderr.close()
     return Outcome(
         exit_code=None if timed_out else process.returncode,
-        stdout=out.text(), stderr=err.text(), truncated=overflow.is_set() or out.cut or err.cut,
+        stdout=out.text(),
+        stderr=err.text(),
+        truncated=overflow.is_set() or out.cut or err.cut,
         timed_out=timed_out,
         duration_ms=round((time.monotonic() - started) * 1_000),
-    )  # fmt: skip
+    )
 
 
 def _wait(process: subprocess.Popen[bytes], overflow: threading.Event, deadline: float) -> bool:

@@ -34,8 +34,11 @@ def attach(session: Session, arg: str) -> None:
         session.say(f"没附上：{error}", "red")
         return
     session.files.append(added)
-    session.say(f"已附上 {added.name}（{KINDS[added.kind]}，{added.size:,} 字节），随下一个问题发出"
-                f" · {len(session.files)}/{MAX_ATTACHMENTS}", "dim")  # fmt: skip
+    session.say(
+        f"已附上 {added.name}（{KINDS[added.kind]}，{added.size:,} 字节），随下一个问题发出"
+        f" · {len(session.files)}/{MAX_ATTACHMENTS}",
+        "dim",
+    )
 
 
 def attachments(session: Session, arg: str) -> None:

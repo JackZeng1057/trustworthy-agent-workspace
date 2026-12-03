@@ -51,8 +51,9 @@ class OpenAICompatibleModel:
         if not transport_allowed(base_url):
             raise ValueError("Remote providers must use HTTPS (plain HTTP only for loopback)")
         self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout_s)
-        self._uploads = (DocumentUploads(base_url, api_key, timeout_s)
-                         if uploads_documents(base_url) else None)  # fmt: skip
+        self._uploads = (
+            DocumentUploads(base_url, api_key, timeout_s) if uploads_documents(base_url) else None
+        )
         self._model = model
         self.deadline_s = CALL_DEADLINE_S
         self.base_url = base_url
@@ -200,9 +201,11 @@ def to_wire(message: Message) -> dict[str, Any]:
     wire: dict[str, Any] = {"role": message["role"], "content": message.get("content", "")}
     parts: list[dict[str, Any]] = [  # attached images and PDFs, as OpenAI-style content parts
         *({"type": "image_url", "image_url": {"url": u}} for u in message.get("image_urls", [])),
-        *({"type": "file", "file": {"filename": name, "file_data": url}}
-          for name, url in message.get("document_files", [])),
-    ]  # fmt: skip
+        *(
+            {"type": "file", "file": {"filename": name, "file_data": url}}
+            for name, url in message.get("document_files", [])
+        ),
+    ]
     if parts:
         wire["content"] = [{"type": "text", "text": wire["content"]}, *parts]
     if message.get("tool_calls"):

@@ -23,8 +23,11 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     listing = commands.add_parser("list", help="Recent file changes")
     listing.add_argument("--task", help="Only this task's")
-    for name, text in (("show", "Show a change and its diff"), ("reject", "Reject a proposal"),
-                       ("rollback", "Undo an applied change")):  # fmt: skip
+    for name, text in (
+        ("show", "Show a change and its diff"),
+        ("reject", "Reject a proposal"),
+        ("rollback", "Undo an applied change"),
+    ):
         commands.add_parser(name, help=text).add_argument("action_id")
     approve = commands.add_parser("approve", help="Approve a proposal after showing its diff")
     approve.add_argument("action_id")

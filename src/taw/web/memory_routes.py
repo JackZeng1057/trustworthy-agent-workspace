@@ -93,9 +93,14 @@ class _Gate:
         enterprise = self.runner.runtime.enterprise
         if enterprise is None or request.team is None:
             raise HTTPException(400, "Team notes need enterprise features (enterprise.json)")
-        draft = MemoryDraft(kind=request.kind, scope=enterprise.config.team_scope(request.team),
-                            content=request.content, source="user said", expires_at=expires,
-                            classification=request.classification)  # fmt: skip
+        draft = MemoryDraft(
+            kind=request.kind,
+            scope=enterprise.config.team_scope(request.team),
+            content=request.content,
+            source="user said",
+            expires_at=expires,
+            classification=request.classification,
+        )
         saved = self.run(lambda: self.runner.runtime.memory.share(draft, who))
         return self.memory_view(saved) if isinstance(saved, Memory) else proposal_view(saved)
 
@@ -144,8 +149,13 @@ def _mount_deciding(app: FastAPI, gate: _Gate, guarded: list[Any]) -> None:
         if request.team:
             return gate.shared(request, expires, who)
         scope = workspace_scope(root) if root else USER_SCOPE
-        draft = MemoryDraft(kind=request.kind, scope=scope, content=request.content,
-                            source="user said", expires_at=expires)  # fmt: skip
+        draft = MemoryDraft(
+            kind=request.kind,
+            scope=scope,
+            content=request.content,
+            source="user said",
+            expires_at=expires,
+        )
         return gate.memory_view(gate.run(lambda: memory.remember(draft, who)))
 
     @app.post("/memory/proposals/{proposal_id}/approve", dependencies=guarded)

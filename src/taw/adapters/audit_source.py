@@ -32,15 +32,29 @@ def _started(payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(contract, dict):
         return {"resumed": bool(payload.get("resumed"))}
     objective = str(contract.get("objective", ""))
-    kept = _pick("principal", "workspace_root", "autonomy", "model", "memory", "skills", "mode",
-                 "content_hash")(contract)  # fmt: skip
-    return {**kept, "objective_sha256": hashlib.sha256(objective.encode()).hexdigest(),
-            "objective_chars": len(objective)}  # fmt: skip
+    kept = _pick(
+        "principal",
+        "workspace_root",
+        "autonomy",
+        "model",
+        "memory",
+        "skills",
+        "mode",
+        "content_hash",
+    )(contract)
+    return {
+        **kept,
+        "objective_sha256": hashlib.sha256(objective.encode()).hexdigest(),
+        "objective_chars": len(objective),
+    }
 
 
 def _ended(payload: dict[str, Any]) -> dict[str, Any]:
-    return {"status": payload.get("status"), "counters": payload.get("counters", {}),
-            "error": str(payload.get("error", ""))[:ERROR_CHARS]}  # fmt: skip
+    return {
+        "status": payload.get("status"),
+        "counters": payload.get("counters", {}),
+        "error": str(payload.get("error", ""))[:ERROR_CHARS],
+    }
 
 
 TASK_EVENTS: dict[str, Detail] = {
@@ -85,8 +99,11 @@ def read_audit(database: Path, since: float = 0.0) -> list[AuditItem]:
 def _tasks(conn: sqlite3.Connection, since: float) -> Iterator[AuditItem]:
     kinds = ", ".join("?" * len(TASK_EVENTS))
     owners = dict(_owners(conn, since))
-    rows = conn.execute(f"SELECT task_id, sequence, type, payload, at FROM events "  # noqa: S608
-                        f"WHERE at >= ? AND type IN ({kinds})", (since, *TASK_EVENTS))  # fmt: skip
+    rows = conn.execute(
+        f"SELECT task_id, sequence, type, payload, at FROM events "  # noqa: S608
+        f"WHERE at >= ? AND type IN ({kinds})",
+        (since, *TASK_EVENTS),
+    )
     for task_id, sequence, kind, payload, at in rows:
         detail = TASK_EVENTS[kind](json.loads(payload))
         actor = detail.get("decided_by") if kind == "action.resolved" else owners.get(task_id)
@@ -95,8 +112,10 @@ def _tasks(conn: sqlite3.Connection, since: float) -> Iterator[AuditItem]:
 
 def _owners(conn: sqlite3.Connection, since: float) -> Iterator[tuple[str, str]]:
     """Task id -> who created it, for the tasks with events in range."""
-    query = ("SELECT task_id, payload FROM events WHERE type = 'run.started' AND "
-             "task_id IN (SELECT task_id FROM events WHERE at >= ?)")  # fmt: skip
+    query = (
+        "SELECT task_id, payload FROM events WHERE type = 'run.started' AND "
+        "task_id IN (SELECT task_id FROM events WHERE at >= ?)"
+    )
     rows = conn.execute(query, (since,))
     for task_id, payload in rows:
         principal = (json.loads(payload).get("contract") or {}).get("principal")
@@ -105,13 +124,15 @@ def _owners(conn: sqlite3.Connection, since: float) -> Iterator[tuple[str, str]]
 
 
 def _actions(conn: sqlite3.Connection, since: float) -> Iterator[AuditItem]:
-    rows = conn.execute("SELECT action_id, sequence, type, at, payload FROM action_audit "
-                        "WHERE at >= ?", (since,))  # fmt: skip
+    rows = conn.execute(
+        "SELECT action_id, sequence, type, at, payload FROM action_audit WHERE at >= ?", (since,)
+    )
     for action_id, sequence, kind, at, payload in rows:
         found = json.loads(payload)
         detail = _pick("path", "operation", "proposal_hash", "status")(found)
-        yield AuditItem(at, "action", f"{action_id}#{sequence}", kind, action_id,
-                        found.get("actor"), detail)  # fmt: skip
+        yield AuditItem(
+            at, "action", f"{action_id}#{sequence}", kind, action_id, found.get("actor"), detail
+        )
 
 
 def _decided(conn: sqlite3.Connection, table: str, since: float) -> Iterator[dict[str, Any]]:
@@ -125,19 +146,36 @@ def _decided(conn: sqlite3.Connection, table: str, since: float) -> Iterator[dic
 def _memory(conn: sqlite3.Connection, since: float) -> Iterator[AuditItem]:
     for p in _decided(conn, "memory_proposals", since):
         draft = p.get("draft", {})
-        detail = {"kind": draft.get("kind"), "scope": draft.get("scope"),
-                  "classification": draft.get("classification"),
-                  **_pick("proposal_hash", "status", "memory_id", "proposed_by")(p)}  # fmt: skip
-        yield AuditItem(p["decided"], "memory", p["id"], f"memory.{p['status']}", p["id"],
-                        p.get("decided_by"), detail)  # fmt: skip
+        detail = {
+            "kind": draft.get("kind"),
+            "scope": draft.get("scope"),
+            "classification": draft.get("classification"),
+            **_pick("proposal_hash", "status", "memory_id", "proposed_by")(p),
+        }
+        yield AuditItem(
+            p["decided"],
+            "memory",
+            p["id"],
+            f"memory.{p['status']}",
+            p["id"],
+            p.get("decided_by"),
+            detail,
+        )
 
 
 def _skills(conn: sqlite3.Connection, since: float) -> Iterator[AuditItem]:
     for p in _decided(conn, "skill_proposals", since):
         kept = _pick("proposal_hash", "status", "version", "replaces", "proposed_by")(p)
         detail = {"name": p.get("draft", {}).get("name"), **kept}
-        yield AuditItem(p["decided"], "skill", p["id"], f"skill.{p['status']}", p["id"],
-                        p.get("decided_by"), detail)  # fmt: skip
+        yield AuditItem(
+            p["decided"],
+            "skill",
+            p["id"],
+            f"skill.{p['status']}",
+            p["id"],
+            p.get("decided_by"),
+            detail,
+        )
 
 
 def _origin(url: str) -> str:
@@ -146,30 +184,49 @@ def _origin(url: str) -> str:
 
 
 def _browser(conn: sqlite3.Connection, since: float) -> Iterator[AuditItem]:
-    rows = conn.execute("SELECT id, plan_hash, start_origin, risk, actor, status, final_url, "
-                        "updated FROM browser_executions WHERE status != 'running' "
-                        "AND updated >= ?", (since,))  # fmt: skip
+    rows = conn.execute(
+        "SELECT id, plan_hash, start_origin, risk, actor, status, final_url, "
+        "updated FROM browser_executions WHERE status != 'running' "
+        "AND updated >= ?",
+        (since,),
+    )
     for run_id, plan_hash, origin, risk, actor, status, final_url, updated in rows:
-        detail = {"plan_hash": plan_hash, "start_origin": origin, "risk": risk,
-                  "status": status, "final_origin": _origin(final_url)}  # fmt: skip
+        detail = {
+            "plan_hash": plan_hash,
+            "start_origin": origin,
+            "risk": risk,
+            "status": status,
+            "final_origin": _origin(final_url),
+        }
         yield AuditItem(updated, "browser", run_id, f"browser.{status}", run_id, actor, detail)
 
 
 def _orchestration(conn: sqlite3.Connection, since: float) -> Iterator[AuditItem]:
-    rows = conn.execute("SELECT id, plan_hash, status, plan, updated FROM "
-                        "orchestration_executions WHERE status != 'running' AND updated >= ?",
-                        (since,))  # fmt: skip
+    rows = conn.execute(
+        "SELECT id, plan_hash, status, plan, updated FROM "
+        "orchestration_executions WHERE status != 'running' AND updated >= ?",
+        (since,),
+    )
     for run_id, plan_hash, status, plan, updated in rows:
         workers = len(json.loads(plan).get("workers", []))
         detail = {"plan_hash": plan_hash, "status": status, "workers": workers}
-        yield AuditItem(updated, "orchestration", run_id, f"orchestration.{status}", run_id,
-                        None, detail)  # fmt: skip
+        yield AuditItem(
+            updated, "orchestration", run_id, f"orchestration.{status}", run_id, None, detail
+        )
 
 
 def _decisions(conn: sqlite3.Connection, since: float) -> Iterator[AuditItem]:
-    rows = conn.execute("SELECT rowid, at, principal, permission, resource, allowed, code, "
-                        "reason FROM enterprise_decisions WHERE at >= ?", (since,))  # fmt: skip
+    rows = conn.execute(
+        "SELECT rowid, at, principal, permission, resource, allowed, code, "
+        "reason FROM enterprise_decisions WHERE at >= ?",
+        (since,),
+    )
     for rowid, at, principal, permission, resource, allowed, code, reason in rows:
-        detail = {"permission": permission, "resource": resource, "allowed": bool(allowed),
-                  "code": code, "reason": reason}  # fmt: skip
+        detail = {
+            "permission": permission,
+            "resource": resource,
+            "allowed": bool(allowed),
+            "code": code,
+            "reason": reason,
+        }
         yield AuditItem(at, "decision", str(rowid), "decision", resource, principal, detail)

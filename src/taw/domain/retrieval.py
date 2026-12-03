@@ -94,8 +94,15 @@ def chunk_file(path: str, text: str, max_chars: int = MAX_CHUNK_CHARS) -> list[C
         body = "\n".join(piece for _, piece in group)
         if body.strip():
             start, end = group[0][0], group[-1][0]
-            chunks.append(Chunk(id=chunk_id(path, start, body), path=path, start_line=start,
-                                end_line=end, text=body))  # fmt: skip
+            chunks.append(
+                Chunk(
+                    id=chunk_id(path, start, body),
+                    path=path,
+                    start_line=start,
+                    end_line=end,
+                    text=body,
+                )
+            )
     return chunks
 
 

@@ -166,12 +166,21 @@ class Retriever:
         scores = dict(fused)
         ranked = self._rerank(query, [(c, scores[c.id]) for c in chunks])
         hits = tuple(
-            Hit(chunk=c, score=round(score, 6), reranked=self.reranker is not None,
-                matched_by=tuple(s for s, ids in rankings.items() if c.id in ids))
+            Hit(
+                chunk=c,
+                score=round(score, 6),
+                reranked=self.reranker is not None,
+                matched_by=tuple(s for s, ids in rankings.items() if c.id in ids),
+            )
             for c, score in ranked[:top_k]
-        )  # fmt: skip
-        return SearchResult(mode=mode, hits=hits, files=report.files, chunks=report.chunks,
-                            changed_files=report.changed_files)  # fmt: skip
+        )
+        return SearchResult(
+            mode=mode,
+            hits=hits,
+            files=report.files,
+            chunks=report.chunks,
+            changed_files=report.changed_files,
+        )
 
     def _rerank(
         self, query: str, ranked: Sequence[tuple[Chunk, float]]
@@ -225,9 +234,12 @@ class Retrieval:
                     VectorIndex(home / "vectors", self.embedder.model_id) if self.embedder else None
                 )
                 self._open[key] = Retriever(
-                    workspace, KeywordIndex(home / "keyword.sqlite"), vector,
-                    self.embedder, self.reranker,
-                )  # fmt: skip
+                    workspace,
+                    KeywordIndex(home / "keyword.sqlite"),
+                    vector,
+                    self.embedder,
+                    self.reranker,
+                )
             return self._open[key]
 
     def warm(self, root: str) -> None:

@@ -53,14 +53,18 @@ def first_state(
     listed = workspace_map(found)
     notes = "\n\n".join(p for p in (listed, render(recalled), guide.skills, files.text) if p)
     messages = _initial_messages(contract, has_workspace, notes, guide.rules, files)
-    shown = _shown(deps, contract, [
-        *(_workspace_tools(deps, contract, listed, has_tables(found)) if has_workspace else []),
-        *_memory_tools(deps, contract, recalled),
-        *guide.tools,
-        *([READ_ARTIFACT] if files.needs_reader else []),
-        *([INSPECT_PAGE] if INSPECT_PAGE in deps.catalog.names() else []),
-        *deps.extra_tools,
-    ])  # fmt: skip
+    shown = _shown(
+        deps,
+        contract,
+        [
+            *(_workspace_tools(deps, contract, listed, has_tables(found)) if has_workspace else []),
+            *_memory_tools(deps, contract, recalled),
+            *guide.tools,
+            *([READ_ARTIFACT] if files.needs_reader else []),
+            *([INSPECT_PAGE] if INSPECT_PAGE in deps.catalog.names() else []),
+            *deps.extra_tools,
+        ],
+    )
     state: AgentState = {
         "task_id": task_id,
         "contract": contract.model_dump(),

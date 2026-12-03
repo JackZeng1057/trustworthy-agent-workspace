@@ -102,9 +102,15 @@ class Coordinator:
         self.enabled, self.max_workers = enabled, max_workers
 
     def status(self) -> dict[str, object]:
-        return {"enabled": self.enabled, "max_workers": self.max_workers, "max_depth": MAX_DEPTH,
-                "worker_can_approve": False, "worker_can_commit": False,
-                "worker_can_spawn": False, "shared_budget_required": True}  # fmt: skip
+        return {
+            "enabled": self.enabled,
+            "max_workers": self.max_workers,
+            "max_depth": MAX_DEPTH,
+            "worker_can_approve": False,
+            "worker_can_commit": False,
+            "worker_can_spawn": False,
+            "shared_budget_required": True,
+        }
 
     def plan(self, given: PlanInput) -> CoordinatorPlan:
         if not self.enabled:
@@ -130,17 +136,25 @@ class Coordinator:
     def verify(self, plan: CoordinatorPlan) -> CoordinatorPlan:
         """Re-plan from the plan's own content; refuse it if anything was changed."""
         workers = tuple(WorkerSpec(**w.model_dump(exclude={"budget"})) for w in plan.workers)
-        again = self.plan(PlanInput(objective=plan.objective, workspace=plan.workspace,
-                                    budget=plan.budget, workers=workers))  # fmt: skip
+        again = self.plan(
+            PlanInput(
+                objective=plan.objective,
+                workspace=plan.workspace,
+                budget=plan.budget,
+                workers=workers,
+            )
+        )
         if again != plan:
             raise OrchestrationRefused("Plan integrity check failed")
         return again
 
 
 def _sealed(given: PlanInput, root: str | None, count: int) -> CoordinatorPlan:
-    share = SharedBudget(max_tokens=max(1, given.budget.max_tokens // count),
-                         max_tool_calls=given.budget.max_tool_calls // count,
-                         max_duration_s=given.budget.max_duration_s)  # fmt: skip
+    share = SharedBudget(
+        max_tokens=max(1, given.budget.max_tokens // count),
+        max_tool_calls=given.budget.max_tool_calls // count,
+        max_duration_s=given.budget.max_duration_s,
+    )
     workers = tuple(
         Allocation(
             **w.model_dump(exclude={"workspace"}),
@@ -156,8 +170,13 @@ def _sealed(given: PlanInput, root: str | None, count: int) -> CoordinatorPlan:
         "workers": [w.model_dump() for w in workers],
     }
     digest = hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
-    return CoordinatorPlan(objective=given.objective, workspace=root, budget=given.budget,
-                           workers=workers, plan_hash=digest)  # fmt: skip
+    return CoordinatorPlan(
+        objective=given.objective,
+        workspace=root,
+        budget=given.budget,
+        workers=workers,
+        plan_hash=digest,
+    )
 
 
 def merged(
@@ -165,7 +184,18 @@ def merged(
 ) -> OrchestrationResult:
     """Results in plan order; all done is completed, none is failed, some is partial."""
     done = sum(r.status == "completed" for r in results)
-    status: Outcome = ("cancelled" if cancelled else "completed" if done == len(results)
-                       else "failed" if done == 0 else "partial")  # fmt: skip
-    return OrchestrationResult(plan_hash=plan.plan_hash, status=status, results=tuple(results),
-                               tokens_used=sum(r.tokens_used for r in results))  # fmt: skip
+    status: Outcome = (
+        "cancelled"
+        if cancelled
+        else "completed"
+        if done == len(results)
+        else "failed"
+        if done == 0
+        else "partial"
+    )
+    return OrchestrationResult(
+        plan_hash=plan.plan_hash,
+        status=status,
+        results=tuple(results),
+        tokens_used=sum(r.tokens_used for r in results),
+    )

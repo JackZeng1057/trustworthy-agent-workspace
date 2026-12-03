@@ -21,6 +21,7 @@ def escalate(state: AgentState, deps: RunDeps, reason: str) -> dict[str, Any]:
     current = state.get("model_id") or ""
     if not fabric or not stronger or stronger == current or stronger not in fabric.model_ids():
         return {}
-    deps.store.append(state["task_id"], "model.escalated",
-                      {"from": current, "to": stronger, "reason": reason})  # fmt: skip
+    deps.store.append(
+        state["task_id"], "model.escalated", {"from": current, "to": stronger, "reason": reason}
+    )
     return {"model_id": stronger, "escalated_from": current}

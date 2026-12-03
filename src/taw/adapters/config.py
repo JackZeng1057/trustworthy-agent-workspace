@@ -24,8 +24,12 @@ LOCAL_PROTOCOLS = {
     "ollama": "http://127.0.0.1:11434/v1",
     "lmstudio": "http://127.0.0.1:1234/v1",
 }
-_ALIASES = {"ollama-native": "ollama", "lmstudio-native": "lmstudio", "": "openai-compatible",
-            "anthropic": "anthropic-native"}  # fmt: skip
+_ALIASES = {
+    "ollama-native": "ollama",
+    "lmstudio-native": "lmstudio",
+    "": "openai-compatible",
+    "anthropic": "anthropic-native",
+}
 # Cloud protocols other than OpenAI-compatible, and their default base URLs (design.md 5.21).
 CLOUD_PROTOCOLS = {"anthropic-native": "https://api.anthropic.com"}
 

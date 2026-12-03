@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 
 from taw.domain.events import Event, ModelAdapter
+from taw.domain.model_stats import aggregate, regret
 from taw.domain.models import (
     EvalProfile,
     ModelProfile,
@@ -21,8 +22,6 @@ from taw.domain.models import (
     RouteDecision,
     RoutingError,
     TaskCategory,
-    aggregate,
-    regret,
     route,
     score_profile,
 )
@@ -79,8 +78,10 @@ class ModelFabric:
         now = self._now()
         with self._lock:
             down = {model for model, until in self._unhealthy.items() if until > now}
-        return [self._profiles[m].model_copy(update={"healthy": m not in down})
-                for m in [*self.model_ids(), *self._standby]]  # fmt: skip
+        return [
+            self._profiles[m].model_copy(update={"healthy": m not in down})
+            for m in [*self.model_ids(), *self._standby]
+        ]
 
     def mark_failed(self, model_id: str) -> None:
         with self._lock:
@@ -116,8 +117,11 @@ class ModelFabric:
         failed = self._profiles[model_id].provider
         for candidate in (self.default_model, *self._standby):
             profile = self._profiles[candidate]
-            if (profile.provider != failed and self.can_pay(candidate)
-                    and score_profile(profile, needs).accepted):  # fmt: skip
+            if (
+                profile.provider != failed
+                and self.can_pay(candidate)
+                and score_profile(profile, needs).accepted
+            ):
                 return candidate
         return None
 
@@ -168,17 +172,24 @@ class ModelFabric:
         requested = {e.payload.get("call"): e.at for e in events if e.type == "model.requested"}
         latency = sum(
             max(0.0, e.at - requested.get(e.payload.get("call"), e.at))
-            for e in events if e.type == "model.completed"
-        )  # fmt: skip
+            for e in events
+            if e.type == "model.completed"
+        )
         counters = last.payload.get("counters", {})
         uncached = counters.get("input_tokens", 0) - counters.get("cached_input_tokens", 0)
         status = str(last.payload.get("status", "failed"))
-        self._store.record(Observation(
-            task_id=last.task_id, model_id=model_id, category=category,
-            completed=status == "completed", latency_ms=latency * 1000,
-            uncached_input_tokens=max(0, int(uncached)),
-            failure=None if status == "completed" else status, observed_at=self._now(),
-        ))  # fmt: skip
+        self._store.record(
+            Observation(
+                task_id=last.task_id,
+                model_id=model_id,
+                category=category,
+                completed=status == "completed",
+                latency_ms=latency * 1000,
+                uncached_input_tokens=max(0, int(uncached)),
+                failure=None if status == "completed" else status,
+                observed_at=self._now(),
+            )
+        )
 
     def judge(self, task_id: str, good: bool) -> bool:
         """A person's verdict on a task's answer becomes its quality score."""

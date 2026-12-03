@@ -93,12 +93,17 @@ def _mount_mcp(app: FastAPI, runner: TaskRunner, guarded: list[Any], changing: l
     def view() -> dict[str, Any]:
         live = runner.runtime.mcp.servers if runner.runtime.mcp else {}
         servers = [
-            {"name": name, "command": spec.get("command", ""), "args": len(spec.get("args", [])),
-             "read_only": bool(spec.get("read_only")), "tools": live.get(name, {}).get("tools", []),
-             "error": live.get(name, {}).get("error"),
-             "connected": name in live and not live[name].get("error")}
+            {
+                "name": name,
+                "command": spec.get("command", ""),
+                "args": len(spec.get("args", [])),
+                "read_only": bool(spec.get("read_only")),
+                "tools": live.get(name, {}).get("tools", []),
+                "error": live.get(name, {}).get("error"),
+                "connected": name in live and not live[name].get("error"),
+            }
             for name, spec in read_servers().items()
-        ]  # fmt: skip
+        ]
         return {"file": str(config_path()), "servers": servers}
 
     def reload() -> dict[str, Any]:
@@ -133,30 +138,47 @@ def _provider_view(runner: TaskRunner) -> dict[str, Any]:
         "configured": runner.runtime.configured,
         "base_url": getattr(model, "base_url", ""),
         "default_model": fabric.default_model,
-        "models": [p.model_dump(include={"id", "context_limit_tokens", "tool_calling", "images",
-                                         "documents", "location"}) for p in fabric.profiles()],
+        "models": [
+            p.model_dump(
+                include={
+                    "id",
+                    "context_limit_tokens",
+                    "tool_calling",
+                    "images",
+                    "documents",
+                    "location",
+                }
+            )
+            for p in fabric.profiles()
+        ],
         "key_saved_here": bool(overlay.get("TAW_API_KEY")),
         "file": str(overlay_path()),
         "overridden": overridden(),
-    }  # fmt: skip
+    }
 
 
 def _merged(request: ProviderRequest, current_url: str) -> dict[str, str]:
     values = read_overlay()
     pairs = {
-        "TAW_PROVIDER_BASE_URL": request.base_url, "TAW_MODEL_PROTOCOL": request.protocol,
-        "TAW_API_KEY": request.api_key, "TAW_MODEL": request.default_model,
+        "TAW_PROVIDER_BASE_URL": request.base_url,
+        "TAW_MODEL_PROTOCOL": request.protocol,
+        "TAW_API_KEY": request.api_key,
+        "TAW_MODEL": request.default_model,
         "TAW_HARNESS_MODEL": request.default_model,
         "TAW_MODELS": ",".join(request.models) if request.models is not None else None,
-        "TAW_MODEL_CONTEXT_LIMIT_TOKENS": str(request.context_limit) if request.context_limit
+        "TAW_MODEL_CONTEXT_LIMIT_TOKENS": str(request.context_limit)
+        if request.context_limit
         else None,
         "TAW_MODELS_WITHOUT_TOOLS": ",".join(request.without_tools)
-        if request.without_tools is not None else None,
+        if request.without_tools is not None
+        else None,
         "TAW_MODELS_WITH_IMAGES": ",".join(request.with_images)
-        if request.with_images is not None else None,
+        if request.with_images is not None
+        else None,
         "TAW_MODELS_WITH_DOCUMENTS": ",".join(request.with_documents)
-        if request.with_documents is not None else None,
-    }  # fmt: skip
+        if request.with_documents is not None
+        else None,
+    }
     values.update({key: value.strip() for key, value in pairs.items() if value is not None})
     moved = request.base_url is not None and request.base_url.strip() != current_url
     local = values.get("TAW_MODEL_PROTOCOL") in LOCAL_PROTOCOLS

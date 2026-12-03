@@ -206,11 +206,17 @@ class SqliteStore:
             ok, bad = (self._conn.execute(sql, (since,)).fetchall() for sql in (done, failed))
         found: dict[str, dict[str, Any]] = {}
         for name, calls, given, cached, wrote, last in ok:
-            found[name] = {"calls": calls, "input_tokens": given or 0, "output_tokens": wrote or 0,
-                           "cached_input_tokens": cached or 0, "last_ok": last}  # fmt: skip
+            found[name] = {
+                "calls": calls,
+                "input_tokens": given or 0,
+                "output_tokens": wrote or 0,
+                "cached_input_tokens": cached or 0,
+                "last_ok": last,
+            }
         for name, count, last, error in bad:
-            found.setdefault(name, {"calls": 0}).update(failures=count, last_failure=last,
-                                                        last_error=error)  # fmt: skip
+            found.setdefault(name, {"calls": 0}).update(
+                failures=count, last_failure=last, last_error=error
+            )
         return found
 
     def close(self) -> None:

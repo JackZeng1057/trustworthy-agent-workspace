@@ -74,8 +74,9 @@ def load(path: Path) -> WorkCapsule:
     return verified(raw)
 
 
-def prepare_rerun(capsule: WorkCapsule, model: str,
-                  models: list[str]) -> tuple[TaskContract, list[str]]:  # fmt: skip
+def prepare_rerun(
+    capsule: WorkCapsule, model: str, models: list[str]
+) -> tuple[TaskContract, list[str]]:
     """The contract to run on `model`, and the files that changed since packing."""
     if model not in models:
         raise CapsuleRefused(f"Unknown model: {model}; registered: {', '.join(models)}")

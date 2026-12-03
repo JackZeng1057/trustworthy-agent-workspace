@@ -74,12 +74,17 @@ def aggregate(text: str, path: str, args: AggregateInput) -> dict[str, Any]:
             else:
                 values.append(value)
     return {
-        "path": path, "op": args.op, "column": args.column, "where": args.where,
-        "value": _apply(args.op, values, len(matched)), "matching_rows": len(matched),
-        "non_numeric_skipped": skipped, "total_rows": len(rows) - 1,
+        "path": path,
+        "op": args.op,
+        "column": args.column,
+        "where": args.where,
+        "value": _apply(args.op, values, len(matched)),
+        "matching_rows": len(matched),
+        "non_numeric_skipped": skipped,
+        "total_rows": len(rows) - 1,
         "first_line_numbers": matched[:SAMPLE],
         "last_line_number": matched[-1] if matched else None,
-    }  # fmt: skip
+    }
 
 
 def _apply(op: str, values: list[float], count: int) -> float | int | None:
@@ -88,7 +93,11 @@ def _apply(op: str, values: list[float], count: int) -> float | int | None:
     if not values:
         return None
     pick: dict[str, Callable[[list[float]], float]] = {
-        "sum": sum, "mean": statistics.fmean, "min": min, "max": max}  # fmt: skip
+        "sum": sum,
+        "mean": statistics.fmean,
+        "min": min,
+        "max": max,
+    }
     result = pick[op](values)
     return int(result) if float(result).is_integer() else round(result, 6)
 

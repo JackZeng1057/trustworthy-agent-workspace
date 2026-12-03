@@ -9,7 +9,7 @@ from taw.adapters.workspace import Workspace
 from taw.domain.budget import BudgetExceeded, Counters, before_tool_call
 from taw.domain.messages import Message, ToolCall, tool
 from taw.domain.rendering import tool_text
-from taw.domain.tools import ToolFailure, call_fingerprint
+from taw.domain.tools import ToolFailure, ToolResult, call_fingerprint
 from taw.enterprise.service import EnterpriseDenied
 from taw.harness.call_step import propose_call, proposed_text
 from taw.harness.state import AgentState, RunDeps, contract_of, memory_scopes
@@ -32,17 +32,24 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     root = contract.workspace_root
     searcher = deps.retrieval.for_workspace(root) if deps.retrieval and root else None
     context = ToolContext(
-        task_id=state["task_id"], artifacts=deps.store, workspace=Workspace(root) if root else None,
-        searcher=searcher, actions=deps.actions, autonomy=contract.autonomy,
-        memory=deps.memory if contract.memory else None, scopes=memory_scopes(contract, deps),
-        skills=deps.skills if contract.skills else None, check_lease=deps.check_lease,
-    )  # fmt: skip
+        task_id=state["task_id"],
+        artifacts=deps.store,
+        workspace=Workspace(root) if root else None,
+        searcher=searcher,
+        actions=deps.actions,
+        autonomy=contract.autonomy,
+        memory=deps.memory if contract.memory else None,
+        scopes=memory_scopes(contract, deps),
+        skills=deps.skills if contract.skills else None,
+        check_lease=deps.check_lease,
+    )
     turn = _Turn(state, deps, context, contract.principal)
     last = state["messages"][-1]
     for call in last.get("tool_calls", []):
         try:
-            turn.counters = before_tool_call(contract.budget, turn.counters,
-                                             hard=deps.enterprise is not None)  # fmt: skip
+            turn.counters = before_tool_call(
+                contract.budget, turn.counters, hard=deps.enterprise is not None
+            )
         except BudgetExceeded as error:
             return turn.update(status="budget_exceeded", error=str(error))
         turn.run(call)
@@ -52,8 +59,9 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 class _Turn:
     """Accumulates one tool round so every call gets exactly one tool message."""
 
-    def __init__(self, state: AgentState, deps: RunDeps, context: ToolContext,
-                 principal: str | None) -> None:  # fmt: skip
+    def __init__(
+        self, state: AgentState, deps: RunDeps, context: ToolContext, principal: str | None
+    ) -> None:
         self.deps, self.context, self.principal = deps, context, principal
         self.task_id = state["task_id"]
         self.messages: list[Message] = list(state["messages"])
@@ -71,10 +79,15 @@ class _Turn:
             self.deps.check_lease()
             content = json.dumps({"error": str(error)[:2_000]}, ensure_ascii=False)
             self.deps.store.append(
-                self.task_id, "tool.completed",
-                {"tool_call_id": call["id"], "name": call["name"], "failed": True,
-                 "error": str(error)[:2_000]},
-            )  # fmt: skip
+                self.task_id,
+                "tool.completed",
+                {
+                    "tool_call_id": call["id"],
+                    "name": call["name"],
+                    "failed": True,
+                    "error": str(error)[:2_000],
+                },
+            )
         self.messages.append(tool(call["id"], content))
 
     def _execute(self, call: ToolCall) -> str:
@@ -95,31 +108,46 @@ class _Turn:
                 "Use that result, change the arguments, or answer without it."
             )
         self.deps.store.append(
-            self.task_id, "tool.called",
-            {"tool_call_id": call["id"], "name": call["name"],
-             "input": _logged(call["name"], parsed.model_dump())},
-        )  # fmt: skip
+            self.task_id,
+            "tool.called",
+            {
+                "tool_call_id": call["id"],
+                "name": call["name"],
+                "input": _logged(call["name"], parsed.model_dump()),
+            },
+        )
         self.seen.append(fingerprint)
         if manifest and manifest.requires_approval:  # an external write waits (design.md 5.3)
             return self._propose_call(call, parsed.model_dump())
         result = catalog.execute(call["name"], parsed, self.context)
+        self._record(call, result)
+        return tool_text(result.content)
+
+    def _record(self, call: ToolCall, result: ToolResult) -> None:
+        """What the call left for later steps and the log: a proposal to settle, a note."""
         if result.truncated and READ_ARTIFACT not in self.active:
             self.active.append(READ_ARTIFACT)  # the preview points to it (TAW 5.7.3)
         if call["name"] in ACTION_TOOLS:  # settled by the approval node (design.md 5.6)
-            self.pending.append({"tool_call_id": call["id"],
-                                 "action_id": result.content["action_id"]})  # fmt: skip
+            self.pending.append(
+                {"tool_call_id": call["id"], "action_id": result.content["action_id"]}
+            )
             self.deps.store.append(self.task_id, "action.proposed", dict(result.content))
         if call["name"] == PROPOSE_MEMORY:  # waits for the person's review (design.md 5.7)
             self.deps.store.append(self.task_id, "memory.proposed", dict(result.content))
         if call["name"] == PROPOSE_SKILL and "proposal_id" in result.content:  # design.md 5.10
             self.deps.store.append(self.task_id, "skill.proposed", dict(result.content))
         self.deps.store.append(
-            self.task_id, "tool.completed",
-            {"tool_call_id": call["id"], "name": call["name"], "byte_size": result.byte_size,
-             "truncated": result.truncated, "artifact_id": result.artifact_id,
-             "result": result.content},
-        )  # fmt: skip
-        return tool_text(result.content)
+            self.task_id,
+            "tool.completed",
+            {
+                "tool_call_id": call["id"],
+                "name": call["name"],
+                "byte_size": result.byte_size,
+                "truncated": result.truncated,
+                "artifact_id": result.artifact_id,
+                "result": result.content,
+            },
+        )
 
     def _propose_call(self, call: ToolCall, arguments: dict[str, Any]) -> str:
         self.deps.check_lease()
@@ -132,11 +160,17 @@ class _Turn:
         return proposed_text(record)
 
     def _unlock(self, call: ToolCall, group: str) -> str:
-        self.deps.store.append(self.task_id, "tool.called", {"tool_call_id": call["id"],
-                               "name": MORE_TOOLS, "input": {"group": group}})  # fmt: skip
+        self.deps.store.append(
+            self.task_id,
+            "tool.called",
+            {"tool_call_id": call["id"], "name": MORE_TOOLS, "input": {"group": group}},
+        )
         result = unlock(group, self.active, self.deferred)
-        self.deps.store.append(self.task_id, "tool.completed", {"tool_call_id": call["id"],
-                               "name": MORE_TOOLS, "byte_size": 0, "result": result})  # fmt: skip
+        self.deps.store.append(
+            self.task_id,
+            "tool.completed",
+            {"tool_call_id": call["id"], "name": MORE_TOOLS, "byte_size": 0, "result": result},
+        )
         return tool_text(result)
 
     def _authorize(self, name: str) -> None:
@@ -163,5 +197,7 @@ def _logged(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Arguments as the event log keeps them: a proposal's text lives in its action record."""
     if name not in ACTION_TOOLS:
         return arguments
-    return {key: value if key == "path" else {"chars": len(str(value))}
-            for key, value in arguments.items()}  # fmt: skip
+    return {
+        key: value if key == "path" else {"chars": len(str(value))}
+        for key, value in arguments.items()
+    }

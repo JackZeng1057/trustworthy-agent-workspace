@@ -45,8 +45,9 @@ def decode(data_url: str) -> tuple[str, bytes]:
 class DocumentUploads:
     """Uploads PDFs to an OpenAI-style Files API and remembers their ids for this process."""
 
-    def __init__(self, base_url: str, api_key: str, timeout_s: float = 120.0,
-                 client: Any = None) -> None:  # fmt: skip
+    def __init__(
+        self, base_url: str, api_key: str, timeout_s: float = 120.0, client: Any = None
+    ) -> None:
         if client is None:
             from openai import OpenAI  # noqa: PLC0415
 

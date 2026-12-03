@@ -60,11 +60,13 @@ COMMANDS = {
     "/exit": "退出",
 }
 MAX_FILE_MATCHES = 30
-STYLE = Style.from_dict({
-    "prompt": "fg:#d7875f bold",
-    "bottom-toolbar": "noreverse fg:#8a8a8a",
-    "bottom-toolbar.key": "fg:#bcbcbc",
-})  # fmt: skip
+STYLE = Style.from_dict(
+    {
+        "prompt": "fg:#d7875f bold",
+        "bottom-toolbar": "noreverse fg:#8a8a8a",
+        "bottom-toolbar.key": "fg:#bcbcbc",
+    }
+)
 Toolbar = Callable[[], StyleAndTextTuples]
 
 

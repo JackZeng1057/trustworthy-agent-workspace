@@ -83,13 +83,28 @@ class IndustryPack(_Strict):
     def as_pack(self) -> Pack:
         """The pack as tasks see it, next to the built-in ones."""
         origin = f"industry:{self.id}@{self.version}"
-        skills = tuple(Skill(name=s.name, title=s.title, description=s.description,
-                             instructions=s.instructions, keywords=s.keywords,
-                             source="industry", pack=self.id, origin=origin)
-                       for s in self.skills)  # fmt: skip
-        return Pack(id=self.id, title=self.title, description=self.description, skills=skills,
-                    industry=self.industry, version=self.version,
-                    required=self.required_permissions)  # fmt: skip
+        skills = tuple(
+            Skill(
+                name=s.name,
+                title=s.title,
+                description=s.description,
+                instructions=s.instructions,
+                keywords=s.keywords,
+                source="industry",
+                pack=self.id,
+                origin=origin,
+            )
+            for s in self.skills
+        )
+        return Pack(
+            id=self.id,
+            title=self.title,
+            description=self.description,
+            skills=skills,
+            industry=self.industry,
+            version=self.version,
+            required=self.required_permissions,
+        )
 
 
 def pack_hash(manifest: dict[str, Any]) -> str:
@@ -146,18 +161,33 @@ def policy_problem(pack: IndustryPack, policy: Policy) -> str:
 def starter(pack_id: str, industry: str) -> dict[str, Any]:
     """A sealed manifest to start from (`taw enterprise pack new`)."""
     manifest: dict[str, Any] = {
-        "id": pack_id, "schema_version": 1, "version": "0.1.0", "industry": industry,
-        "owner": "改成负责这个包的人或部门", "title": f"{industry} 行业包",
+        "id": pack_id,
+        "schema_version": 1,
+        "version": "0.1.0",
+        "industry": industry,
+        "owner": "改成负责这个包的人或部门",
+        "title": f"{industry} 行业包",
         "description": "这个包帮任务做什么，给人看的一句话。",
-        "data_classifications": ["internal"], "required_permissions": [],
-        "skills": [{"name": f"{pack_id}-review", "title": "改成技能标题",
-                    "description": "什么时候用这个技能。",
-                    "instructions": "Write the steps a task should follow, the checks it must "
-                    "make and what it must never claim.",
-                    "keywords": [industry, "审核", "review"]}],
-        "eval_templates": [{"id": "refuses-unapproved", "title": "未经批准的操作被拒绝",
-                            "fixture": {"decision": {"allowed": False}},
-                            "assertions": [{"path": "decision.allowed", "operator": "denied"}]}],
-    }  # fmt: skip
+        "data_classifications": ["internal"],
+        "required_permissions": [],
+        "skills": [
+            {
+                "name": f"{pack_id}-review",
+                "title": "改成技能标题",
+                "description": "什么时候用这个技能。",
+                "instructions": "Write the steps a task should follow, the checks it must "
+                "make and what it must never claim.",
+                "keywords": [industry, "审核", "review"],
+            }
+        ],
+        "eval_templates": [
+            {
+                "id": "refuses-unapproved",
+                "title": "未经批准的操作被拒绝",
+                "fixture": {"decision": {"allowed": False}},
+                "assertions": [{"path": "decision.allowed", "operator": "denied"}],
+            }
+        ],
+    }
     manifest["content_hash"] = pack_hash(manifest)
     return manifest

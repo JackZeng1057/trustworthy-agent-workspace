@@ -32,10 +32,28 @@ def _reference(ws: Workspace, under: str = "", limit: int = 2_000) -> list[dict[
 @pytest.fixture
 def tree(tmp_path: Path) -> Workspace:
     root, outside = tmp_path / "ws", tmp_path / "outside"
-    names = ["a.py", "a/x.py", "a/b/y.md", "a-b/z.txt", "A/up.py", "a.py.bak", "b/.hidden.md",
-             "node_modules/m.js", "pkg/node_modules/deep.js", ".git/config.toml", "dist/out.js",
-             "src/dist/inner.js", "src/__pycache__/c.py", "src/main.py", "img.png", "~tilde.md",
-             "_u.py", "9.txt", "中文/说明.md", "space dir/f.py"]  # fmt: skip
+    names = [
+        "a.py",
+        "a/x.py",
+        "a/b/y.md",
+        "a-b/z.txt",
+        "A/up.py",
+        "a.py.bak",
+        "b/.hidden.md",
+        "node_modules/m.js",
+        "pkg/node_modules/deep.js",
+        ".git/config.toml",
+        "dist/out.js",
+        "src/dist/inner.js",
+        "src/__pycache__/c.py",
+        "src/main.py",
+        "img.png",
+        "~tilde.md",
+        "_u.py",
+        "9.txt",
+        "中文/说明.md",
+        "space dir/f.py",
+    ]
     for name in names:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(name)

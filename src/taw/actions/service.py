@@ -17,7 +17,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
-from taw.actions.records import file_record
+from taw.actions.records import edited_text, file_record, typed, wrote_by_audit
 from taw.actions.requests import CallProposal, Challenge, Proposal
 from taw.adapters import workspace_write as disk
 from taw.adapters.task_leases import TaskLease
@@ -30,7 +30,6 @@ from taw.domain.actions import (
     ActionStore,
     AuditEntry,
     Operation,
-    apply_edit,
     auto_safe,
     call_record,
     call_text,
@@ -70,13 +69,7 @@ class ActionService:
         records = (self._store.get(action_id) for action_id in action_ids)
         return [r.action.id for r in records if r and r.action.status in UNDECIDED]
 
-    def edited(self, workspace_root: str, path: str, old_text: str, new_text: str) -> str:
-        """The file's text with one exact replacement applied (for `propose_file_edit`)."""
-        target = disk.resolve_target(disk.workspace_dir(workspace_root), path)
-        before = disk.read_optional_text(target)
-        if before is None:
-            raise ActionError("invalid", f"File does not exist: {path}")
-        return apply_edit(before, old_text, new_text)
+    edited = staticmethod(edited_text)  # one exact replacement, for propose_file_edit
 
     # -- proposing ---------------------------------------------------------------
 
@@ -97,8 +90,9 @@ class ActionService:
             existing = self._store.by_key(str(root), key)
             if existing:
                 return existing
-            record = file_record(proposal, str(root), before, key=key, decision=decision,
-                                 now=self._now())  # fmt: skip
+            record = file_record(
+                proposal, str(root), before, key=key, decision=decision, now=self._now()
+            )
             self._store.create(record)
             self._audit(record, "action.proposed", {"policy": decision.model_dump()})
             if decision.effect == "allow":
@@ -115,9 +109,16 @@ class ActionService:
         with self._lock:
             if existing := self._store.by_key(call.workspace_root, key):
                 return existing
-            record = call_record(action_id=str(uuid.uuid4()), task_id=call.task_id,
-                                 workspace_root=call.workspace_root, tool=call.tool, text=text,
-                                 key=key, decision=decision, now=self._now())  # fmt: skip
+            record = call_record(
+                action_id=str(uuid.uuid4()),
+                task_id=call.task_id,
+                workspace_root=call.workspace_root,
+                tool=call.tool,
+                text=text,
+                key=key,
+                decision=decision,
+                now=self._now(),
+            )
             self._store.create(record)
             self._audit(record, "action.proposed", {"policy": decision.model_dump()})
         return record
@@ -244,11 +245,7 @@ class ActionService:
     def _can_undo(self, record: ActionRecord) -> bool:
         if record.written is not None:
             return record.written
-        # Legacy records carried write ownership only in the audit. Missing audit is ambiguous.
-        verified = _typed(self._store.audit_trail(record.action.id), "action.verified")
-        return bool(verified) and all(
-            entry.payload.get("written") is not False for entry in verified
-        )
+        return wrote_by_audit(self._store.audit_trail(record.action.id))
 
     def start_call(self, action_id: str) -> ActionRecord:
         """Mark an approved call as running, once; found already started, a crash cut it."""
@@ -256,7 +253,7 @@ class ActionService:
             record = self._require(action_id)
             if record.action.status != "approved":
                 return record
-            if _typed(self._store.audit_trail(action_id), "action.call_started"):
+            if typed(self._store.audit_trail(action_id), "action.call_started"):
                 return self._move(record, "failed", {"error": "interrupted; it may have run"})
             self._audit(record, "action.call_started", {})
             return record
@@ -291,10 +288,10 @@ class ActionService:
 
     def _audit(self, record: ActionRecord, type_: str, payload: dict[str, Any]) -> None:
         action = record.action
-        facts = {"path": action.path, "operation": action.operation,
-                 "proposal_hash": action.proposal_hash, "status": action.status}  # fmt: skip
+        facts = {
+            "path": action.path,
+            "operation": action.operation,
+            "proposal_hash": action.proposal_hash,
+            "status": action.status,
+        }
         self._store.audit(action.id, type_, self._now(), {**facts, **payload})
-
-
-def _typed(trail: list[AuditEntry], type_: str) -> list[AuditEntry]:
-    return [entry for entry in trail if entry.type == type_]

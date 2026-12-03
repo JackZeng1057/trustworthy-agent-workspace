@@ -76,8 +76,10 @@ def mount_capsules(
         before, after = packed(original), packed(rerun_id)
         rows = compared(before.outcome, after.outcome)
         answers = {"original": before.outcome.answer, "rerun": after.outcome.answer}
-        return {"rows": [{"what": w, "original": a, "rerun": b} for w, a, b in rows],
-                "answers": answers}  # fmt: skip
+        return {
+            "rows": [{"what": w, "original": a, "rerun": b} for w, a, b in rows],
+            "answers": answers,
+        }
 
 
 def _changed(found: Any, settings: ApiSettings) -> list[str]:

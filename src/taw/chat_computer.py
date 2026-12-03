@@ -14,9 +14,11 @@ if TYPE_CHECKING:
     from taw.chat_session import Session
 
 RUNS_SHOWN = 10
-_HOW = ("在 ~/.taw/provider.env 或环境变量里设 TAW_BROWSER_ALLOWED_ORIGINS"
-        "（允许的网站，逗号分隔）和 TAW_BROWSER_DRIVER_URL"
-        "（本机驱动地址，如 http://127.0.0.1:9333/run）。")  # fmt: skip
+_HOW = (
+    "在 ~/.taw/provider.env 或环境变量里设 TAW_BROWSER_ALLOWED_ORIGINS"
+    "（允许的网站，逗号分隔）和 TAW_BROWSER_DRIVER_URL"
+    "（本机驱动地址，如 http://127.0.0.1:9333/run）。"
+)
 _STATUS = {"running": "进行中", "succeeded": "完成", "failed": "失败"}
 
 
@@ -44,5 +46,7 @@ def computer(session: Session, _arg: str) -> None:
     for run in runs:
         when = time.strftime("%m-%d %H:%M", time.localtime(run["created"]))
         outcome = run["final_url"] or run["error"][:60]
-        session.say(f"  {when}  {_STATUS.get(run['status'], run['status'])}  "
-                    f"{run['start_origin']} · {len(run['actions'])} 步 · {outcome}")  # fmt: skip
+        session.say(
+            f"  {when}  {_STATUS.get(run['status'], run['status'])}  "
+            f"{run['start_origin']} · {len(run['actions'])} 步 · {outcome}"
+        )

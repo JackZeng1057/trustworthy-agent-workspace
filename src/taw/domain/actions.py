@@ -70,8 +70,12 @@ def auto_safe(path: str) -> bool:
     if not parts or any(part.startswith(".") for part in parts):
         return False
     stem, dot, suffix = parts[-1].rpartition(".")
-    return (bool(dot) and f".{suffix}" in AUTO_SUFFIXES and parts[-1] not in STEERING_NAMES
-            and not stem.startswith(INSTALL_LISTS))  # fmt: skip
+    return (
+        bool(dot)
+        and f".{suffix}" in AUTO_SUFFIXES
+        and parts[-1] not in STEERING_NAMES
+        and not stem.startswith(INSTALL_LISTS)
+    )
 
 
 def evaluate_policy(autonomy: Autonomy, operation: Operation, path: str = "") -> PolicyDecision:
@@ -195,22 +199,43 @@ def call_text(arguments: dict[str, Any]) -> str:
 
 
 def call_record(  # noqa: PLR0913  (keyword-only facts of one call)
-    *, action_id: str, task_id: str | None, workspace_root: str, tool: str, text: str,
-    key: str, decision: PolicyDecision, now: float,
-) -> ActionRecord:  # fmt: skip
+    *,
+    action_id: str,
+    task_id: str | None,
+    workspace_root: str,
+    tool: str,
+    text: str,
+    key: str,
+    decision: PolicyDecision,
+    now: float,
+) -> ActionRecord:
     """A proposed external call; `path` names the tool, the arguments stand in for content."""
     shape: dict[str, Any] = {
-        "id": action_id, "task_id": task_id, "root_identity": digest(workspace_root),
-        "path": tool, "operation": "call", "before_hash": None, "after_hash": digest(text),
-        "diff_hash": digest(text), "risk": decision.risk,
-        "policy_version": decision.policy_version, "idempotency_key": key,
-    }  # fmt: skip
-    action = FileAction.model_validate({
-        **{k: v for k, v in shape.items() if k != "root_identity"},
-        "workspace_root": workspace_root, "status": "proposed", "requires_approval": True,
-        "proposal_hash": proposal_hash(shape), "added_lines": len(text.splitlines()),
-        "removed_lines": 0, "created": now, "updated": now,
-    })  # fmt: skip
+        "id": action_id,
+        "task_id": task_id,
+        "root_identity": digest(workspace_root),
+        "path": tool,
+        "operation": "call",
+        "before_hash": None,
+        "after_hash": digest(text),
+        "diff_hash": digest(text),
+        "risk": decision.risk,
+        "policy_version": decision.policy_version,
+        "idempotency_key": key,
+    }
+    action = FileAction.model_validate(
+        {
+            **{k: v for k, v in shape.items() if k != "root_identity"},
+            "workspace_root": workspace_root,
+            "status": "proposed",
+            "requires_approval": True,
+            "proposal_hash": proposal_hash(shape),
+            "added_lines": len(text.splitlines()),
+            "removed_lines": 0,
+            "created": now,
+            "updated": now,
+        }
+    )
     return ActionRecord(action=action, proposed_content=text, before_content=None, diff=text)
 
 

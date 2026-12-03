@@ -23,8 +23,13 @@ from taw.domain.messages import Message, ModelRequest, ModelResponse, ToolCall, 
 
 DEFAULT_BASE_URL = "https://api.anthropic.com"
 CACHE_TTLS = ("5m", "1h")
-_FINISH = {"end_turn": "stop", "stop_sequence": "stop", "max_tokens": "length",
-           "tool_use": "tool_calls", "refusal": "content_filter"}  # fmt: skip
+_FINISH = {
+    "end_turn": "stop",
+    "stop_sequence": "stop",
+    "max_tokens": "length",
+    "tool_use": "tool_calls",
+    "refusal": "content_filter",
+}
 INSTALL_HINT = (
     "TAW_MODEL_PROTOCOL=anthropic-native needs: uv sync --extra anthropic"
     ' (or pip install "taw[anthropic]")'
@@ -48,8 +53,9 @@ class AnthropicModel:
         if cache_ttl not in CACHE_TTLS:
             raise ValueError(f"TAW_ANTHROPIC_CACHE_TTL must be one of {', '.join(CACHE_TTLS)}")
         self._client = client or _client(base_url, api_key, timeout_s)
-        self._uploads = (DocumentUploads(base_url, api_key, timeout_s)
-                         if uploads_documents(base_url) else None)  # fmt: skip
+        self._uploads = (
+            DocumentUploads(base_url, api_key, timeout_s) if uploads_documents(base_url) else None
+        )
         self._model = model
         self.deadline_s = CALL_DEADLINE_S
         self.base_url = base_url
@@ -107,8 +113,9 @@ class AnthropicModel:
         return f"no complete reply within {self.deadline_s:.0f} s; the call was stopped"
 
     def arguments(self, request: ModelRequest) -> dict[str, Any]:
-        system = "\n\n".join(m.get("content", "") for m in request.messages
-                             if m["role"] == "system")  # fmt: skip
+        system = "\n\n".join(
+            m.get("content", "") for m in request.messages if m["role"] == "system"
+        )
         kwargs: dict[str, Any] = {
             "model": self._model,
             "max_tokens": request.max_output_tokens,
@@ -122,8 +129,10 @@ class AnthropicModel:
         if self._uploads and _cite_uploaded(kwargs["messages"], self._uploads):
             kwargs["extra_headers"] = {"anthropic-beta": ANTHROPIC_FILES_BETA}
         if request.tools:
-            kwargs["tools"] = [{"name": t.name, "description": t.description,
-                                "input_schema": t.parameters} for t in request.tools]  # fmt: skip
+            kwargs["tools"] = [
+                {"name": t.name, "description": t.description, "input_schema": t.parameters}
+                for t in request.tools
+            ]
         return kwargs
 
 
@@ -159,8 +168,11 @@ def to_anthropic(messages: list[Message]) -> list[dict[str, Any]]:
     for message in messages:
         role = message["role"]
         if role == "tool":
-            block = {"type": "tool_result", "tool_use_id": message["tool_call_id"],
-                     "content": message.get("content", "")}  # fmt: skip
+            block = {
+                "type": "tool_result",
+                "tool_use_id": message["tool_call_id"],
+                "content": message.get("content", ""),
+            }
             last = turns[-1] if turns else None
             if last and last["role"] == "user" and _only_results(last["content"]):
                 last["content"].append(block)
@@ -184,8 +196,10 @@ def _assistant_blocks(message: Message) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = []
     if message.get("content"):
         blocks.append({"type": "text", "text": message["content"]})
-    blocks += [{"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["arguments"]}
-               for c in message.get("tool_calls", [])]  # fmt: skip
+    blocks += [
+        {"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["arguments"]}
+        for c in message.get("tool_calls", [])
+    ]
     return blocks or [{"type": "text", "text": "(no answer)"}]
 
 
@@ -212,12 +226,16 @@ def response_of(message: Any) -> ModelResponse:
     text = "".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
     calls: list[ToolCall] = [
         {"id": str(b["id"]), "name": str(b["name"]), "arguments": _arguments(b.get("input"))}
-        for b in blocks if b.get("type") == "tool_use"
-    ]  # fmt: skip
+        for b in blocks
+        if b.get("type") == "tool_use"
+    ]
     return ModelResponse(
-        content=text, tool_calls=tuple(calls), usage=usage_of(message.usage),
-        finish_reason=_FINISH.get(str(message.stop_reason), "stop"), provider_blocks=blocks,
-    )  # fmt: skip
+        content=text,
+        tool_calls=tuple(calls),
+        usage=usage_of(message.usage),
+        finish_reason=_FINISH.get(str(message.stop_reason), "stop"),
+        provider_blocks=blocks,
+    )
 
 
 def _arguments(value: Any) -> dict[str, Any]:
@@ -231,5 +249,8 @@ def usage_of(usage: Any) -> Usage:
     uncached = int(getattr(usage, "input_tokens", 0) or 0)
     read = int(getattr(usage, "cache_read_input_tokens", 0) or 0)
     written = int(getattr(usage, "cache_creation_input_tokens", 0) or 0)
-    return Usage(input_tokens=uncached + read + written, cached_input_tokens=read,
-                 output_tokens=int(getattr(usage, "output_tokens", 0) or 0))  # fmt: skip
+    return Usage(
+        input_tokens=uncached + read + written,
+        cached_input_tokens=read,
+        output_tokens=int(getattr(usage, "output_tokens", 0) or 0),
+    )

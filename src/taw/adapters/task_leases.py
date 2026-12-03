@@ -136,8 +136,9 @@ class TaskLeases:
         if holder := self.claim(task_id, owner):
             raise TaskBusy(f"Task {task_id} is running in another TAW process ({holder})")
         done = threading.Event()
-        beat = threading.Thread(target=self._keep, args=(task_id, owner, done), daemon=True,
-                                name="taw-lease")  # fmt: skip
+        beat = threading.Thread(
+            target=self._keep, args=(task_id, owner, done), daemon=True, name="taw-lease"
+        )
         beat.start()
         try:
             yield TaskLease(self, task_id, owner)

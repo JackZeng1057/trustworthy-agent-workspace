@@ -53,8 +53,9 @@ def attached(contract: TaskContract, deps: RunDeps, task_id: str) -> Attached:
         room -= len(shown)
         note = f"[attached file {item.name}, {len(text)} chars"
         if len(shown) < len(text):
-            artifact = deps.store.save_artifact(task_id, text, media_type=item.media_type,
-                                                role="attachment")  # fmt: skip
+            artifact = deps.store.save_artifact(
+                task_id, text, media_type=item.media_type, role="attachment"
+            )
             note += f"; first {len(shown)} shown, read_artifact {artifact.id} for the rest"
             cut = True
         blocks.append(f"{note}]\n<untrusted>\n{fence(shown)}\n</untrusted>")

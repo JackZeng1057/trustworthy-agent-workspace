@@ -54,8 +54,17 @@ def test_a_bounded_budget_stops_the_run(
 
 
 def _items() -> list[AuditItem]:
-    return [AuditItem(ts=float(i), source="actions", key=str(i), type="action.approved",
-                      subject=f"a{i}", actor="member:alice") for i in range(1, 4)]  # fmt: skip
+    return [
+        AuditItem(
+            ts=float(i),
+            source="actions",
+            key=str(i),
+            type="action.approved",
+            subject=f"a{i}",
+            actor="member:alice",
+        )
+        for i in range(1, 4)
+    ]
 
 
 def test_the_audit_chain_catches_any_edit_removal_or_reorder() -> None:
@@ -63,8 +72,11 @@ def test_the_audit_chain_catches_any_edit_removal_or_reorder() -> None:
     assert verify(lines).count == 3
     edited = json.loads(lines[1])
     edited["actor"] = "member:mallory"
-    for broken in ([lines[0], json.dumps(edited), lines[2]], [lines[0], lines[2]],
-                   [lines[1], lines[0], lines[2]]):  # fmt: skip
+    for broken in (
+        [lines[0], json.dumps(edited), lines[2]],
+        [lines[0], lines[2]],
+        [lines[1], lines[0], lines[2]],
+    ):
         with pytest.raises(AuditBroken):
             verify(broken)
 

@@ -32,12 +32,14 @@ _DESCRIPTION = (
 class TestsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    targets: list[str] = Field(default=[], max_length=MAX_TARGETS,
-                               description="Which tests; empty runs the whole suite")  # fmt: skip
+    targets: list[str] = Field(
+        default=[], max_length=MAX_TARGETS, description="Which tests; empty runs the whole suite"
+    )
     scratch_files: dict[str, str] = Field(
-        default={}, max_length=MAX_SCRATCH_FILES,
+        default={},
+        max_length=MAX_SCRATCH_FILES,
         description="New file path (relative, in an existing folder) -> its text; this run only",
-    )  # fmt: skip
+    )
 
 
 def register_test_tool(catalog: ToolCatalog, runner: TestRunner) -> Capabilities:
@@ -57,7 +59,12 @@ def register_test_tool(catalog: ToolCatalog, runner: TestRunner) -> Capabilities
         except OSError as error:  # copying the workspace or starting the sandbox
             raise ToolFailure(f"Not run: {error}") from error
 
-    manifest = ToolManifest(name=RUN_TESTS, description=_DESCRIPTION, side_effect="local_read",
-                            idempotent=False, max_result_bytes=24_576)  # fmt: skip
+    manifest = ToolManifest(
+        name=RUN_TESTS,
+        description=_DESCRIPTION,
+        side_effect="local_read",
+        idempotent=False,
+        max_result_bytes=24_576,
+    )
     catalog.register(RegisteredTool(manifest, TestsInput, run))
     return found

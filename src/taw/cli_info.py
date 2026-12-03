@@ -27,7 +27,8 @@ from taw.chat_session import Session
 from taw.chat_skills import show_rules, show_skills
 from taw.chat_tools import doctor, files, mcp, tools
 from taw.cli_probe import probe
-from taw.runtime import home_dir, open_runtime
+from taw.runtime import open_runtime
+from taw.runtime_settings import home_dir
 
 Handler = Callable[[list[str]], int]
 SlashCommand = Callable[[Session, str], None]
@@ -39,9 +40,13 @@ _HELPER_RUN = (
     'taw agents run "子任务一 | 子任务二 [| 子任务三]"',
 )
 _SHELL_WORDS = {
-    "agents": "taw agents", "mcp": "taw mcp", "skills": "taw skills", "files": "taw files",
-    "rerun": "taw capsule rerun", "workspace": "--workspace",
-}  # fmt: skip
+    "agents": "taw agents",
+    "mcp": "taw mcp",
+    "skills": "taw skills",
+    "files": "taw files",
+    "rerun": "taw capsule rerun",
+    "workspace": "--workspace",
+}
 # A slash word on its own, not part of a path such as ~/.taw/mcp.json or /browser/plans.
 _SLASH = re.compile(rf"(?<![\w./~-])/({'|'.join(_SHELL_WORDS)})(?![\w./-])")
 
@@ -120,8 +125,10 @@ def _executor(argv: list[str]) -> int:
         found = session.runtime.sandbox
         if found is None or not found.available:
             print(f"沙箱：未启用（{found.reason if found else '没有检测'}）")
-            print("  设 TAW_EXECUTOR_OCI_IMAGE（固定 digest 的镜像）或在 macOS 上设 "
-                  "TAW_ALLOW_DEPRECATED_SANDBOX_EXEC=1。")  # fmt: skip
+            print(
+                "  设 TAW_EXECUTOR_OCI_IMAGE（固定 digest 的镜像）或在 macOS 上设 "
+                "TAW_ALLOW_DEPRECATED_SANDBOX_EXEC=1。"
+            )
             return 1
         print(f"沙箱：可用 · {found.backend}\n  {found.reason}")
     return 0

@@ -37,9 +37,13 @@ class SqliteObservationStore:
                 )
             self._conn.execute(
                 "INSERT OR REPLACE INTO model_observations VALUES (?, ?, ?, ?)",
-                (observation.task_id, observation.category, observation.observed_at,
-                 observation.model_dump_json()),
-            )  # fmt: skip
+                (
+                    observation.task_id,
+                    observation.category,
+                    observation.observed_at,
+                    observation.model_dump_json(),
+                ),
+            )
 
     def judge(self, task_id: str, quality: float) -> bool:
         """Attach a person's verdict to a task's observation; False when there is none."""

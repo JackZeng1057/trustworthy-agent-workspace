@@ -57,8 +57,9 @@ def approval_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
             text, spilled_now = settle_call(state, deps, record)
             outcomes[item["tool_call_id"]], spilled = text, spilled or spilled_now
         else:
-            outcomes[item["tool_call_id"]] = _settle(state["task_id"], deps, deps.actions,
-                                                     item["action_id"])  # fmt: skip
+            outcomes[item["tool_call_id"]] = _settle(
+                state["task_id"], deps, deps.actions, item["action_id"]
+            )
     if spilled and READ_ARTIFACT not in active:
         active.append(READ_ARTIFACT)  # a large call result points to it (TAW 5.7.3)
     messages: list[Message] = [
@@ -91,15 +92,26 @@ def _settle(task_id: str, deps: RunDeps, actions: ActionService, action_id: str)
             error = str(failure)
             record = actions.get(action_id) or record
     action = record.action
-    now = changed_span(record.before_content, record.proposed_content) if (
-        action.status == "verified") else None  # fmt: skip
+    now = (
+        changed_span(record.before_content, record.proposed_content)
+        if (action.status == "verified")
+        else None
+    )
     shown = {"shown": [now["start_line"], now["end_line"]]} if now else {}
     deps.check_lease()
     deps.store.append(
-        task_id, "action.resolved",
-        {"action_id": action.id, "path": action.path, "operation": action.operation,
-         "status": action.status, "decided_by": record.decided_by, "error": error, **shown},
-    )  # fmt: skip
+        task_id,
+        "action.resolved",
+        {
+            "action_id": action.id,
+            "path": action.path,
+            "operation": action.operation,
+            "status": action.status,
+            "decided_by": record.decided_by,
+            "error": error,
+            **shown,
+        },
+    )
     note = _NOTES.get(action.status, "Not applied.")
     if record.written is False:
         note = "The file already matches the proposal. This run did not write it."

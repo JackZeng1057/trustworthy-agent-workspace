@@ -40,12 +40,18 @@ KEYS = {
 
 @pytest.mark.parametrize(
     ("key", "first", "certain"),
-    [(KEYS["anthropic"], "anthropic", True), (KEYS["openrouter"], "openrouter", True),
-     (KEYS["openai"], "openai", True), (KEYS["openai_legacy"], "openai", True),
-     (KEYS["dashscope_new"], "dashscope", False), (KEYS["hex32"], "deepseek", False),
-     (KEYS["zhipu"], "zhipu", False), (KEYS["lower48"], "siliconflow", False),
-     (KEYS["mixed48"], "moonshot", False)],
-)  # fmt: skip
+    [
+        (KEYS["anthropic"], "anthropic", True),
+        (KEYS["openrouter"], "openrouter", True),
+        (KEYS["openai"], "openai", True),
+        (KEYS["openai_legacy"], "openai", True),
+        (KEYS["dashscope_new"], "dashscope", False),
+        (KEYS["hex32"], "deepseek", False),
+        (KEYS["zhipu"], "zhipu", False),
+        (KEYS["lower48"], "siliconflow", False),
+        (KEYS["mixed48"], "moonshot", False),
+    ],
+)
 def test_a_keys_shape_names_its_likely_maker(key: str, first: str, certain: bool) -> None:
     found = guess(key)
     assert found.candidates[0] == first and found.certain is certain
@@ -74,8 +80,12 @@ class Recorder:
 def test_confirm_stops_at_the_first_maker_that_accepts_and_lists_its_models() -> None:
     fake = Recorder("dashscope.aliyuncs.com", ["qwen-plus", "qwen-max"])
     found = confirm(KEYS["hex32"], guess(KEYS["hex32"]).candidates, fake)
-    assert found == Found("dashscope", "https://dashscope.aliyuncs.com/compatible-mode/v1",
-                          ("qwen-plus", "qwen-max"), ("deepseek", "dashscope"))  # fmt: skip
+    assert found == Found(
+        "dashscope",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        ("qwen-plus", "qwen-max"),
+        ("deepseek", "dashscope"),
+    )
     assert [url for url, _ in fake.sent] == addresses(("deepseek", "dashscope"))  # never past it
     assert all(h == {"Authorization": f"Bearer {KEYS['hex32']}"} for _, h in fake.sent)
 
@@ -91,25 +101,30 @@ def test_anthropic_is_asked_its_own_way_and_a_refused_key_finds_nobody() -> None
 
 @pytest.mark.parametrize(
     ("url", "maker", "limit"),
-    [("https://api.openai.com/v1", "openai", "max_completion_tokens"),
-     ("https://api.deepseek.com", "deepseek", "max_tokens"),
-     ("https://api.z.ai/api/paas/v4", "zhipu", "max_tokens"),
-     ("https://relay.example.test/v1", "", "max_tokens")],
-)  # fmt: skip
+    [
+        ("https://api.openai.com/v1", "openai", "max_completion_tokens"),
+        ("https://api.deepseek.com", "deepseek", "max_tokens"),
+        ("https://api.z.ai/api/paas/v4", "zhipu", "max_tokens"),
+        ("https://relay.example.test/v1", "", "max_tokens"),
+    ],
+)
 def test_each_maker_gets_its_own_output_limit_name(url: str, maker: str, limit: str) -> None:
     assert (maker_of(url), output_limit_key(url)) == (maker, limit)
 
 
 @pytest.mark.parametrize(
     ("url", "thinking", "sent"),
-    [("https://api.deepseek.com", "off", {"thinking": {"type": "disabled"}}),
-     ("https://open.bigmodel.cn/api/paas/v4", "on", {"thinking": {"type": "enabled"}}),
-     ("https://api.moonshot.cn/v1", "off", {"thinking": {"type": "disabled"}}),
-     ("https://dashscope.aliyuncs.com/compatible-mode/v1", "off", {"enable_thinking": False}),
-     ("https://api.siliconflow.cn/v1", "on", {"enable_thinking": True}),
-     ("https://openrouter.ai/api/v1", "off", {"reasoning": {"enabled": False}}),
-     ("https://api.openai.com/v1", "off", {}), ("https://api.deepseek.com", "", {})],
-)  # fmt: skip
+    [
+        ("https://api.deepseek.com", "off", {"thinking": {"type": "disabled"}}),
+        ("https://open.bigmodel.cn/api/paas/v4", "on", {"thinking": {"type": "enabled"}}),
+        ("https://api.moonshot.cn/v1", "off", {"thinking": {"type": "disabled"}}),
+        ("https://dashscope.aliyuncs.com/compatible-mode/v1", "off", {"enable_thinking": False}),
+        ("https://api.siliconflow.cn/v1", "on", {"enable_thinking": True}),
+        ("https://openrouter.ai/api/v1", "off", {"reasoning": {"enabled": False}}),
+        ("https://api.openai.com/v1", "off", {}),
+        ("https://api.deepseek.com", "", {}),
+    ],
+)
 def test_thinking_is_switched_in_each_makers_words(url: str, thinking: str, sent: Any) -> None:
     assert thinking_options(url, thinking) == sent
 
@@ -118,15 +133,19 @@ def test_the_adapter_sends_them() -> None:
     model = OpenAICompatibleModel(base_url="https://api.openai.com/v1", api_key="k", model="m")
     sent = model._arguments(ModelRequest(messages=(user("hi"),), max_output_tokens=99))
     assert sent["max_completion_tokens"] == 99 and "max_tokens" not in sent
-    quiet = OpenAICompatibleModel(base_url="https://api.deepseek.com", api_key="k", model="m",
-                                  thinking="off")  # fmt: skip
+    quiet = OpenAICompatibleModel(
+        base_url="https://api.deepseek.com", api_key="k", model="m", thinking="off"
+    )
     sent = quiet._arguments(ModelRequest(messages=(user("hi"),)))
     assert sent["extra_body"] == {"thinking": {"type": "disabled"}} and "max_tokens" in sent
 
 
 def test_taw_thinking_takes_only_on_off_or_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    base = {"TAW_PROVIDER_BASE_URL": "https://api.deepseek.com", "TAW_API_KEY": "k",
-            "TAW_MODEL": "m"}  # fmt: skip
+    base = {
+        "TAW_PROVIDER_BASE_URL": "https://api.deepseek.com",
+        "TAW_API_KEY": "k",
+        "TAW_MODEL": "m",
+    }
     for key, value in base.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setenv("TAW_THINKING", "OFF")
@@ -191,8 +210,9 @@ def test_the_page_identifies_without_sending_until_asked(
     fake = Recorder("dashscope.aliyuncs.com", ["qwen-plus"])
     monkeypatch.setattr(provider_keys, "_fetch", fake)
     headers = {"Authorization": "Bearer t"}
-    shape = page.post("/ui/config/provider-identify", json={"api_key": KEYS["hex32"]},
-                      headers=headers)  # fmt: skip
+    shape = page.post(
+        "/ui/config/provider-identify", json={"api_key": KEYS["hex32"]}, headers=headers
+    )
     assert shape.status_code == 200 and fake.sent == [] and not shape.json()["found"]
     assert shape.json()["addresses"][0] == "https://api.deepseek.com/models"
     body = {"api_key": KEYS["hex32"], "check": True}

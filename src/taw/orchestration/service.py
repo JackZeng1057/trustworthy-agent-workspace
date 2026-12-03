@@ -39,8 +39,13 @@ GRACE_S = 30.0
 
 
 class OrchestrationService:
-    def __init__(self, coordinator: Coordinator, ledger: SqliteOrchestrationStore,
-                 deps: Callable[[], RunDeps], saver: Any) -> None:  # fmt: skip
+    def __init__(
+        self,
+        coordinator: Coordinator,
+        ledger: SqliteOrchestrationStore,
+        deps: Callable[[], RunDeps],
+        saver: Any,
+    ) -> None:
         self.coordinator, self.ledger = coordinator, ledger
         self._deps, self._saver = deps, saver
         self._cancels: dict[str, threading.Event] = {}
@@ -53,13 +58,17 @@ class OrchestrationService:
         """
         plan = self.coordinator.plan(given)
         execution_id, cancel = self._opened(plan)
-        threading.Thread(target=self._finish, args=(execution_id, plan, cancel, principal),
-                         daemon=True,
-                         name=f"orchestration-{execution_id[:8]}").start()  # fmt: skip
+        threading.Thread(
+            target=self._finish,
+            args=(execution_id, plan, cancel, principal),
+            daemon=True,
+            name=f"orchestration-{execution_id[:8]}",
+        ).start()
         return execution_id
 
-    def run(self, given: PlanInput, cancel: threading.Event,
-            principal: str | None = None) -> tuple[str, OrchestrationResult]:  # fmt: skip
+    def run(
+        self, given: PlanInput, cancel: threading.Event, principal: str | None = None
+    ) -> tuple[str, OrchestrationResult]:
         """The same, waiting for the result (the terminal)."""
         plan = self.coordinator.plan(given)
         execution_id, _ = self._opened(plan, cancel)
@@ -72,15 +81,21 @@ class OrchestrationService:
             found.set()
         return found is not None
 
-    def _opened(self, plan: CoordinatorPlan,
-                cancel: threading.Event | None = None) -> tuple[str, threading.Event]:  # fmt: skip
+    def _opened(
+        self, plan: CoordinatorPlan, cancel: threading.Event | None = None
+    ) -> tuple[str, threading.Event]:
         execution_id, cancel = self.ledger.started(plan), cancel or threading.Event()
         with self._lock:
             self._cancels[execution_id] = cancel
         return execution_id, cancel
 
-    def _finish(self, execution_id: str, plan: CoordinatorPlan, cancel: threading.Event,
-                principal: str | None = None) -> OrchestrationResult:  # fmt: skip
+    def _finish(
+        self,
+        execution_id: str,
+        plan: CoordinatorPlan,
+        cancel: threading.Event,
+        principal: str | None = None,
+    ) -> OrchestrationResult:
         try:
             result = self.execute(plan, cancel, principal)
         except Exception as error:
@@ -92,8 +107,9 @@ class OrchestrationService:
         self.ledger.finished(execution_id, result.status, result)
         return result
 
-    def execute(self, plan: CoordinatorPlan, cancel: threading.Event,
-                principal: str | None = None) -> OrchestrationResult:  # fmt: skip
+    def execute(
+        self, plan: CoordinatorPlan, cancel: threading.Event, principal: str | None = None
+    ) -> OrchestrationResult:
         plan = self.coordinator.verify(plan)
         deadline = time.monotonic() + plan.budget.max_duration_s
 
@@ -116,19 +132,27 @@ class OrchestrationService:
         pool.shutdown(wait=False, cancel_futures=True)
         return merged(plan, results, cancel.is_set())
 
-    def _worker(self, worker: Allocation, stop: Callable[[], str],
-                principal: str | None = None) -> WorkerResult:  # fmt: skip
+    def _worker(
+        self, worker: Allocation, stop: Callable[[], str], principal: str | None = None
+    ) -> WorkerResult:
         if reason := stop():
             return _failed(worker, reason)
         deps = _read_only(self._deps(), stop)
         share = worker.budget
-        budget = Budget(execution_mode="bounded", max_tool_calls=share.max_tool_calls,
-                        max_uncached_input_tokens=share.max_tokens,
-                        max_output_tokens=min(4_000, share.max_tokens),
-                        max_total_tokens=share.max_tokens)  # fmt: skip
-        contract = make_contract(worker.objective, workspace_root=worker.workspace, budget=budget,
-                                 success_criteria=worker.output_targets or None,
-                                 principal=principal)  # fmt: skip
+        budget = Budget(
+            execution_mode="bounded",
+            max_tool_calls=share.max_tool_calls,
+            max_uncached_input_tokens=share.max_tokens,
+            max_output_tokens=min(4_000, share.max_tokens),
+            max_total_tokens=share.max_tokens,
+        )
+        contract = make_contract(
+            worker.objective,
+            workspace_root=worker.workspace,
+            budget=budget,
+            success_criteria=worker.output_targets or None,
+            principal=principal,
+        )
         result = run_contract(contract, deps, self._saver)
         used = uncached(result.counters) + result.counters["output_tokens"]  # type: ignore[arg-type]
         summary = result.answer[:SUMMARY_CHARS]
@@ -138,8 +162,13 @@ class OrchestrationService:
         if used > share.max_tokens:
             error = f"Worker used {used:,} tokens, over its share of {share.max_tokens:,}"
             return _failed(worker, error, result.task_id, used, summary)
-        return WorkerResult(worker_id=worker.id, task_id=result.task_id, status="completed",
-                            summary=summary, tokens_used=used)  # fmt: skip
+        return WorkerResult(
+            worker_id=worker.id,
+            task_id=result.task_id,
+            status="completed",
+            summary=summary,
+            tokens_used=used,
+        )
 
 
 def _read_only(base: RunDeps, stop: Callable[[], str]) -> RunDeps:
@@ -150,11 +179,19 @@ def _read_only(base: RunDeps, stop: Callable[[], str]) -> RunDeps:
         return manifest is not None and manifest.side_effect != "local_write"
 
     tools = tuple(name for name in base.extra_tools if reads(name))
-    return replace(base, actions=None, memory=None, skills=None, deltas=None, stop=stop,
-                   extra_tools=tools)  # fmt: skip
+    return replace(
+        base, actions=None, memory=None, skills=None, deltas=None, stop=stop, extra_tools=tools
+    )
 
 
-def _failed(worker: Allocation, error: str, task_id: str = "", used: int = 0,
-            summary: str = "") -> WorkerResult:  # fmt: skip
-    return WorkerResult(worker_id=worker.id, task_id=task_id, status="failed", error=error[:2_000],
-                        tokens_used=used, summary=summary)  # fmt: skip
+def _failed(
+    worker: Allocation, error: str, task_id: str = "", used: int = 0, summary: str = ""
+) -> WorkerResult:
+    return WorkerResult(
+        worker_id=worker.id,
+        task_id=task_id,
+        status="failed",
+        error=error[:2_000],
+        tokens_used=used,
+        summary=summary,
+    )

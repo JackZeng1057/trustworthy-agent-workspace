@@ -34,17 +34,37 @@ _RULES: tuple[tuple[re.Pattern[str], tuple[str, ...], bool], ...] = (
     (re.compile(r"^sk-or-v1-[0-9a-f]{64}$"), ("openrouter",), True),
     (re.compile(r"^sk-(proj|svcacct|admin)-"), ("openai",), True),
     (re.compile(r"^sk-.*T3BlbkFJ"), ("openai",), True),
-    (re.compile(r"^sk-[A-Za-z0-9-]{1,16}\.[A-Za-z0-9]+\.[A-Za-z0-9]+\.[A-Za-z0-9_-]{40,}$"),
-     ("dashscope", "dashscope-intl"), False),
+    (
+        re.compile(r"^sk-[A-Za-z0-9-]{1,16}\.[A-Za-z0-9]+\.[A-Za-z0-9]+\.[A-Za-z0-9_-]{40,}$"),
+        ("dashscope", "dashscope-intl"),
+        False,
+    ),
     (re.compile(r"^sk-[0-9a-f]{32}$"), ("deepseek", "dashscope", "dashscope-intl"), False),
     (re.compile(r"^[0-9a-f]{32}\.[A-Za-z0-9]{16}$"), ("zhipu", "zhipu-intl"), False),
-    (re.compile(r"^sk-[a-z]{40,}$"), ("siliconflow", "siliconflow-intl", "moonshot",
-                                       "moonshot-intl"), False),
-    (re.compile(r"^sk-[A-Za-z0-9]{40,}$"), ("moonshot", "moonshot-intl", "siliconflow",
-                                             "siliconflow-intl", "deepseek"), False),
-    (re.compile(r"^sk-"), ("deepseek", "dashscope", "dashscope-intl", "moonshot",
-                           "moonshot-intl", "siliconflow", "siliconflow-intl"), False),
-)  # fmt: skip
+    (
+        re.compile(r"^sk-[a-z]{40,}$"),
+        ("siliconflow", "siliconflow-intl", "moonshot", "moonshot-intl"),
+        False,
+    ),
+    (
+        re.compile(r"^sk-[A-Za-z0-9]{40,}$"),
+        ("moonshot", "moonshot-intl", "siliconflow", "siliconflow-intl", "deepseek"),
+        False,
+    ),
+    (
+        re.compile(r"^sk-"),
+        (
+            "deepseek",
+            "dashscope",
+            "dashscope-intl",
+            "moonshot",
+            "moonshot-intl",
+            "siliconflow",
+            "siliconflow-intl",
+        ),
+        False,
+    ),
+)
 
 
 @dataclass(frozen=True)

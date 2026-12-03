@@ -15,8 +15,10 @@ def switched_text(payload: Mapping[str, Any]) -> str:
     before = payload.get("from_provider") or payload.get("from", "")
     after = payload.get("to_provider") or payload.get("to", "")
     model = payload.get("to", "")
-    return (f"{before} 余额不足，已换到 {after}（{model}）接着做，"
-            f"之后的费用记在 {after}；30 分钟内的新任务也先用它")  # fmt: skip
+    return (
+        f"{before} 余额不足，已换到 {after}（{model}）接着做，"
+        f"之后的费用记在 {after}；30 分钟内的新任务也先用它"
+    )
 
 
 def _retrying(payload: Mapping[str, Any]) -> tuple[str, str]:

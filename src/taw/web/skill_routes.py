@@ -66,8 +66,16 @@ def _run(work: Callable[[], Any]) -> Any:
 
 
 def proposal_view(proposal: SkillProposal) -> dict[str, Any]:
-    keys = {"id", "proposal_hash", "status", "proposed_by", "decided_by", "created", "replaces",
-            "version"}  # fmt: skip
+    keys = {
+        "id",
+        "proposal_hash",
+        "status",
+        "proposed_by",
+        "decided_by",
+        "created",
+        "replaces",
+        "version",
+    }
     return {**proposal.model_dump(include=keys), **proposal.draft.model_dump()}
 
 
@@ -92,16 +100,25 @@ def _mount_reading(
         root = settings.workspace(workspace) if workspace else None
         rules = project_rules(root)
         return {
-            "packs": [{**pack.model_dump(include={"id", "title", "description", "industry",
-                                                  "version"}), "enabled": on,
-                       "skills": [s.model_dump(include={"name", "title", "description"})
-                                  for s in pack.skills]}
-                      for pack, on in skills.packs()],
+            "packs": [
+                {
+                    **pack.model_dump(
+                        include={"id", "title", "description", "industry", "version"}
+                    ),
+                    "enabled": on,
+                    "skills": [
+                        s.model_dump(include={"name", "title", "description"}) for s in pack.skills
+                    ],
+                }
+                for pack, on in skills.packs()
+            ],
             "versions": [_version_view(s) for s in skills.versions()],
-            "project": [s.model_dump(include={"name", "description", "origin"})
-                        for s in project_skills(root)],
+            "project": [
+                s.model_dump(include={"name", "description", "origin"})
+                for s in project_skills(root)
+            ],
             "rules": {"sources": list(rules.sources), "chars": len(rules.text)},
-        }  # fmt: skip
+        }
 
     @app.get("/skills/proposals", dependencies=guarded)
     def proposals(
@@ -117,9 +134,14 @@ def _mount_deciding(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> Non
     @app.post("/skills", status_code=201, dependencies=guarded)
     def write(request: WriteRequest, who: Actor) -> dict[str, Any]:
         words = tuple(word.strip()[:40] for word in request.keywords if word.strip())
-        draft = SkillDraft(name=request.name, title=request.title,
-                           description=request.description, instructions=request.instructions,
-                           keywords=words, reason="written by the user")  # fmt: skip
+        draft = SkillDraft(
+            name=request.name,
+            title=request.title,
+            description=request.description,
+            instructions=request.instructions,
+            keywords=words,
+            reason="written by the user",
+        )
         return _version_view(_run(lambda: skills.write(draft, who)))
 
     @app.post("/skills/proposals/{proposal_id}/approve", dependencies=guarded)

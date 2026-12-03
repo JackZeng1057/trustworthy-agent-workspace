@@ -35,15 +35,19 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 
     model = model_of(deps, state)
     request = _request(state, deps)
-    requested = {"call": counters["model_calls"], "model": model.model_id,
-                 "provider": _provider(deps, model.model_id),
-                 "tools": [spec.name for spec in request.tools]}  # fmt: skip
+    requested = {
+        "call": counters["model_calls"],
+        "model": model.model_id,
+        "provider": _provider(deps, model.model_id),
+        "tools": [spec.name for spec in request.tools],
+    }
     deps.store.append(state["task_id"], "model.requested", requested)
     try:
         response, timing = _call(model, request, deps, state, counters["model_calls"])
     except Exception as error:  # provider failures end the run; they are not the model's to fix
-        moved = _switched(state, deps, model_id=model.model_id, request=request,
-                          counters=counters, error=error)  # fmt: skip
+        moved = _switched(
+            state, deps, model_id=model.model_id, request=request, counters=counters, error=error
+        )
         return moved if moved is not None else _failed(state, deps, model.model_id, counters, error)
 
     deps.check_lease()
@@ -90,10 +94,12 @@ def _switched(  # noqa: PLR0913  (the failed call's facts)
         return None
     fabric.out_of_credit(model_id)  # the next tasks start elsewhere too
     attached = {a.kind for a in contract_of(state).attachments}
-    needs = Requirements(tool_calling=bool(request.tools), images="image" in attached,
-                         documents="document" in attached,
-                         minimum_context_tokens=request_tokens(request)
-                         + request.max_output_tokens)  # fmt: skip
+    needs = Requirements(
+        tool_calling=bool(request.tools),
+        images="image" in attached,
+        documents="document" in attached,
+        minimum_context_tokens=request_tokens(request) + request.max_output_tokens,
+    )
     target = fabric.fallback(model_id, needs)
     if target is None:
         return None
@@ -108,8 +114,12 @@ def _switched(  # noqa: PLR0913  (the failed call's facts)
     }
     deps.store.append(state["task_id"], "model.switched", switch)
     # Another provider cannot read this one's thinking blocks (design.md 5.21).
-    moved: AgentState = {**state, "model_id": target, "counters": counters,
-                         "messages": without_provider_blocks(state["messages"])}  # fmt: skip
+    moved: AgentState = {
+        **state,
+        "model_id": target,
+        "counters": counters,
+        "messages": without_provider_blocks(state["messages"]),
+    }
     return {"model_id": target, **model_node(moved, deps)}
 
 
@@ -120,8 +130,13 @@ def _failed(
     kind = failure_kind(error)
     if deps.fabric and kind in COOLS_DOWN:  # the next task goes elsewhere for a while (5.8)
         deps.fabric.mark_failed(model_id)
-    payload = {"call": counters["model_calls"], "model": model_id, "kind": kind,
-               "provider": _provider(deps, model_id), "error": str(error)[:300]}  # fmt: skip
+    payload = {
+        "call": counters["model_calls"],
+        "model": model_id,
+        "kind": kind,
+        "provider": _provider(deps, model_id),
+        "error": str(error)[:300],
+    }
     deps.store.append(state["task_id"], "model.failed", payload)
     hint = f"\n{HINTS[kind]}" if kind in HINTS else ""
     return {"counters": counters, "status": "failed", "error": f"Provider error: {error}{hint}"}
@@ -174,8 +189,13 @@ def _call(
             deps.check_lease()
             if deps.stop and deps.stop():
                 raise
-            retry = {"call": call, "model": model.model_id, "attempt": attempt,
-                     "wait_s": wait, "error": str(error)[:300]}  # fmt: skip
+            retry = {
+                "call": call,
+                "model": model.model_id,
+                "attempt": attempt,
+                "wait_s": wait,
+                "error": str(error)[:300],
+            }
             deps.store.append(state["task_id"], "model.retrying", retry)
             time.sleep(wait)
     raise AssertionError("unreachable")  # the last pass returns or raises

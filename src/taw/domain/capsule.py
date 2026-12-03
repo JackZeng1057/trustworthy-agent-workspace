@@ -86,8 +86,11 @@ def sealed(capsule: WorkCapsule) -> WorkCapsule:
 def verified(raw: str | bytes | dict[str, Any]) -> WorkCapsule:
     """Parse a capsule and check both seals: the capsule's and its contract's."""
     try:
-        capsule = (WorkCapsule.model_validate(raw) if isinstance(raw, dict)
-                   else WorkCapsule.model_validate_json(raw))  # fmt: skip
+        capsule = (
+            WorkCapsule.model_validate(raw)
+            if isinstance(raw, dict)
+            else WorkCapsule.model_validate_json(raw)
+        )
     except ValueError as error:
         raise CapsuleRefused(f"Not a work capsule: {str(error)[:300]}") from error
     if capsule.content_hash != _digest(capsule):
@@ -101,39 +104,55 @@ def outcome_of(events: list[Event], answer: str | None) -> Outcome:
     started = next((e for e in events if e.type == "run.started"), None)
     ends = {"run.completed", "run.failed", "budget.exceeded"}
     last = next((e for e in reversed(events) if e.type in ends), None)
-    model = next((str(e.payload.get("model", "")) for e in reversed(events)
-                  if e.type == "model.requested"), "")  # fmt: skip
+    model = next(
+        (str(e.payload.get("model", "")) for e in reversed(events) if e.type == "model.requested"),
+        "",
+    )
     checked = [e for e in events if e.type == "answer.checked"]
     text = answer or ""
     return Outcome(
         status=str(last.payload.get("status", "failed")) if last else "unfinished",
         error=str(last.payload.get("error", "")) if last else "",
-        model=model, answer=text[:ANSWER_CHARS], answer_truncated=len(text) > ANSWER_CHARS,
+        model=model,
+        answer=text[:ANSWER_CHARS],
+        answer_truncated=len(text) > ANSWER_CHARS,
         counters=dict(last.payload.get("counters", {})) if last else {},
         duration_s=round(last.at - started.at, 3) if last and started and started.at else 0.0,
         check_failures=tuple(checked[-1].payload.get("output_failures", [])) if checked else (),
-    )  # fmt: skip
+    )
 
 
 def evidence_of(events: list[Event], file_hash: FileHash) -> Evidence:
     calls = [e.payload for e in events if e.type == "tool.called"]
-    failed = {e.payload.get("tool_call_id") for e in events
-              if e.type == "tool.completed" and e.payload.get("failed")}  # fmt: skip
+    failed = {
+        e.payload.get("tool_call_id")
+        for e in events
+        if e.type == "tool.completed" and e.payload.get("failed")
+    }
     # A read that failed showed nothing: it is no evidence of what the answer rests on.
-    paths = sorted({str(c["input"]["path"]) for c in calls
-                    if c.get("name") in READS and "path" in c.get("input", {})
-                    and c.get("tool_call_id") not in failed})  # fmt: skip
+    paths = sorted(
+        {
+            str(c["input"]["path"])
+            for c in calls
+            if c.get("name") in READS
+            and "path" in c.get("input", {})
+            and c.get("tool_call_id") not in failed
+        }
+    )
     recalled = next((e.payload for e in events if e.type == "memory.recalled"), {})
     selected = next((e.payload for e in events if e.type == "skill.selected"), {})
-    actions = tuple({"path": str(e.payload.get("path", "")), "status": str(e.payload.get("status"))}
-                    for e in events if e.type == "action.resolved")  # fmt: skip
+    actions = tuple(
+        {"path": str(e.payload.get("path", "")), "status": str(e.payload.get("status"))}
+        for e in events
+        if e.type == "action.resolved"
+    )
     return Evidence(
         files_read=tuple(FileRead(path=p, sha256=file_hash(p)) for p in paths),
         tools_used=dict(Counter(str(c.get("name")) for c in calls)),
         memory_ids=tuple(recalled.get("memory_ids", [])),
         skills=tuple(str(s.get("name")) for s in selected.get("skills", []) if isinstance(s, dict)),
         actions=actions,
-    )  # fmt: skip
+    )
 
 
 def changed_files(capsule: WorkCapsule, file_hash: FileHash) -> list[str]:
@@ -155,15 +174,17 @@ def compared(original: Outcome, rerun: Outcome) -> list[tuple[str, str, str]]:
         return "; ".join(outcome.check_failures) or "-"
 
     rows: list[tuple[str, Callable[[Outcome], str]]] = [
-        ("model", lambda o: o.model), ("status", lambda o: o.status),
-        ("input tokens", lambda o: count(o, "input_tokens")), ("uncached input", uncached),
+        ("model", lambda o: o.model),
+        ("status", lambda o: o.status),
+        ("input tokens", lambda o: count(o, "input_tokens")),
+        ("uncached input", uncached),
         ("output tokens", lambda o: count(o, "output_tokens")),
         ("model calls", lambda o: count(o, "model_calls")),
         ("tool calls", lambda o: count(o, "tool_calls")),
         ("seconds", lambda o: f"{o.duration_s:.1f}"),
         ("answer chars", lambda o: f"{len(o.answer):,}"),
         ("output check failures", checks),
-    ]  # fmt: skip
+    ]
     return [(label, show(original), show(rerun)) for label, show in rows]
 
 

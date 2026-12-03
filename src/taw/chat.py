@@ -39,7 +39,8 @@ from taw.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw.domain.events import Event
 from taw.domain.skills import Mode
 from taw.harness.graph import RunResult, resume_task, run_contract
-from taw.runtime import Runtime, home_dir
+from taw.runtime import Runtime
+from taw.runtime_settings import home_dir
 
 COUNTER_KEYS = ("model_calls", "tool_calls", "input_tokens", "cached_input_tokens", "output_tokens")
 
@@ -89,11 +90,18 @@ class ChatSession:
     def ask(self, question: str, mode: Mode = "general") -> None:
         autonomy: Autonomy = self.autonomy if self.workspace else "observe"
         contract = make_contract(
-            question, workspace_root=self.workspace, history=self.history, autonomy=autonomy,
-            memory=self.memory, model=self.model, skills=self.skills, mode=mode,
-            check_citations=self.check_citations, attachments=tuple(self.files),
+            question,
+            workspace_root=self.workspace,
+            history=self.history,
+            autonomy=autonomy,
+            memory=self.memory,
+            model=self.model,
+            skills=self.skills,
+            mode=mode,
+            check_citations=self.check_citations,
+            attachments=tuple(self.files),
             principal=self.runtime.principal,
-        )  # fmt: skip
+        )
         self.files.clear()
         task_id = str(uuid.uuid4())
         record(self, task_id, question)
@@ -167,9 +175,11 @@ class ChatSession:
         name = self.model or (f"{AUTO}→{self.last_model}" if self.last_model else AUTO)
         if len(self.runtime.fabric.model_ids()) == 1:
             name = deps.model.model_id
-        facts = (f" {name} · 工作区 {place} · 上下文 {used}"
-                 f" · 前文 {len(self.history)} 轮 · MCP {len(deps.extra_tools)}"
-                 f" · {AUTONOMY[self.autonomy]} · 记忆{'开' if self.memory else '关'}")  # fmt: skip
+        facts = (
+            f" {name} · 工作区 {place} · 上下文 {used}"
+            f" · 前文 {len(self.history)} 轮 · MCP {len(deps.extra_tools)}"
+            f" · {AUTONOMY[self.autonomy]} · 记忆{'开' if self.memory else '关'}"
+        )
         if self.files:
             facts += f" · 附件 {len(self.files)}"
         return [("class:bottom-toolbar.key", facts), ("", f"\n {HINT}")]

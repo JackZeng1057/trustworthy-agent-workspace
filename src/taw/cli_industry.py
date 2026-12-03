@@ -27,8 +27,10 @@ from taw.enterprise.packs import IndustryPacks, PackRefused
 from taw.enterprise.service import EnterpriseDenied
 from taw.runtime import open_runtime
 
-USAGE = ("taw enterprise pack new 包id --industry 行业 | check 文件 [--seal] | add 文件 | list"
-         " | remove 包id")  # fmt: skip
+USAGE = (
+    "taw enterprise pack new 包id --industry 行业 | check 文件 [--seal] | add 文件 | list"
+    " | remove 包id"
+)
 
 
 def pack(argv: list[str]) -> int:
@@ -77,10 +79,14 @@ def _check(path: Path, *, seal: bool) -> int:
 
 
 def _describe(found: IndustryPack) -> None:
-    print(f"{found.id} {found.version} · 行业 {found.industry} · {found.title}"
-          f"（负责人 {found.owner}）")  # fmt: skip
-    print(f"  密级 {'、'.join(found.data_classifications)}；"
-          f"需要权限 {'、'.join(found.required_permissions) or '无'}")  # fmt: skip
+    print(
+        f"{found.id} {found.version} · 行业 {found.industry} · {found.title}"
+        f"（负责人 {found.owner}）"
+    )
+    print(
+        f"  密级 {'、'.join(found.data_classifications)}；"
+        f"需要权限 {'、'.join(found.required_permissions) or '无'}"
+    )
     for skill in found.skills:
         print(f"  技能 {skill.name}：{skill.title}")
     for template in found.eval_templates:

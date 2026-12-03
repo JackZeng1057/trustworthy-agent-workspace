@@ -52,8 +52,11 @@ def test_the_page_route_serves_only_its_own_file(page: Any, tmp_path: Path) -> N
 def test_a_refused_first_question_leaves_no_empty_conversation(page: Any) -> None:
     client, _rt = page
     missing = {"name": "gone.txt", "sha256": "0" * 64}
-    asked = client.post("/ui/conversations/ask", headers=HEADERS,
-                        json={"objective": "hello", "attachments": [missing]})  # fmt: skip
+    asked = client.post(
+        "/ui/conversations/ask",
+        headers=HEADERS,
+        json={"objective": "hello", "attachments": [missing]},
+    )
     assert asked.status_code == 422
     assert client.get("/ui/conversations", headers=HEADERS).json() == []
 
@@ -148,9 +151,10 @@ def test_tool_budget_ends_the_run_without_sending_incomplete_tool_results(
     model = ScriptedModel([batch])
     rt = runtime(model)
     contract = make_contract(
-        "Read notes", workspace_root=str(workspace),
+        "Read notes",
+        workspace_root=str(workspace),
         budget=Budget(execution_mode="bounded", max_tool_calls=1),
-    )  # fmt: skip
+    )
     result = run_contract(contract, rt.deps, rt.saver)
     assert result.status == "budget_exceeded"
     assert result.counters["tool_calls"] == len(model.requests) == 1
@@ -162,8 +166,9 @@ def test_an_approval_that_lands_before_the_pause_is_saved_still_resumes(
 ) -> None:
     from taw.web.runner import TaskRunner  # noqa: PLC0415  (api extra)
 
-    model = ScriptedModel([call("propose_file_write", path="new.md", content="hi\n"),
-                           answer("written")])  # fmt: skip
+    model = ScriptedModel(
+        [call("propose_file_write", path="new.md", content="hi\n"), answer("written")]
+    )
     rt = runtime(model)
     contract = make_contract("write new.md", workspace_root=str(workspace), autonomy="propose")
     paused = run_contract(contract, rt.deps, rt.saver)

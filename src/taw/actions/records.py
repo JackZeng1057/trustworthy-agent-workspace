@@ -6,10 +6,14 @@ import uuid
 from typing import Any
 
 from taw.actions.requests import Proposal
+from taw.adapters import workspace_write as disk
 from taw.domain.actions import (
+    ActionError,
     ActionRecord,
+    AuditEntry,
     FileAction,
     PolicyDecision,
+    apply_edit,
     digest,
     proposal_hash,
     text_hash,
@@ -41,16 +45,38 @@ def file_record(  # noqa: PLR0913  (the facts of one proposal)
         "policy_version": decision.policy_version,
         "idempotency_key": key,
     }
-    action = FileAction.model_validate({
-        **{k: v for k, v in shape.items() if k != "root_identity"},
-        "workspace_root": root,
-        "status": "proposed",
-        "requires_approval": decision.effect != "allow",
-        "proposal_hash": proposal_hash(shape),
-        "added_lines": added,
-        "removed_lines": removed,
-        "created": now,
-        "updated": now,
-    })  # fmt: skip
-    return ActionRecord(action=action, proposed_content=proposal.content,
-                        before_content=before, diff=diff)  # fmt: skip
+    action = FileAction.model_validate(
+        {
+            **{k: v for k, v in shape.items() if k != "root_identity"},
+            "workspace_root": root,
+            "status": "proposed",
+            "requires_approval": decision.effect != "allow",
+            "proposal_hash": proposal_hash(shape),
+            "added_lines": added,
+            "removed_lines": removed,
+            "created": now,
+            "updated": now,
+        }
+    )
+    return ActionRecord(
+        action=action, proposed_content=proposal.content, before_content=before, diff=diff
+    )
+
+
+def edited_text(workspace_root: str, path: str, old_text: str, new_text: str) -> str:
+    """The file's text with one exact replacement applied (for `propose_file_edit`)."""
+    target = disk.resolve_target(disk.workspace_dir(workspace_root), path)
+    before = disk.read_optional_text(target)
+    if before is None:
+        raise ActionError("invalid", f"File does not exist: {path}")
+    return apply_edit(before, old_text, new_text)
+
+
+def typed(trail: list[AuditEntry], type_: str) -> list[AuditEntry]:
+    return [entry for entry in trail if entry.type == type_]
+
+
+def wrote_by_audit(trail: list[AuditEntry]) -> bool:
+    """Legacy records carried write ownership only in the audit. Missing audit is ambiguous."""
+    verified = typed(trail, "action.verified")
+    return bool(verified) and all(entry.payload.get("written") is not False for entry in verified)

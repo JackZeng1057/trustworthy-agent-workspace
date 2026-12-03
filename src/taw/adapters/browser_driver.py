@@ -37,8 +37,12 @@ _OPENER = urllib.request.build_opener(_NoRedirects, urllib.request.ProxyHandler(
 class HttpBrowserDriver:
     def __init__(self, endpoint: str, token: str = "") -> None:
         parts = urlsplit(endpoint)
-        if parts.scheme != "http" or parts.hostname not in LOOPBACK or parts.username \
-                or parts.password:  # fmt: skip
+        if (
+            parts.scheme != "http"
+            or parts.hostname not in LOOPBACK
+            or parts.username
+            or parts.password
+        ):
             raise BrowserRefused("Browser driver must be credential-free loopback HTTP")
         self.endpoint, self._token = endpoint, token
 
@@ -89,16 +93,20 @@ class Browser:
 
 def choose_browser(setting: Setting) -> Browser:
     """`TAW_BROWSER_ALLOWED_ORIGINS` (comma-separated) and `TAW_BROWSER_DRIVER_URL`, as in TAW."""
-    origins = tuple(o.strip() for o in setting("TAW_BROWSER_ALLOWED_ORIGINS").split(",")
-                    if o.strip())  # fmt: skip
+    origins = tuple(
+        o.strip() for o in setting("TAW_BROWSER_ALLOWED_ORIGINS").split(",") if o.strip()
+    )
     try:
         policy = BrowserPolicy(origins) if origins else None
     except BrowserRefused as error:
         return Browser(None, None, f"TAW_BROWSER_ALLOWED_ORIGINS: {error}")
     endpoint = setting("TAW_BROWSER_DRIVER_URL").strip()
     try:
-        driver = HttpBrowserDriver(endpoint, setting("TAW_BROWSER_DRIVER_TOKEN").strip()) \
-            if endpoint else None  # fmt: skip
+        driver = (
+            HttpBrowserDriver(endpoint, setting("TAW_BROWSER_DRIVER_TOKEN").strip())
+            if endpoint
+            else None
+        )
     except BrowserRefused as error:
         return Browser(policy, None, f"TAW_BROWSER_DRIVER_URL: {error}")
     wanted = (("TAW_BROWSER_ALLOWED_ORIGINS", policy), ("TAW_BROWSER_DRIVER_URL", driver))
