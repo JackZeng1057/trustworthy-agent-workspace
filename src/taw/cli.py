@@ -93,8 +93,11 @@ def _task_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--mode", default="general", choices=MODES, help="With -p: bring that work mode's pack"
     )
-    parser.add_argument(
-        "--check-citations", action="store_true", help="With -p: send wrong citations back once"
+    parser.add_argument(  # on by default as in the chat and on the page (design.md 9.72)
+        "--check-citations",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="With -p: send wrong citations back once (default on)",
     )
     parser.add_argument(
         "--expect",

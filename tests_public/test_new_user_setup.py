@@ -70,3 +70,10 @@ def test_the_makers_own_models_are_listed_first(
     listed = next(line for line in capsys.readouterr().out.splitlines() if "能用的模型" in line)
     assert listed.index("qwen-plus") < listed.index("qwen3.6-plus") < listed.index("kimi")
     assert listed.index("kimi") < listed.index("ZHIPU/GLM-5.4")
+
+
+def test_one_shot_questions_check_citations_unless_told_not_to() -> None:
+    from taw.cli import _parser  # noqa: PLC0415  (the parser only)
+
+    assert _parser().parse_args(["-p", "q"]).check_citations is True  # design.md 9.72
+    assert _parser().parse_args(["-p", "q", "--no-check-citations"]).check_citations is False
