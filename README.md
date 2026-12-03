@@ -152,6 +152,9 @@ Before a task finishes, its answer is checked: required text, length or JSON key
 (`taw -p --expect ... --min-chars ... --json-keys a,b`; `"output_checks"` in `POST /tasks`), and every
 `path:start-end` citation against the file and what the task read. A failed check goes back to the model
 once (`--check-citations`; on by default in the terminal and on the page).
+A citation of a file the conversation never opened counts as failed: the model has to read it and
+answer again, so a guess about a file's contents does not reach you as fact. Lines it did not read in a
+file it did open are only noted, since an earlier turn may have shown them.
 
 ![The finished answer: each path:line it cites was checked against the file ("引用核对：4 处都对上了", all 4 citations match), with the run's model calls, tokens and cache hits underneath.](media/answer.png)
 

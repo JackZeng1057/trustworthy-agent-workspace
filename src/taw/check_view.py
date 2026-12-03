@@ -10,6 +10,7 @@ PROBLEMS = {
     "out_of_range": "行号超出文件长度",
     "quote_mismatch": "引用的原文不在这几行里",
     "not_read": "本次任务没读过这几行",
+    "unread_file": "这次对话没打开过这个文件",
 }
 
 

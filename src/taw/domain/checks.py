@@ -17,9 +17,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CitationProblem = Literal["missing_file", "out_of_range", "quote_mismatch", "not_read"]
-# Certainly wrong: worth one correction round. `not_read` may come from an earlier turn.
-HARD_PROBLEMS = frozenset({"missing_file", "out_of_range", "quote_mismatch"})
+CitationProblem = Literal[
+    "missing_file", "out_of_range", "quote_mismatch", "not_read", "unread_file"
+]
+# Certainly wrong: worth one correction round. `not_read` may come from an earlier turn;
+# `unread_file` cannot: no line of the file was shown and no earlier turn names it (9.70).
+HARD_PROBLEMS = frozenset({"missing_file", "out_of_range", "quote_mismatch", "unread_file"})
 MAX_CITATIONS = 50
 MIN_QUOTE_CHARS = 4
 
@@ -221,3 +224,16 @@ def _found_at(citation: Citation, lines: list[str]) -> str:
             shown = ", ".join(map(str, hits[:3])) + (" …" if len(hits) > 3 else "")
             return f" (it is on line {shown})"
     return " (no single line of the file has it)"
+
+
+def never_opened(results: list[CitationResult], seen: Seen, earlier: str) -> list[CitationResult]:
+    """`not_read` citations of a file this task showed no line of and no earlier turn of the
+    conversation names: the model cannot have seen it, so the claim is made up (9.70)."""
+    return [
+        replace(r, problem="unread_file", detail="this task never opened this file")
+        if r.problem == "not_read"
+        and r.citation.path not in seen.ranges
+        and r.citation.path not in earlier
+        else r
+        for r in results
+    ]

@@ -19,6 +19,7 @@ from taw.domain.checks import (
     Seen,
     check_citations,
     check_output,
+    never_opened,
     parse_citations,
 )
 from taw.domain.contract import TaskContract
@@ -149,7 +150,9 @@ def _citations(
 
     full = _full_paths(workspace, [c.path for c in citations], lines)
     citations = [replace(c, path=full.get(c.path, c.path)) for c in citations]
-    return check_citations(citations, lines, seen_lines(deps, state["task_id"]))
+    seen = seen_lines(deps, state["task_id"])
+    earlier = "\n".join(f"{t.question}\n{t.answer}\n{t.notes}" for t in contract.history)
+    return never_opened(check_citations(citations, lines, seen), seen, earlier)
 
 
 def _full_paths(
