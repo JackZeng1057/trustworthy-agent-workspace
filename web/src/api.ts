@@ -35,8 +35,9 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   if (response.status === 401) openGate();
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
+    // People read the server's own words; the bare status code only when it said nothing.
     const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || "");
-    throw new HttpError(response.status, `${response.status} ${detail}`);
+    throw new HttpError(response.status, detail || `HTTP ${response.status}`);
   }
   return body as T;
 }
