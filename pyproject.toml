@@ -1,11 +1,23 @@
 [project]
 name = "taw"
-version = "0.1.0.dev0"
-description = "Trustworthy Agent Workspace: a general agent runtime orchestrated with LangGraph"
+version = "0.1.0"
+description = "A local AI agent for your code and documents: fewer tokens, nothing changed without your OK, any model"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 authors = [{ name = "Jack Zeng" }]
+keywords = ["agent", "ai-agent", "llm", "langgraph", "coding-agent", "mcp", "local-first"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+]
 dependencies = [
     "faiss-cpu==1.15.1",
     "langchain-core>=1.7,<2",
@@ -16,6 +28,11 @@ dependencies = [
     "prompt-toolkit==3.0.53",
     "pydantic>=2.14,<3",
 ]
+
+[project.urls]
+Homepage = "https://github.com/JackZeng1057/trustworthy-agent-workspace"
+Issues = "https://github.com/JackZeng1057/trustworthy-agent-workspace/issues"
+Changelog = "https://github.com/JackZeng1057/trustworthy-agent-workspace/releases"
 
 [project.scripts]
 taw = "taw.cli:main"
@@ -39,6 +56,14 @@ anthropic = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+# Name what ships: the .gitignore re-includes every README.md, which would pull private notes in.
+include = [
+    "/src", "/tests_public", "/web", "/scripts", "/media",
+    "/README.md", "/LICENSE", "/Dockerfile", "/.dockerignore", "/uv.lock",
+]
+exclude = ["/web/node_modules", "__pycache__"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/taw"]

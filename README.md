@@ -7,7 +7,7 @@ You point TAW at a folder. It reads, searches, answers and proposes changes ther
 or a web page. Everything runs on your machine and stays in `~/.taw`. The license is Apache-2.0, with no
 account and no SaaS behind it.
 
-> Early release (`0.1.0-dev`). The terminal and web interface currently speak Chinese; commands, settings
+> First release (`0.1.0`, alpha). The terminal and web interface currently speak Chinese; commands, settings
 > and this README are in English.
 
 ![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "批准并写入" (approve and write) is clicked.](media/approval.png)
@@ -366,6 +366,14 @@ The page is a Vue 3 + Vite + TypeScript app in `web/`. Its build is committed un
 (`npm run dev` serves it with the API forwarded to `taw-api` on port 8000), then restart `taw-api`.
 
 The container image runs the task API; see the header of the [`Dockerfile`](Dockerfile).
+
+## Security
+
+TAW runs a model against your files, so a flaw in its approval, workspace boundary or sandbox rules is a
+security bug. Please report one privately through
+[GitHub's private vulnerability reporting](https://github.com/JackZeng1057/trustworthy-agent-workspace/security/advisories/new)
+rather than in a public issue. Other bugs and ideas are welcome as
+[issues](https://github.com/JackZeng1057/trustworthy-agent-workspace/issues).
 
 ## History
 
