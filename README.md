@@ -16,7 +16,8 @@ account and no SaaS behind it.
 ## Why TAW
 
 - **Fewer tokens, faster answers.** On the same model as plain LangGraph, TAW used about 20× fewer input
-  tokens on everyday workspace tasks and about 12× fewer on coding tasks, and was faster on both
+  tokens on everyday workspace tasks and about 12× fewer on coding tasks in a small project, and was
+  faster on both. On a large repository (SWE-bench) the cost is about the same
   (numbers [below](#measured-not-claimed)).
 - **You approve every change.** File edits, notes the agent wants to remember, new skills and calls to
   MCP servers that may change things are all proposals. You see the exact diff or arguments first. File
@@ -81,6 +82,13 @@ same tasks:
 
 Where reading every file is cheap, for example a bug fix or a feature in a tiny project, plain LangGraph
 still uses fewer tokens: about half of TAW's. These numbers are DeepSeek only.
+
+On a large real repository the saving mostly disappears. On the 25 django tasks of SWE-bench Verified
+Mini (2026-11-19, same model, neither side may run code, graded locally by the official rules), TAW
+resolved 22 and plain LangGraph 21, at about the same cost: 211k against 238k input tokens per task, most
+of it cached, about 1.5 US cents per task for both, 66 s against 62 s on average. Letting TAW run the
+existing tests, or first write a test that reproduces the issue, did not resolve more across three
+rounds (65 of 75 runs reading only, 67 of 75 reproducing first; 2026-12-05) and took about three times as long.
 
 A second provider, Qwen (`qwen-plus` through 阿里云百炼, 2026-11-30): `taw probe` passed all five checks,
 97% of a repeated request's input hit the cache, and on the small project above 4 of 5 edit tasks proposed
@@ -389,5 +397,5 @@ rather than in a public issue. Other bugs and ideas are welcome as
 ## History
 
 This Python implementation (formerly TAW-Py) replaced the TypeScript TAW 1.0 on 2026-11-13. The
-TypeScript code is kept under the `v1.0.0-ts` tag. Settings are named `TAW_*`
+TypeScript version is not published. Settings are named `TAW_*`
 (the old `TAW_PY_*` names still work) and data lives in `~/.taw`.
