@@ -19,6 +19,7 @@ from taw.domain.attachments import (
     AttachmentRefused,
     check_set,
 )
+from taw.i18n import t
 
 if TYPE_CHECKING:
     from taw.adapters.attachment_store import AttachmentStore
@@ -49,7 +50,7 @@ def resolve(store: AttachmentStore | None, refs: list[AttachmentRef]) -> tuple[A
     if not refs:
         return ()
     if store is None:
-        raise HTTPException(422, "Attachments are not available here")
+        raise HTTPException(422, t("Attachments are not available here", "这里不能用附件"))
     try:
         found = tuple(store.again(ref.name, ref.sha256) for ref in refs)
         check_set(found)
@@ -63,11 +64,13 @@ def mount_attachments(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> N
     def upload(request: UploadRequest) -> dict[str, Any]:
         store = runner.runtime.deps.attachments
         if store is None:
-            raise HTTPException(422, "Attachments are not available here")
+            raise HTTPException(422, t("Attachments are not available here", "这里不能用附件"))
         try:
             data = base64.b64decode(request.content_base64, validate=True)
         except (binascii.Error, ValueError) as error:
-            raise HTTPException(422, "content_base64 is not valid base64") from error
+            raise HTTPException(
+                422, t("content_base64 is not valid base64", "content_base64 不是有效的 base64")
+            ) from error
         try:
             return store.add(request.name, data).model_dump()
         except AttachmentRefused as error:

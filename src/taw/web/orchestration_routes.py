@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi import Path as PathParam
 
 from taw.domain.orchestration import OrchestrationRefused, PlanInput
+from taw.i18n import t
 from taw.orchestration.service import OrchestrationService
 from taw.web.identity import Actor
 
@@ -34,7 +35,7 @@ def mount_orchestration(
 ) -> None:
     def service() -> OrchestrationService:
         if runner.runtime.orchestration is None:
-            raise HTTPException(409, "Multi-agent runs are not set up")
+            raise HTTPException(409, t("Multi-agent runs are not set up", "没有设置多智能体运行"))
         return runner.runtime.orchestration
 
     @app.get("/orchestration/status", dependencies=guarded)
@@ -73,7 +74,7 @@ def _mount_reading(
     def read(execution_id: str = PathParam(pattern=UUID)) -> dict[str, Any]:
         found = service().ledger.get(execution_id)
         if found is None:
-            raise HTTPException(404, "Unknown orchestration execution")
+            raise HTTPException(404, t("Unknown orchestration execution", "找不到这次多智能体运行"))
         return found
 
     @app.post(
@@ -81,5 +82,7 @@ def _mount_reading(
     )
     def cancel(execution_id: str = PathParam(pattern=UUID)) -> dict[str, str]:
         if not service().cancel(execution_id):
-            raise HTTPException(409, "Orchestration execution is not running")
+            raise HTTPException(
+                409, t("Orchestration execution is not running", "这次多智能体运行没有在进行")
+            )
         return {"execution_id": execution_id, "status": "cancelling"}

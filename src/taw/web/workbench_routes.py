@@ -124,7 +124,7 @@ def mount_workbench(
         """New steps since `after`, plus the task's current status (one poll, one request)."""
         view = runner.view(task_id)  # read first: a finished view never misses steps
         if view is None:
-            raise HTTPException(404, "Unknown task")
+            raise HTTPException(404, t("Unknown task", "找不到这个任务"))
         events = store.events(task_id, after)
         task = view.model_dump()
         if view.status != "running":  # the finished answer's check line (design.md 5.11)
@@ -139,7 +139,7 @@ def mount_workbench(
     def details(task_id: str = TASK) -> dict[str, Any]:
         view = runner.view(task_id)
         if view is None:
-            raise HTTPException(404, "Unknown task")
+            raise HTTPException(404, t("Unknown task", "找不到这个任务"))
         limit = runner.runtime.deps.model.context_limit_tokens
         return {**view.model_dump(), **inspect(store.events(task_id), limit)}
 
@@ -171,7 +171,7 @@ def mount_files(app: FastAPI, settings: ApiSettings, guarded: list[Any]) -> None
         except ToolFailure as error:
             raise HTTPException(404, str(error)) from error
         if resolved.suffix.lower() not in TEXT_EXTENSIONS:
-            raise HTTPException(415, "Only text files can be previewed")
+            raise HTTPException(415, t("Only text files can be previewed", "只能预览文本文件"))
         data = resolved.read_bytes()
         return {
             "path": path,

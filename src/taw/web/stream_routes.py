@@ -17,6 +17,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi import Path as PathParam
 from fastapi.responses import StreamingResponse
 
+from taw.i18n import t
 from taw.web.conversation_routes import UUID, latest_check, steps_of
 
 if TYPE_CHECKING:
@@ -73,7 +74,7 @@ def mount_stream(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None:
     @app.get("/ui/tasks/{task_id}/stream", dependencies=guarded)
     def stream(task_id: str = STREAM_TASK, after: int = Query(0, ge=0)) -> StreamingResponse:
         if runner.view(task_id) is None:
-            raise HTTPException(404, "Unknown task")
+            raise HTTPException(404, t("Unknown task", "找不到这个任务"))
         return StreamingResponse(
             feed(runner, task_id, after), media_type="text/event-stream", headers=HEADERS
         )

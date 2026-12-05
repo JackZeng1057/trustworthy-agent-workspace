@@ -21,6 +21,7 @@ from taw.domain.contract import TaskContract, Turn, next_history, on_behalf_of
 from taw.domain.events import Event, EventType
 from taw.env import env
 from taw.harness.graph import resume_task, run_contract
+from taw.i18n import t
 from taw.runtime import Runtime
 
 _log = logging.getLogger(__name__)
@@ -57,13 +58,21 @@ class ApiSettings:
     def workspace(self, requested: str) -> str:
         """The resolved workspace path, only when it lies under an allowed root."""
         if not self.workspaces:
-            raise HTTPException(400, "Workspaces are disabled (set TAW_WORKSPACES)")
+            raise HTTPException(
+                400,
+                t(
+                    "Workspaces are disabled (set TAW_WORKSPACES)",
+                    "没有开放工作区（请设置 TAW_WORKSPACES）",
+                ),
+            )
         try:
             path = Path(requested).resolve(strict=True)
         except OSError as error:
-            raise HTTPException(400, "Workspace does not exist") from error
+            raise HTTPException(400, t("Workspace does not exist", "工作区不存在")) from error
         if not path.is_dir() or not any(path == r or r in path.parents for r in self.workspaces):
-            raise HTTPException(403, "Workspace is outside the allowed roots")
+            raise HTTPException(
+                403, t("Workspace is outside the allowed roots", "工作区不在允许的目录范围内")
+            )
         return str(path)
 
 
@@ -80,7 +89,7 @@ class TaskRunner:
     def submit(self, task_id: str, work: Any) -> None:
         with self._lock:
             if task_id in self._running:
-                raise HTTPException(409, "Task is already running")
+                raise HTTPException(409, t("Task is already running", "任务已经在运行"))
             self._running.add(task_id)
         try:
             self._pool.submit(self._guarded, task_id, work)
@@ -136,7 +145,9 @@ class TaskRunner:
         with self._lock:
             here = task_id in self._running
         if not here and self._elsewhere(task_id):  # here: `submit` says it is running
-            raise HTTPException(409, "Task is running in another TAW process")
+            raise HTTPException(
+                409, t("Task is running in another TAW process", "任务正在另一个 TAW 进程里运行")
+            )
         deps, saver = self.runtime.deps, self.runtime.saver
         self.submit(task_id, lambda: resume_task(task_id, deps, saver))
 
@@ -150,9 +161,9 @@ class TaskRunner:
         """The conversation so far, ending with `previous`; it must have finished."""
         first = self.runtime.deps.store.first_event(previous)
         if first is None or "contract" not in first.payload:
-            raise HTTPException(404, "Unknown previous task")
+            raise HTTPException(404, t("Unknown previous task", "找不到上一个任务"))
         if self._is_running(previous):
-            raise HTTPException(409, "Previous task is still running")
+            raise HTTPException(409, t("Previous task is still running", "上一个任务还在运行"))
         contract = TaskContract.model_validate(first.payload["contract"])
         answer = self.runtime.deps.store.answer(previous) or ""
         return next_history(contract, answer)

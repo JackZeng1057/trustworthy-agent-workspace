@@ -66,13 +66,27 @@ class ProviderRequest(BaseModel):
 def _gate(settings: ApiSettings, runner: TaskRunner) -> Any:
     def check(host: str = Header(default=""), origin: str | None = Header(default=None)) -> None:
         if env("WEB_CONFIG", "").strip().lower() == "off":
-            raise HTTPException(403, "Changing settings from the page is turned off")
+            raise HTTPException(
+                403, t("Changing settings from the page is turned off", "已关闭从网页修改设置")
+            )
         name = urlsplit(f"//{host}").hostname or ""
         tokens = settings.token is not None or runner.runtime.enterprise is not None
         if not tokens and name not in LOOPBACK_HOSTS:
-            raise HTTPException(403, "Without an access token, settings change only on localhost")
+            raise HTTPException(
+                403,
+                t(
+                    "Without an access token, settings change only on localhost",
+                    "没有访问令牌时，只能在本机（localhost）修改设置",
+                ),
+            )
         if origin is not None and urlsplit(origin).netloc != host:
-            raise HTTPException(403, "Settings change only from this server's own page")
+            raise HTTPException(
+                403,
+                t(
+                    "Settings change only from this server's own page",
+                    "只能在这个服务自己的页面上修改设置",
+                ),
+            )
 
     return Depends(check)
 
@@ -200,7 +214,13 @@ def _mount_provider(
     @app.put("/ui/config/provider", dependencies=changing)
     def save(request: ProviderRequest) -> dict[str, Any]:
         if not runner.runtime.configured:
-            raise HTTPException(409, "This server runs on models handed in by code")
+            raise HTTPException(
+                409,
+                t(
+                    "This server runs on models handed in by code",
+                    "这个服务用的是代码里直接传入的模型，不能在页面上改",
+                ),
+            )
         current = getattr(runner.runtime.deps.model, "base_url", "")
         values = _merged(request, current)
         try:

@@ -15,6 +15,7 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw.domain.browser import BrowserPlan, BrowserPolicy, BrowserRefused
+from taw.i18n import t
 from taw.web.identity import Actor
 
 if TYPE_CHECKING:
@@ -39,7 +40,13 @@ def _refused(error: BrowserRefused) -> HTTPException:
 
 def _policy(runtime: Runtime) -> BrowserPolicy:
     if runtime.browser.policy is None:
-        raise HTTPException(409, f"Browser is not set up: {runtime.browser.reason}")
+        raise HTTPException(
+            409,
+            t(
+                f"Browser is not set up: {runtime.browser.reason}",
+                f"浏览器没有设置好：{runtime.browser.reason}",
+            ),
+        )
     return runtime.browser.policy
 
 
@@ -51,7 +58,13 @@ def _execute(runtime: Runtime, request: ExecuteRequest, who: str) -> dict[str, A
         )
     ledger = runtime.browser_ledger
     if not runtime.browser.ready or ledger is None:
-        raise HTTPException(409, f"Browser is not set up: {runtime.browser.reason}")
+        raise HTTPException(
+            409,
+            t(
+                f"Browser is not set up: {runtime.browser.reason}",
+                f"浏览器没有设置好：{runtime.browser.reason}",
+            ),
+        )
     try:
         evaluated = _policy(runtime).authorize(request.plan, request.plan_hash, request.nonce)
     except BrowserRefused as error:
@@ -123,5 +136,5 @@ def _mount_reading(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None
     def read(execution_id: str = PathParam(pattern=r"^[0-9a-f-]{36}$")) -> dict[str, Any]:
         found = ledger.get(execution_id)
         if found is None:
-            raise HTTPException(404, "Unknown browser execution")
+            raise HTTPException(404, t("Unknown browser execution", "找不到这次浏览器运行"))
         return found

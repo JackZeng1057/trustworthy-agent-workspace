@@ -27,6 +27,7 @@ from taw.domain.memory import (
     is_team,
     workspace_scope,
 )
+from taw.i18n import t
 from taw.web.identity import Actor
 
 if TYPE_CHECKING:
@@ -77,9 +78,11 @@ class _Gate:
     def proposal(self, proposal_id: str, who: str) -> MemoryProposal:
         found = self.runner.runtime.memory.get_proposal(proposal_id)
         if found is None:
-            raise HTTPException(404, "Unknown memory proposal")
+            raise HTTPException(404, t("Unknown memory proposal", "找不到这条记忆提议"))
         if not self.visible(found.draft.scope, who):
-            raise HTTPException(403, "This note is outside what you may see")
+            raise HTTPException(
+                403, t("This note is outside what you may see", "这条笔记不在你能查看的范围内")
+            )
         return found
 
     def run(self, work: Callable[[], Any]) -> Any:
@@ -92,7 +95,13 @@ class _Gate:
         """A team note: in effect at once, or waiting for review (design.md 5.22.3)."""
         enterprise = self.runner.runtime.enterprise
         if enterprise is None or request.team is None:
-            raise HTTPException(400, "Team notes need enterprise features (enterprise.json)")
+            raise HTTPException(
+                400,
+                t(
+                    "Team notes need enterprise features (enterprise.json)",
+                    "团队笔记需要企业功能（enterprise.json）",
+                ),
+            )
         draft = MemoryDraft(
             kind=request.kind,
             scope=enterprise.config.team_scope(request.team),
@@ -173,7 +182,9 @@ def _mount_deciding(app: FastAPI, gate: _Gate, guarded: list[Any]) -> None:
     def revoke(who: Actor, memory_id: str = MEMORY) -> dict[str, Any]:
         found = memory.get_memory(memory_id)
         if found is None:
-            raise HTTPException(404, "Unknown memory")
+            raise HTTPException(404, t("Unknown memory", "找不到这条记忆"))
         if not gate.visible(found.scope, who):
-            raise HTTPException(403, "This note is outside what you may see")
+            raise HTTPException(
+                403, t("This note is outside what you may see", "这条笔记不在你能查看的范围内")
+            )
         return gate.memory_view(memory.revoke(memory_id, who))

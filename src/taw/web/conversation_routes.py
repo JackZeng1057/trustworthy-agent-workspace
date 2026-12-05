@@ -15,6 +15,7 @@ from taw.domain.actions import Autonomy
 from taw.domain.contract import Turn, make_contract
 from taw.domain.events import Event
 from taw.domain.skills import Mode
+from taw.i18n import t
 from taw.web.attachment_routes import AttachmentRef, resolve
 from taw.web.identity import Actor
 from taw.web.model_routes import known_model
@@ -106,7 +107,9 @@ def _history(runner: TaskRunner, conversation: Conversation) -> tuple[Turn, ...]
     for task_id in reversed(conversation.task_ids):
         view = runner.view(task_id)
         if view and view.status in {"running", "awaiting_approval"}:
-            raise HTTPException(409, "The previous question is still running")
+            raise HTTPException(
+                409, t("The previous question is still running", "上一个问题还在运行")
+            )
         if view and view.status == "completed":
             return runner.history_after(task_id)
     return ()
@@ -147,7 +150,7 @@ def mount_conversations(
 def _found(store: ConversationStore, conversation_id: str) -> Conversation:
     conversation = store.get(conversation_id)
     if conversation is None:
-        raise HTTPException(404, "Unknown conversation")
+        raise HTTPException(404, t("Unknown conversation", "找不到这个对话"))
     return conversation
 
 
@@ -195,11 +198,11 @@ def _mount_edits(app: FastAPI, store: ConversationStore, guarded: list[Any]) -> 
     @app.patch("/ui/conversations/{conversation_id}", dependencies=guarded)
     def rename(request: RenameRequest, conversation_id: str = ID) -> dict[str, str]:
         if not store.rename(conversation_id, request.title.strip()):
-            raise HTTPException(404, "Unknown conversation")
+            raise HTTPException(404, t("Unknown conversation", "找不到这个对话"))
         return {"status": "renamed"}
 
     @app.delete("/ui/conversations/{conversation_id}", dependencies=guarded)
     def remove(conversation_id: str = ID) -> dict[str, str]:
         if not store.delete(conversation_id):
-            raise HTTPException(404, "Unknown conversation")
+            raise HTTPException(404, t("Unknown conversation", "找不到这个对话"))
         return {"status": "removed"}

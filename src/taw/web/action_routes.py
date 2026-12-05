@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from taw.actions.service import Challenge
 from taw.domain.actions import ActionError, ActionRecord
+from taw.i18n import t
 from taw.web.identity import Actor
 
 if TYPE_CHECKING:
@@ -65,7 +66,7 @@ class _Gate:
     def found(self, action_id: str) -> ActionRecord:
         record = self.runner.runtime.actions.get(action_id)
         if record is None:
-            raise HTTPException(404, "Unknown action")
+            raise HTTPException(404, t("Unknown action", "找不到这个操作"))
         if record.action.workspace_root:  # an external call may belong to no workspace (5.3)
             self.settings.workspace(record.action.workspace_root)
         return record

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from taw.adapters.audit_source import read_audit
 from taw.domain.audit import LOCAL_ORGANIZATION, chain, since_of
 from taw.domain.enterprise import Permission
+from taw.i18n import t
 from taw.web.identity import Actor, requiring
 
 if TYPE_CHECKING:
@@ -66,6 +67,6 @@ def mount_enterprise(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> No
     def decide(request: DecisionRequest, who: Actor) -> dict[str, Any]:
         enterprise = runner.runtime.enterprise
         if enterprise is None:
-            raise HTTPException(409, "Enterprise features are off")
+            raise HTTPException(409, t("Enterprise features are off", "企业功能没有打开"))
         decision = enterprise.check(who, request.permission, request.resource, record=False)
         return {"decision": decision.model_dump()}

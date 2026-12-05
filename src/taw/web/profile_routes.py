@@ -196,7 +196,13 @@ def _swap_edit(runner: TaskRunner, name: str, changes: dict[str, str | None]) ->
 
 def _configured(runner: TaskRunner) -> None:
     if not runner.runtime.configured:
-        raise HTTPException(409, "This server runs on models handed in by code")
+        raise HTTPException(
+            409,
+            t(
+                "This server runs on models handed in by code",
+                "这个服务用的是代码里直接传入的模型，不能在页面上改",
+            ),
+        )
 
 
 def _apply(change: Callable[[], object]) -> None:

@@ -24,6 +24,7 @@ from taw.domain.contract import make_contract
 from taw.domain.enterprise import MEMBER_PREFIX
 from taw.domain.skills import Mode
 from taw.enterprise.service import EnterpriseDenied
+from taw.i18n import t
 from taw.runtime import Runtime
 from taw.web.action_routes import mount_actions
 from taw.web.attachment_routes import AttachmentRef, mount_attachments, resolve
@@ -91,13 +92,15 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
         if runtime.enterprise is not None:  # each person's own token (design.md 5.22.1)
             member = runtime.enterprise.identify(given) if given else None
             if member is None:
-                raise HTTPException(401, "Missing or unknown member token")
+                raise HTTPException(
+                    401, t("Missing or unknown member token", "缺少成员令牌，或令牌无效")
+                )
             request.state.actor = MEMBER_PREFIX + member.id
             return
         if settings.token is not None and not hmac.compare_digest(
             given.encode(), settings.token.encode()
         ):
-            raise HTTPException(401, "Missing or wrong bearer token")
+            raise HTTPException(401, t("Missing or wrong bearer token", "缺少访问令牌，或令牌不对"))
         request.state.actor = API_ACTOR
 
     app = FastAPI(title="TAW", lifespan=lifespan)
@@ -152,14 +155,14 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
     def read(task_id: str = TASK_ID) -> TaskView:
         view = runner.view(task_id)
         if view is None:
-            raise HTTPException(404, "Unknown task")
+            raise HTTPException(404, t("Unknown task", "找不到这个任务"))
         return view
 
     @app.get("/tasks/{task_id}/events", dependencies=guarded)
     def events(task_id: str = TASK_ID, after: int = Query(0, ge=0)) -> list[dict[str, Any]]:
         found = runner.runtime.deps.store.events(task_id, after)
         if not found and runner.view(task_id) is None:
-            raise HTTPException(404, "Unknown task")
+            raise HTTPException(404, t("Unknown task", "找不到这个任务"))
         return [e.model_dump() for e in found]
 
     resuming = [*guarded, requiring(runner, "task:create", "task:resume")]
@@ -167,7 +170,7 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
     @app.post("/tasks/{task_id}/resume", status_code=202, dependencies=resuming)
     def resume(task_id: str = TASK_ID) -> TaskView:
         if runner.view(task_id) is None:
-            raise HTTPException(404, "Unknown task")
+            raise HTTPException(404, t("Unknown task", "找不到这个任务"))
         if root := runner.workspace_of(task_id):  # the allowed roots may have shrunk since
             settings.workspace(root)
         runner.resume(task_id)
