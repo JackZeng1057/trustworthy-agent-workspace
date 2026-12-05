@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bytes, folderName, percent, tokens } from "../src/format.ts";
+import { setLang } from "../src/i18n.ts";
+
+setLang("zh"); // these checks read the Chinese side; test/i18n.test.ts covers English
 import { renderMarkdown } from "../src/markdown.ts";
 
 test("format helpers handle tokens, percent, bytes, and paths", () => {

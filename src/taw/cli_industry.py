@@ -25,12 +25,17 @@ from taw.domain.industry import (
 )
 from taw.enterprise.packs import IndustryPacks, PackRefused
 from taw.enterprise.service import EnterpriseDenied
+from taw.i18n import t
 from taw.runtime import open_runtime
 
-USAGE = (
-    "taw enterprise pack new 包id --industry 行业 | check 文件 [--seal] | add 文件 | list"
-    " | remove 包id"
-)
+
+def pack_usage() -> str:
+    return t(
+        "taw enterprise pack new PACK_ID --industry INDUSTRY | check FILE [--seal] | add FILE"
+        " | list | remove PACK_ID",
+        "taw enterprise pack new 包id --industry 行业 | check 文件 [--seal] | add 文件 | list"
+        " | remove 包id",
+    )
 
 
 def pack(argv: list[str]) -> int:
@@ -45,9 +50,9 @@ def pack(argv: list[str]) -> int:
     except EnterpriseDenied:
         raise  # reported by `taw` itself, exit code 1
     except (PackRefused, ValidationError, ValueError, OSError) as error:
-        print(f"没有通过：{_reason(error)}", file=sys.stderr)
+        print(t("Did not pass: ", "没有通过：") + _reason(error), file=sys.stderr)
         return 1
-    print(f"usage: {USAGE}", file=sys.stderr)
+    print(f"usage: {pack_usage()}", file=sys.stderr)
     return 2
 
 
@@ -60,7 +65,14 @@ def _reason(error: Exception) -> str:
 
 def _new(pack_id: str, industry: str) -> int:
     if not re.match(PACK_ID, pack_id) or not re.match(INDUSTRY, industry):
-        print("包 id 用小写字母、数字和连字符（2–32 位）；行业用小写字母开头。", file=sys.stderr)
+        print(
+            t(
+                "A pack id uses lowercase letters, digits and hyphens (2–32);"
+                " an industry starts with a lowercase letter.",
+                "包 id 用小写字母、数字和连字符（2–32 位）；行业用小写字母开头。",
+            ),
+            file=sys.stderr,
+        )
         return 2
     print(json.dumps(starter(pack_id, industry), ensure_ascii=False, indent=2))
     return 0
@@ -71,27 +83,47 @@ def _check(path: Path, *, seal: bool) -> int:
     if seal:
         manifest["content_hash"] = pack_hash(manifest)
         path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print("已重算哈希并写回。")
+        print(t("Hash recomputed and written back.", "已重算哈希并写回。"))
     found = parse(manifest)
     _describe(found)
-    print("检查通过（只检查文件本身；登记时还要看权限和组织策略）。")
+    print(
+        t(
+            "Check passed (the file itself only; registering also checks permissions and"
+            " the organization's policy).",
+            "检查通过（只检查文件本身；登记时还要看权限和组织策略）。",
+        )
+    )
     return 0
 
 
 def _describe(found: IndustryPack) -> None:
+    sep = t(", ", "、")
+    head = f"{found.id} {found.version} · "
     print(
-        f"{found.id} {found.version} · 行业 {found.industry} · {found.title}"
-        f"（负责人 {found.owner}）"
+        head
+        + t(
+            f"industry {found.industry} · {found.title} (owner {found.owner})",
+            f"行业 {found.industry} · {found.title}（负责人 {found.owner}）",
+        )
     )
+    classes = sep.join(found.data_classifications)
+    needs = sep.join(found.required_permissions) or t("none", "无")
     print(
-        f"  密级 {'、'.join(found.data_classifications)}；"
-        f"需要权限 {'、'.join(found.required_permissions) or '无'}"
+        t(
+            f"  data class {classes}; needs permissions {needs}",
+            f"  密级 {classes}；需要权限 {needs}",
+        )
     )
     for skill in found.skills:
-        print(f"  技能 {skill.name}：{skill.title}")
+        print(t(f"  skill {skill.name}: {skill.title}", f"  技能 {skill.name}：{skill.title}"))
     for template in found.eval_templates:
         _passed, held, failed = evaluate(template)
-        print(f"  评测 {template.id}：{held} 条成立，{failed} 条不成立")
+        print(
+            t(
+                f"  eval {template.id}: {held} held, {failed} did not",
+                f"  评测 {template.id}：{held} 条成立，{failed} 条不成立",
+            )
+        )
 
 
 def _registry(command: str, rest: list[str]) -> int:
@@ -99,33 +131,50 @@ def _registry(command: str, rest: list[str]) -> int:
     try:
         packs = runtime.industry
         if packs is None:
-            print("行业包只在企业模式下可用（先建 ~/.taw/enterprise.json）。", file=sys.stderr)
+            print(
+                t(
+                    "Industry packs work in enterprise mode only (create ~/.taw/enterprise.json).",
+                    "行业包只在企业模式下可用（先建 ~/.taw/enterprise.json）。",
+                ),
+                file=sys.stderr,
+            )
             return 2
         if command == "list":
             return _list(packs, {p.id: on for p, on in runtime.skills.packs()})
         if command == "remove":
             done = packs.remove(rest[0], runtime.actor)
-            print("已移除。" if done else f"没有登记 {rest[0]}。")
+            print(
+                t("Removed.", "已移除。")
+                if done
+                else t(f"{rest[0]} is not registered.", f"没有登记 {rest[0]}。")
+            )
             return 0 if done else 1
         found = packs.register(read_manifest(Path(rest[0]).expanduser()), runtime.actor)
     finally:
         runtime.close()
     _describe(found)
-    print("已登记。以后的任务会按问题从这个包里挑技能（/skills 或技能页可停用）。")
+    print(
+        t(
+            "Registered. Later tasks pick skills from this pack by the question"
+            " (/skills or the Skills page can turn it off).",
+            "已登记。以后的任务会按问题从这个包里挑技能（/skills 或技能页可停用）。",
+        )
+    )
     return 0
 
 
 def _list(packs: IndustryPacks, switches: dict[str, bool]) -> int:
     entries = packs.listing()
     if not entries:
-        print("还没有登记行业包。")
+        print(t("No industry packs registered yet.", "还没有登记行业包。"))
     for entry in entries:
         found = entry.pack
         if found is None or entry.problem:
             label = f"{found.id} {found.version}" if found else entry.name
-            print(f"  ✕ {label}  没有生效：{entry.problem}")
+            print(f"  ✕ {label}  " + t("not in effect: ", "没有生效：") + str(entry.problem))
             continue
-        state = "●" if switches.get(found.id, True) else "○ 已停用"
-        names = "、".join(s.title for s in found.skills)
-        print(f"  {state} {found.id} {found.version}  {found.industry} · {found.title}：{names}")
+        state = "●" if switches.get(found.id, True) else t("○ off", "○ 已停用")
+        names = t(", ", "、").join(s.title for s in found.skills)
+        what = f"{found.industry} · {found.title}{t(': ', '：')}{names}"
+        print(f"  {state} {found.id} {found.version}  {what}")
     return 0

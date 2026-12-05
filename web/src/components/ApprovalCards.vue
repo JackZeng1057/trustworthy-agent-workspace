@@ -3,6 +3,7 @@
 // Once nothing waits any more the task carries on (`resumed`).
 import { onMounted, ref } from "vue";
 import { api, errorText, post } from "../api";
+import { t } from "../i18n";
 import { type Action, actionTitle, decideAction, statusOf } from "../stores/decisions";
 import AppIcon from "./AppIcon.vue";
 import DiffBlock from "./DiffBlock.vue";
@@ -25,10 +26,10 @@ onMounted(async () => {
     cards.value = waiting.map((action) => ({ action }));
     for (const card of cards.value) {
       api(`/actions/${card.action.id}`).then((detail) => { card.diff = detail; },
-        (error) => { card.loadError = `读不到改动：${errorText(error)}`; });
+        (error) => { card.loadError = t(`Cannot read the change: ${errorText(error)}`, `读不到改动：${errorText(error)}`); });
     }
   } catch (error) {
-    problem.value = `读不到待批准的修改：${errorText(error)}`;
+    problem.value = t(`Cannot read the changes awaiting approval: ${errorText(error)}`, `读不到待批准的修改：${errorText(error)}`);
   }
 });
 
@@ -41,11 +42,11 @@ async function act(card: (typeof cards.value)[number], approve: boolean) {
   card.problem = "";
   try {
     const result = await decideAction(card.action, approve);
-    card.done = `${statusOf(result)[0]}：${result.path}`;
+    card.done = t(`${statusOf(result)[0]}: ${result.path}`, `${statusOf(result)[0]}：${result.path}`);
     if (result.task_resumed) emit("resumed");
   } catch (error) {
     card.busy = false;
-    card.problem = `没有成功：${errorText(error)}`;
+    card.problem = t(`Did not work: ${errorText(error)}`, `没有成功：${errorText(error)}`);
   }
 }
 </script>
@@ -58,22 +59,28 @@ async function act(card: (typeof cards.value)[number], approve: boolean) {
       <section v-else class="approval">
         <div class="approval-head">
           <AppIcon name="file" :size="14" />
-          <span class="what">Agent 提议{{ actionTitle(card.action) }}</span>
+          <span class="what">{{ t(`Agent proposes: ${actionTitle(card.action)}`, `Agent 提议${actionTitle(card.action)}`) }}</span>
           <span :class="`badge ${statusOf(card.action)[1]}`">
             {{ statusOf(card.action)[0] }}</span>
         </div>
         <div class="approval-body">
           <DiffBlock v-if="card.diff" :text="card.diff.diff" :truncated="card.diff.diff_truncated" />
-          <template v-else>{{ card.loadError || "正在读取改动…" }}</template>
+          <template v-else>{{ card.loadError || t("Reading the change…", "正在读取改动…") }}</template>
         </div>
         <div class="approval-actions">
           <!-- Only a change shown in full may be approved here; rejecting needs no diff. -->
           <button type="button" class="primary" :disabled="card.busy || !shownInFull(card)"
-                  @click="act(card, true)">{{ isCall(card) ? "批准并执行" : "批准并写入" }}</button>
-          <button type="button" class="ghost" :disabled="card.busy" @click="act(card, false)">拒绝</button>
-          <span v-if="card.diff?.diff_truncated" class="note">{{ isCall(card) ? "参数" : "改动" }}太长，网页显示不全，不能在这里批准：请在终端用 taw action show / approve 查看并批准。</span>
-          <span v-else-if="isCall(card)" class="note">批准后会用上面这些参数调用一次外部工具；执行后不能撤销。</span>
-          <span v-else class="note">批准后才会写入文件，写完会回读核对；之后可以在「文件操作」里撤销。</span>
+                  @click="act(card, true)">{{ isCall(card) ? t("Approve and run", "批准并执行") : t("Approve and write", "批准并写入") }}</button>
+          <button type="button" class="ghost" :disabled="card.busy" @click="act(card, false)">{{ t("Reject", "拒绝") }}</button>
+          <span v-if="card.diff?.diff_truncated" class="note">{{ isCall(card)
+            ? t("The arguments are too long to show in full here, so they cannot be approved on the page: use taw action show / approve in the terminal.",
+                "参数太长，网页显示不全，不能在这里批准：请在终端用 taw action show / approve 查看并批准。")
+            : t("The change is too long to show in full here, so it cannot be approved on the page: use taw action show / approve in the terminal.",
+                "改动太长，网页显示不全，不能在这里批准：请在终端用 taw action show / approve 查看并批准。") }}</span>
+          <span v-else-if="isCall(card)" class="note">{{ t("Approving calls the external tool once with the arguments above; this cannot be undone.",
+            "批准后会用上面这些参数调用一次外部工具；执行后不能撤销。") }}</span>
+          <span v-else class="note">{{ t("Nothing is written until you approve; the file is read back after writing, and you can undo it later under File changes.",
+            "批准后才会写入文件，写完会回读核对；之后可以在「文件操作」里撤销。") }}</span>
         </div>
         <p class="problem">{{ card.problem }}</p>
       </section>

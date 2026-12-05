@@ -2,18 +2,20 @@
 import { reactive } from "vue";
 import { api } from "../api";
 import { stored } from "../format";
+import { t } from "../i18n";
 import type { AttachmentRef, Conversation, ConversationDetail, Info, Page } from "../types";
 
+// Getters, so each read follows the page's language.
 export const PAGES: Record<Page, string> = {
-  chat: "对话",
-  tools: "工具与诊断",
-  files: "项目文件",
-  actions: "文件操作",
-  memory: "记忆",
-  skills: "技能",
-  mcp: "MCP 服务",
-  safety: "能力与安全",
-  provider: "Provider 配置",
+  get chat() { return t("Chat", "对话"); },
+  get tools() { return t("Tools & diagnostics", "工具与诊断"); },
+  get files() { return t("Project files", "项目文件"); },
+  get actions() { return t("File changes", "文件操作"); },
+  get memory() { return t("Memory", "记忆"); },
+  get skills() { return t("Skills", "技能"); },
+  get mcp() { return t("MCP servers", "MCP 服务"); },
+  get safety() { return t("Capabilities & safety", "能力与安全"); },
+  get provider() { return t("Providers", "Provider 配置"); },
 };
 
 export const app = reactive({

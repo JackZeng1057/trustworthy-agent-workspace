@@ -85,7 +85,7 @@ def test_a_task_moves_to_another_provider_and_the_next_one_starts_there(
     assert (switched["from_provider"], switched["to_provider"]) == ("", "qwen")
     lines = [line for e in events if (line := step_line(e))]
     (said,) = [text for kind, text in filter(None, map(step, events)) if kind == "switched"]
-    assert "已换到 qwen（qwen-plus）" in said  # noqa: RUF001  (as the page shows it)
+    assert "已换到 qwen（qwen-plus）" in said
     assert f"  ! {said}" in lines  # and the terminal
     asked = [e.payload["provider"] for e in events if e.type == "model.requested"]
     answered = [e.payload["provider"] for e in events if e.type == "model.completed"]

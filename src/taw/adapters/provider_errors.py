@@ -8,6 +8,10 @@ already wait it out.
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
+
+from taw.i18n import t
+
 PAYMENT_REQUIRED = 402
 _MARKERS = (
     "insufficient balance",  # DeepSeek 402, SiliconFlow
@@ -45,16 +49,59 @@ SERVER_ERROR = 500
 # another. A refused request is about this request, not the model, and a lost network
 # fails every model alike, so neither benches it.
 COOLS_DOWN = frozenset({"busy", "auth", "model", "other"})
-HINTS = {
-    "credit": "余额或额度用完了：充值后再试，或者用 taw provider add 存一个别的服务商，"
-    "TAW 会在余额不足时自动换过去。",
-    "auth": "服务商拒绝了密钥：检查密钥有没有输错、过期、被删除，或者没有这个模型的权限。",
-    "model": "服务商说没有这个模型：检查模型名（taw provider show 名称），或换一个模型。",
-    "request": "服务商不接受这次请求：可能是这个模型不支持某项内容（如图片、PDF），或内容太长。"
-    "换个模型或去掉附件再试。",
-    "network": "连不上服务商，已经等了约一分钟并重试过：检查网络或代理后，从断点继续。",
-    "busy": "服务商繁忙、限流或出错：过一会儿再试；TAW 接下来 5 分钟会尽量用别的模型。",
+_HINTS = {
+    "credit": (
+        "Out of balance or quota: top up and try again, or save another provider with"
+        " taw provider add; TAW switches to it when the balance runs out.",
+        "余额或额度用完了：充值后再试，或者用 taw provider add 存一个别的服务商，"
+        "TAW 会在余额不足时自动换过去。",
+    ),
+    "auth": (
+        "The provider refused the key: check it is typed right, not expired or deleted,"
+        " and allowed to use this model.",
+        "服务商拒绝了密钥：检查密钥有没有输错、过期、被删除，或者没有这个模型的权限。",
+    ),
+    "model": (
+        "The provider has no such model: check the model name (taw provider show NAME),"
+        " or use another model.",
+        "服务商说没有这个模型：检查模型名（taw provider show 名称），或换一个模型。",
+    ),
+    "request": (
+        "The provider would not take this request: the model may not support something in it"
+        " (an image, a PDF), or it is too long. Try another model or drop the attachment.",
+        "服务商不接受这次请求：可能是这个模型不支持某项内容（如图片、PDF），或内容太长。"
+        "换个模型或去掉附件再试。",
+    ),
+    "network": (
+        "Cannot reach the provider after about a minute of retries: check the network or"
+        " proxy, then continue from where it stopped.",
+        "连不上服务商，已经等了约一分钟并重试过：检查网络或代理后，从断点继续。",
+    ),
+    "busy": (
+        "The provider is busy, rate-limiting or failing: try again shortly; for the next"
+        " 5 minutes TAW prefers other models.",
+        "服务商繁忙、限流或出错：过一会儿再试；TAW 接下来 5 分钟会尽量用别的模型。",
+    ),
 }
+
+
+class _InLanguage(Mapping[str, str]):
+    """What to do about each kind of failure, read in the current language (design.md 9.74)."""
+
+    def __init__(self, pairs: dict[str, tuple[str, str]]) -> None:
+        self._pairs = pairs
+
+    def __getitem__(self, kind: str) -> str:
+        return t(*self._pairs[kind])
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._pairs)
+
+    def __len__(self) -> int:
+        return len(self._pairs)
+
+
+HINTS: Mapping[str, str] = _InLanguage(_HINTS)
 
 
 def network_failure(error: BaseException) -> bool:

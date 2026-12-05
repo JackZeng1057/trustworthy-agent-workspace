@@ -29,6 +29,7 @@ from taw.adapters.config import (
 from taw.adapters.provider_file import FIELDS, PROFILE, read_overlay, write_overlay
 from taw.adapters.provider_ledger import forget, record_switch
 from taw.env import home_path
+from taw.i18n import t
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 SETTINGS = tuple(key for key in FIELDS if key != PROFILE)
@@ -54,7 +55,12 @@ def profiles_dir() -> Path:
 
 def profile_path(name: str) -> Path:
     if not NAME.match(name):
-        raise ProfileError(f"档案名只能用小写字母、数字、- 和 _，最长 32 个：{name!r}")
+        raise ProfileError(
+            t(
+                f"A profile name uses lowercase letters, digits, - and _, at most 32: {name!r}",
+                f"档案名只能用小写字母、数字、- 和 _，最长 32 个：{name!r}",
+            )
+        )
     return profiles_dir() / f"{name}.env"
 
 
@@ -67,7 +73,7 @@ def names() -> list[str]:
 def read_profile(name: str) -> dict[str, str]:
     path = profile_path(name)
     if not path.is_file():
-        raise ProfileError(f"没有叫 {name} 的档案")
+        raise ProfileError(t(f"No profile named {name}", f"没有叫 {name} 的档案"))
     return {key: value for key, value in read_overlay(path).items() if key in SETTINGS}
 
 
@@ -84,9 +90,14 @@ def save_profile(name: str, values: dict[str, str]) -> Path:
 def remove_profile(name: str) -> None:
     path = profile_path(name)
     if not path.is_file():
-        raise ProfileError(f"没有叫 {name} 的档案")
+        raise ProfileError(t(f"No profile named {name}", f"没有叫 {name} 的档案"))
     if name == active():
-        raise ProfileError("正在用的档案不能删：先切换到别的档案")
+        raise ProfileError(
+            t(
+                "The profile in use cannot be removed: switch to another first",
+                "正在用的档案不能删：先切换到别的档案",
+            )
+        )
     path.unlink()
     forget(name)
 
@@ -100,16 +111,26 @@ def write_profile(name: str, changes: dict[str, str | None], *, new: bool) -> No
     """
     exists = profile_path(name).is_file()
     if new and exists:
-        raise ProfileError(f"已经有叫 {name} 的档案，换个名字或去编辑它")
+        raise ProfileError(
+            t(
+                f"A profile named {name} exists already: pick another name or edit it",
+                f"已经有叫 {name} 的档案，换个名字或去编辑它",
+            )
+        )
     if not new and not exists:
-        raise ProfileError(f"没有叫 {name} 的档案")
+        raise ProfileError(t(f"No profile named {name}", f"没有叫 {name} 的档案"))
     values = read_profile(name) if exists else {}
     before = values.get("TAW_PROVIDER_BASE_URL", "")
     values.update({key: value.strip() for key, value in changes.items() if value is not None})
     local = values.get("TAW_MODEL_PROTOCOL") in LOCAL_PROTOCOLS
     moved = exists and values.get("TAW_PROVIDER_BASE_URL", "") != before
     if moved and not changes.get("TAW_API_KEY") and not local:
-        raise ProfileError("换了地址要重新填 API Key：原来的密钥不会发往新地址")
+        raise ProfileError(
+            t(
+                "A new address needs the API key again: the old key is never sent to a new address",
+                "换了地址要重新填 API Key：原来的密钥不会发往新地址",
+            )
+        )
     save_profile(name, values)
     if name == active():
         write_overlay({**read_profile(name), PROFILE: name})
@@ -145,7 +166,12 @@ def checked(name: str, settings: dict[str, str]) -> ProviderConfig:
     try:
         return load_provider_config(overlay={**settings, PROFILE: name}, use_env=False)
     except ValueError as error:
-        raise ProfileError(f"档案 {name} 的设置不完整或不对：{error}") from error
+        raise ProfileError(
+            t(
+                f"Profile {name} has missing or wrong settings: {error}",
+                f"档案 {name} 的设置不完整或不对：{error}",
+            )
+        ) from error
 
 
 def current_settings() -> dict[str, str]:
@@ -191,4 +217,6 @@ def _default_host(protocol: str) -> str:
     """Where a profile without an address goes: its protocol's own default."""
     protocol = "anthropic-native" if protocol == "anthropic" else protocol
     url = {**LOCAL_PROTOCOLS, **CLOUD_PROTOCOLS}.get(protocol, "")
-    return f"{urlsplit(url).hostname}（默认）" if url else "（未填地址）"
+    if not url:
+        return t("(no address)", "（未填地址）")
+    return f"{urlsplit(url).hostname}" + t(" (default)", "（默认）")

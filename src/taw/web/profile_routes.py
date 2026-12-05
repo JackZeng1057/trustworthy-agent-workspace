@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from taw.adapters.provider_file import restore_overlay, snapshot_overlay
 from taw.adapters.provider_keys import addresses, confirm, guess
 from taw.adapters.provider_ledger import record_switch
-from taw.adapters.provider_presets import PRESET_BY_ID, PRESETS
+from taw.adapters.provider_presets import PRESET_BY_ID, preset_label, presets_for_people
 from taw.adapters.provider_profiles import (
     NAME,
     ProfileError,
@@ -29,6 +29,7 @@ from taw.adapters.provider_profiles import (
     use_profile,
     write_profile,
 )
+from taw.i18n import t
 from taw.models.profile_check import check_profile
 from taw.web.profile_views import profiles_view
 
@@ -82,7 +83,7 @@ def identify_view(request: IdentifyRequest) -> dict[str, Any]:
     """Who the key belongs to (design.md 9.58); never the key itself. Unchecked, only its
     shape is read; checked, the first candidate that accepts it and its model list."""
     found = guess(request.api_key)
-    listed = [{"id": c, "label": PRESET_BY_ID[c]["label"]} for c in found.candidates]
+    listed = [{"id": c, "label": preset_label(PRESET_BY_ID[c])} for c in found.candidates]
     view: dict[str, Any] = {
         "candidates": listed,
         "certain": found.certain,
@@ -117,7 +118,7 @@ def _mount_reading(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None
 
     @app.get("/ui/config/provider-presets", dependencies=guarded)
     def presets() -> list[dict[str, Any]]:
-        return list(PRESETS)
+        return presets_for_people()
 
     @app.get("/ui/config/providers/{name}", dependencies=guarded)
     def show(name: str = PROFILE_NAME) -> dict[str, Any]:
@@ -204,4 +205,10 @@ def _apply(change: Callable[[], object]) -> None:
     except ProfileError as error:
         raise HTTPException(400, str(error)) from error
     except ValueError as error:
-        raise HTTPException(400, f"模型没能重新加载，已恢复原配置：{error}") from error
+        raise HTTPException(
+            400,
+            t(
+                f"The models did not reload; the previous settings are back: {error}",
+                f"模型没能重新加载，已恢复原配置：{error}",
+            ),
+        ) from error

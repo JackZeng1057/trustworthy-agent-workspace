@@ -27,6 +27,7 @@ from taw.adapters.mcp_config import (
 )
 from taw.adapters.provider_file import overlay_path, overridden, read_overlay, write_overlay
 from taw.env import env
+from taw.i18n import t
 from taw.web.identity import requiring
 from taw.web.profile_routes import mount_profiles
 
@@ -183,7 +184,9 @@ def _merged(request: ProviderRequest, current_url: str) -> dict[str, str]:
     moved = request.base_url is not None and request.base_url.strip() != current_url
     local = values.get("TAW_MODEL_PROTOCOL") in LOCAL_PROTOCOLS
     if moved and not request.api_key and not local:
-        raise HTTPException(400, "换 Base URL 时要重新填 API Key")
+        raise HTTPException(
+            400, t("A new Base URL needs the API key again", "换 Base URL 时要重新填 API Key")
+        )
     return values
 
 

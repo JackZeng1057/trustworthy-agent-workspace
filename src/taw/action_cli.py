@@ -11,8 +11,9 @@ import sys
 from collections.abc import Callable
 
 from taw.actions.service import ActionService
-from taw.chat_actions import STATUS, describe, render_diff
+from taw.chat_actions import describe, render_diff, status_label
 from taw.domain.actions import ActionError, ActionRecord
+from taw.i18n import t
 from taw.runtime import open_runtime
 
 YES = frozenset({"y", "yes"})
@@ -44,29 +45,51 @@ def _find(actions: ActionService, prefix: str) -> ActionRecord:
 
 def _show(record: ActionRecord) -> None:
     action = record.action
-    print(f"{action.id}  {STATUS.get(action.status, action.status)}  {describe(record)}")
-    print(f"  工作区 {action.workspace_root} · 任务 {action.task_id or '无'}")
+    print(f"{action.id}  {status_label(action.status)}  {describe(record)}")
+    task = action.task_id or t("none", "无")
+    print(
+        t(
+            f"  workspace {action.workspace_root} · task {task}",
+            f"  工作区 {action.workspace_root} · 任务 {task}",
+        )
+    )
     print(render_diff(record.diff, sys.stdout.isatty(), limit=None))  # all of it, before a yes
 
 
 def _approve(actions: ActionService, record: ActionRecord, assume_yes: bool, actor: str) -> None:
     _show(record)
     call = record.action.operation == "call"  # an external tool call (design.md 5.3): runs once
-    question = "批准这次调用吗（执行后不能撤销）？" if call else "批准这处修改吗？"
-    if not assume_yes and input(f"{question}y 批准 / 其他取消 › ").strip().lower() not in YES:
-        print("没有批准。")
+    question = (
+        t(
+            "Approve this call (it cannot be undone once run)? ",
+            "批准这次调用吗（执行后不能撤销）？",
+        )
+        if call
+        else t("Approve this change? ", "批准这处修改吗？")
+    )
+    asked = question + t("y approves / anything else cancels › ", "y 批准 / 其他取消 › ")
+    if not assume_yes and input(asked).strip().lower() not in YES:
+        print(t("Not approved.", "没有批准。"))
         return
     actions.approve(actions.challenge(record.action.id), actor)
-    task, then = record.action.task_id, "执行这次调用" if call else "写入"
-    print("已批准。" + (f"运行 taw --resume {task} {then}并继续任务。" if task else ""))
+    task = record.action.task_id
+    then = t("run the call" if call else "write it", "执行这次调用" if call else "写入")
+    follow = t(
+        f" Run taw --resume {task} to {then} and carry on with the task.",
+        f"运行 taw --resume {task} {then}并继续任务。",
+    )
+    print(t("Approved.", "已批准。") + (follow if task else ""))
 
 
 def awaiting_hint(task_id: str) -> str:
     """What `taw -p` prints when the run stopped at a proposal."""
-    return (
+    return t(
+        "The task stopped for your approval (a file change or an external tool call).\n"
+        f"  See the proposals: taw action list --task {task_id}\n"
+        f"  Approve: taw action approve ID\n  Then continue: taw --resume {task_id}",
         "任务停下来等你批准（文件修改或外部工具调用）。\n"
         f"  看提议：taw action list --task {task_id}\n"
-        f"  批准：taw action approve 编号\n  然后继续：taw --resume {task_id}"
+        f"  批准：taw action approve 编号\n  然后继续：taw --resume {task_id}",
     )
 
 
@@ -78,7 +101,7 @@ def main(argv: list[str]) -> int:
         if args.command == "list":
             for record in actions.listing(task_id=args.task, limit=30):
                 action = record.action
-                state = STATUS.get(action.status, action.status)
+                state = status_label(action.status)
                 print(f"{action.id[:8]}  {state}  {describe(record)}")
             return 0
         record = _find(actions, args.action_id)
@@ -86,15 +109,17 @@ def main(argv: list[str]) -> int:
             "show": lambda: _show(record),
             "approve": lambda: _approve(actions, record, args.yes, runtime.actor),
             "reject": lambda: print(
-                "已拒绝。", actions.reject(record.action.id, runtime.actor).action.path
+                t("Rejected.", "已拒绝。"),
+                actions.reject(record.action.id, runtime.actor).action.path,
             ),
             "rollback": lambda: print(
-                "已撤销。", actions.rollback(record.action.id, runtime.actor).action.path
+                t("Undone.", "已撤销。"),
+                actions.rollback(record.action.id, runtime.actor).action.path,
             ),
         }
         steps[args.command]()
     except ActionError as error:
-        print(f"没有执行：{error}", file=sys.stderr)
+        print(t(f"Not done: {error}", f"没有执行：{error}"), file=sys.stderr)
         return 1
     finally:
         runtime.close()

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from taw import cli_lang
 from taw.chat_actions import list_actions, permissions
 from taw.chat_actions import rollback as undo
 from taw.chat_agents import agents
@@ -18,13 +19,15 @@ from taw.chat_provider import provider
 from taw.chat_session import Session
 from taw.chat_skills import MODES, mode_command, show_rules, show_skills
 from taw.chat_tools import clear, doctor, files, mcp, tools
-from taw.chat_view import HELP, context_panel, tokens
+from taw.chat_view import context_panel, tokens
+from taw.chat_view_text import help_text
 from taw.enterprise.service import EnterpriseDenied
+from taw.i18n import t
 
 
 def _new(session: Session, _arg: str) -> None:
     session.history, session.pending, session.conversation_id = (), None, None
-    session.say("已开始新对话。", "dim")
+    session.say(t("Started a new conversation.", "已开始新对话。"), "dim")
 
 
 def _context(session: Session, _arg: str) -> None:
@@ -36,23 +39,38 @@ def _switch_workspace(session: Session, arg: str) -> None:
     session.conversation_id = None  # the next question starts a new saved conversation
     if arg in {"", "off"}:
         session.workspace = None
-        session.say("现在不使用工作区（只靠模型和外部工具回答）。", "dim")
+        session.say(
+            t(
+                "No workspace now (answers come from the model and external tools only).",
+                "现在不使用工作区（只靠模型和外部工具回答）。",
+            ),
+            "dim",
+        )
         return
     path = Path(arg).expanduser().resolve()
     if not path.is_dir():
-        session.say(f"找不到这个文件夹：{path}", "red")
+        session.say(t(f"No such folder: {path}", f"找不到这个文件夹：{path}"), "red")
         return
     session.workspace = str(path)
-    session.say(f"工作区：{path}", "dim")
+    session.say(t(f"Workspace: {path}", f"工作区：{path}"), "dim")
 
 
 def _status(session: Session) -> None:
-    t = session.totals
+    n = session.totals
+    turns = len(session.history)
+    calls, tools = n["model_calls"], n["tool_calls"]
+    used, cached = tokens(n["input_tokens"]), tokens(n["cached_input_tokens"])
+    out = tokens(n["output_tokens"])
     session.say(
-        f"本次会话：{session.tasks} 个问题 · 对话里记着 {len(session.history)} 轮问答"
-        f" · 模型 {t['model_calls']} 次 · 工具 {t['tool_calls']} 次"
-        f" · 输入 {tokens(t['input_tokens'])}（缓存 {tokens(t['cached_input_tokens'])}）"
-        f" · 输出 {tokens(t['output_tokens'])}",
+        t(
+            f"This session: {session.tasks} questions · the conversation keeps {turns} turns"
+            f" · model {calls} calls · tools {tools} calls"
+            f" · input {used} (cached {cached}) · output {out}",
+            f"本次会话：{session.tasks} 个问题 · 对话里记着 {turns} 轮问答"
+            f" · 模型 {calls} 次 · 工具 {tools} 次"
+            f" · 输入 {used}（缓存 {cached}）"
+            f" · 输出 {out}",
+        ),
         "dim",
     )
 
@@ -93,7 +111,8 @@ _COMMANDS: dict[str, Callable[[Session, str], None]] = {
     "/skills": show_skills,
     "/instructions": show_rules,
     **{name: mode_command(name) for name in MODES},
-    "/help": lambda session, _arg: session.say(HELP),
+    "/lang": cli_lang.command,
+    "/help": lambda session, _arg: session.say(help_text()),
 }
 
 
@@ -104,10 +123,16 @@ def command(session: Session, line: str) -> bool:
         return False
     handler = _COMMANDS.get(name)
     if handler is None:
-        session.say(f"没有这个命令：{name}。输入 /help 查看。", "red")
+        session.say(
+            t(
+                f"No such command: {name}. Type /help to see them.",
+                f"没有这个命令：{name}。输入 /help 查看。",
+            ),
+            "red",
+        )
     else:
         try:
             handler(session, arg.strip())
         except EnterpriseDenied as error:  # design.md 5.22.1
-            session.say(f"没有权限：{error}", "red")
+            session.say(t(f"Not allowed: {error}", f"没有权限：{error}"), "red")
     return True

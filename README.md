@@ -7,10 +7,11 @@ You point TAW at a folder. It reads, searches, answers and proposes changes ther
 or a web page. Everything runs on your machine and stays in `~/.taw`. The license is Apache-2.0, with no
 account and no SaaS behind it.
 
-> First release (`0.1.0`, alpha). The terminal and web interface currently speak Chinese; commands, settings
-> and this README are in English.
+> First release (`0.1.0`, alpha). The terminal and the web page speak English and Simplified Chinese: switch
+> with `taw lang en|zh`, `/lang` in the chat, or the selector at the bottom of the page's sidebar
+> ([Language](#language)).
 
-![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "批准并写入" (approve and write) is clicked.](media/approval.png)
+![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "批准并写入" ("Approve and write" in English) is clicked.](media/approval.png)
 
 ## Why TAW
 
@@ -84,8 +85,8 @@ still uses fewer tokens: about half of TAW's. These numbers are DeepSeek only.
 A second provider, Qwen (`qwen-plus` through 阿里云百炼, 2026-11-30): `taw probe` passed all five checks,
 97% of a repeated request's input hit the cache, and on the small project above 4 of 5 edit tasks proposed
 the right diff in 4–16 s; the fix was approved, written, read back, and the project's tests passed. The
-fifth run found the cause but only described the fix: say "修好" with `--mode work` (the "改文件" mode on the
-page) when you want the change itself. A local model through Ollama was tried too
+fifth run found the cause but only described the fix: say "fix it" with `--mode work` (the "Edit files" mode on
+the page) when you want the change itself. A local model through Ollama was tried too
 (see [Local models](#local-models)).
 
 Where the saving comes from: tools for writing, notes, skills and commands are shown only when a request
@@ -134,7 +135,7 @@ flowchart LR
 ### Changes wait for you
 
 The agent can change files only through a proposal you approve. It shows the diff and you decide. The
-write is read back afterwards and can be undone (`/actions`, `/rollback` in the terminal; the "文件操作"
+write is read back afterwards and can be undone (`/actions`, `/rollback` in the terminal; the "File changes"
 page on the web; `taw action ...` for `taw -p --autonomy propose`).
 
 MCP servers are read from `~/.taw/mcp.json` (`{"servers": {"name": {"command": ..., "args": [...]}}}`).
@@ -145,7 +146,7 @@ arguments, it runs once after you approve, and it cannot be undone.
 ### Memory
 
 The agent may suggest a note, and the note takes effect only after you say yes (`/memory`, `/remember`,
-`/forget`; the "记忆" page; `taw memory ...`).
+`/forget`; the "Memory" page; `taw memory ...`).
 
 ### Skills and project rules
 
@@ -153,7 +154,7 @@ Each task starts with the few skills that fit its request: five built-in packs, 
 `SKILL.md` files in the workspace (`.agent/skills/<name>/SKILL.md`). `AGENT.md`, `AGENTS.md` and
 `.agent/rules/*.md` are followed in every task there. New skills are proposals until you approve them,
 and undoing a revision brings the previous one back (`/skills`, `/instructions`, `/work`, `/research`,
-`/docs`; the "技能" page; `taw -p --skills --mode work`).
+`/docs`; the "Skills" page; `taw -p --skills --mode work`).
 
 ### Checked answers
 
@@ -217,13 +218,13 @@ included):
 - `taw provider detect` only says whose a key is, without saving it (`--check` to confirm and list
   its models);
 - `taw provider save NAME` keeps the settings in force;
-- `taw provider use NAME` (`/provider use` in the terminal chat, the "Provider 配置" page) switches at once.
+- `taw provider use NAME` (`/provider use` in the terminal chat, the "Providers" page) switches at once.
 
 How a key is recognised: OpenAI (`sk-proj-`…), Anthropic (`sk-ant-`) and OpenRouter (`sk-or-v1-`) keys
 name their maker, and only that maker is asked for its model list. DeepSeek, 百炼, Kimi, 智谱 and
 硅基流动 keys only look alike, so TAW lists the official addresses it would ask (their free
 `GET /models`, no tokens used, stopping at the first that accepts the key) and waits for your yes, in
-the terminal or with "同意并核对" on the page. The key goes nowhere else and is never shown back.
+the terminal or with "Agree and check" on the page. The key goes nowhere else and is never shown back.
 
 When the key's shape names no maker, `taw provider add` shows a numbered list of makers, and only the
 one you pick is asked. With `--base-url`, that address's model list is asked first, so a key it refuses
@@ -240,7 +241,7 @@ A profile in force is complete on its own: `config.env` then supplies no provide
 the previous provider carries over. `taw -p … --provider NAME` and `taw probe --provider NAME` use one
 profile for that run only.
 
-On the "Provider 配置" page each profile is a card, the one in use first. A card shows:
+On the "Providers" page each profile is a card, the one in use first. A card shows:
 
 - who sees the requests sent through it: the model maker itself, a third party, or this computer;
 - its last check;
@@ -248,9 +249,9 @@ On the "Provider 配置" page each profile is a card, the one in use first. A ca
 
 Each model call records the profile it went through, so these counts are per profile.
 
-"+ 添加服务商" starts from a preset or a custom relay. The form previews the profile before saving, and
+"+ Add provider" starts from a preset or a custom relay. The form previews the profile before saving, and
 the key is write-only. Editing keeps the stored key, but a profile whose address changes needs its key
-again. "检测" runs the `taw probe` checks on the profile's default model (about 10k input tokens) and keeps
+again. "Check" runs the `taw probe` checks on the profile's default model (about 10k input tokens) and keeps
 the result on the card. Switches are logged in `~/.taw/providers/history.jsonl`; keys never are. The
 profile in use cannot be deleted.
 
@@ -310,7 +311,7 @@ credit:
   "Arrearage", "余额不足"), the same call goes to the default model of another profile in
   `~/.taw/providers/` that has a key, and new tasks start there for the next 30 minutes. Local profiles
   are not used for this. The page says so in orange in the task's steps and under the answer
-  ("deepseek 余额不足，已换到 qwen…"), and the terminal prints it with a `!`. The switch is recorded as
+  ("deepseek is out of credit; switched to qwen…"), and the terminal prints it with a `!`. The switch is recorded as
   `model.switched`, and every later call records the profile it went through, so you can see who was
   billed. A network retry shows as a step too. `TAW_PROVIDER_FALLBACK=off` makes the task fail
   instead.
@@ -323,10 +324,20 @@ credit:
 
 ### Settings on the page
 
-MCP servers and model settings can be changed on the page ("MCP 服务", "Provider 配置"). They are written
+MCP servers and model settings can be changed on the page ("MCP servers", "Providers"). They are written
 to `~/.taw/mcp.json` and `~/.taw/provider.env` (never to the key file `~/.taw/config.env`) and take effect
 without a restart; `TAW_WEB_CONFIG=off` turns that off. Off loopback, `taw-api` requires `TAW_API_TOKEN`,
 and the page then asks for it.
+
+### Language
+
+The terminal and the page speak English and Simplified Chinese. In the terminal, `taw lang zh` (or `/lang zh`
+in the chat) switches and remembers the choice in `~/.taw/ui.json`; `--lang en` on any command applies to
+that run only, and `TAW_LANG=en|zh` wins over the saved choice. With none of these, TAW follows the system
+locale (`LANG`): Chinese for `zh_*`, English otherwise. The page has its own selector at the bottom of the
+sidebar: it is kept in the browser, follows the browser's language on the first visit, and makes the
+server answer that page in the same language. The language the model answers in is separate: it follows
+the language of each question.
 
 ### Commands
 

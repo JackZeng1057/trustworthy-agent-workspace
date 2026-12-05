@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setLang } from "../src/i18n.ts";
 import { link, Offline, reach } from "../src/net.ts";
+
+setLang("zh"); // these checks read the Chinese side; test/i18n.test.ts covers English
 
 const realFetch = globalThis.fetch;
 

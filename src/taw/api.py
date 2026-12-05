@@ -32,6 +32,7 @@ from taw.web.capsule_routes import mount_capsules
 from taw.web.config_routes import mount_config
 from taw.web.enterprise_routes import mount_enterprise
 from taw.web.identity import API_ACTOR, Actor, requiring
+from taw.web.lang import RequestLanguage
 from taw.web.memory_routes import mount_memory
 from taw.web.model_routes import known_model, mount_models
 from taw.web.orchestration_routes import mount_orchestration
@@ -101,6 +102,7 @@ def create_app(runtime: Runtime, settings: ApiSettings) -> FastAPI:
 
     app = FastAPI(title="TAW", lifespan=lifespan)
     app.add_exception_handler(EnterpriseDenied, _denied)
+    app.add_middleware(RequestLanguage)  # the page's language (design.md 9.74)
     guarded = [Depends(auth)]
     _routes(app, runner, settings, guarded)
     mount_actions(app, runner, settings, guarded)

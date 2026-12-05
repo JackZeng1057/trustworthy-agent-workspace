@@ -1,4 +1,8 @@
 // Formatting helpers shared by the views. Text is always rendered as text by Vue.
+import { lang, t } from "./i18n.ts"; // with .ts: node --test loads it directly
+
+/** The locale for dates and times in the page's language. */
+export const locale = () => (lang.value === "zh" ? "zh-CN" : "en-US");
 
 export function tokens(n?: number | null): string {
   if (!n) return "0";
@@ -11,7 +15,7 @@ export function percent(part?: number | null, whole?: number | null): string {
 
 export function clock(seconds?: number | null): string {
   if (!seconds) return "";
-  return new Date(seconds * 1000).toLocaleTimeString("zh-CN", { hour12: false });
+  return new Date(seconds * 1000).toLocaleTimeString(locale(), { hour12: false });
 }
 
 export function bytes(n: number): string {
@@ -19,18 +23,19 @@ export function bytes(n: number): string {
 }
 
 export function folderName(path?: string | null): string {
-  if (!path) return "不使用工作区";
+  if (!path) return t("No workspace", "不使用工作区");
   return path.split(/[\\/]/).filter(Boolean).pop() || path;
 }
 
+// Getters, so each read follows the page's language.
 export const STATUS: Record<string, string> = {
-  completed: "已完成",
-  running: "进行中",
-  failed: "失败",
-  budget_exceeded: "超出预算",
-  interrupted: "已中断",
-  awaiting_approval: "等待批准",
-  empty: "未开始",
+  get completed() { return t("Completed", "已完成"); },
+  get running() { return t("Running", "进行中"); },
+  get failed() { return t("Failed", "失败"); },
+  get budget_exceeded() { return t("Over budget", "超出预算"); },
+  get interrupted() { return t("Interrupted", "已中断"); },
+  get awaiting_approval() { return t("Awaiting approval", "等待批准"); },
+  get empty() { return t("Not started", "未开始"); },
 };
 
 /** sessionStorage / localStorage that never throws (private mode, blocked storage). */

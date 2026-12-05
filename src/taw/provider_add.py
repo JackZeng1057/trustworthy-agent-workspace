@@ -20,52 +20,54 @@ import sys
 from taw.adapters.prompt_input import WAIT_S, ask
 from taw.adapters.provider_file import overridden
 from taw.adapters.provider_keys import Found, addresses, check_at, confirm, guess
-from taw.adapters.provider_presets import PRESET_BY_ID, PRESETS, preset_for
+from taw.adapters.provider_presets import PRESET_BY_ID, PRESETS, preset_for, preset_label
 from taw.adapters.provider_profiles import ProfileError, names, save_profile, use_profile
+from taw.provider_add_text import listed, say
 
 YES = frozenset({"y", "yes", "是"})
 NO = frozenset({"n", "no", "否", "不"})
 SHOWN_MODELS = 12
 REFUSED = frozenset({401, 403})
 OK = 200
-GAVE_UP = f"{round(WAIT_S / 60)} 分钟没有输入，已退出，什么都没保存。"
+
+
+def _gave_up() -> str:
+    return say("gave_up", minutes=round(WAIT_S / 60))
 
 
 def _read_key() -> str | None:
     """The key typed unseen; None when nobody typed one in time."""
-    return ask("API Key（输入时不显示）：", hidden=True)
+    return ask(say("key_prompt"), hidden=True)
 
 
 def identify(key: str, agreed: bool, check: bool = True) -> Found | None:
     """The maker of `key`, with its model list when `check`; None when it cannot be told."""
     found = guess(key)
     if not found.candidates:
-        print("认不出这个密钥是哪家的。", file=sys.stderr)
+        print(say("unknown"), file=sys.stderr)
         return None
-    labels = "、".join(str(PRESET_BY_ID[c]["label"]) for c in found.candidates)
-    print(("密钥格式表明它属于：" if found.certain else "按格式，它可能属于：") + labels)
+    labels = listed([preset_label(PRESET_BY_ID[c]) for c in found.candidates])
+    print(say("belongs" if found.certain else "may_belong", labels=labels))
     if found.certain and len(found.candidates) == 1 and not check:
         preset = PRESET_BY_ID[found.candidates[0]]
         return Found(found.candidates[0], str(preset["base_url"]))
     if not found.certain and not (agreed or _agree(found.candidates)):
-        print("没有核对。可以用 --base-url 和 --model 直接写明。", file=sys.stderr)
+        print(say("not_checked"), file=sys.stderr)
         return None
     result = confirm(key, found.candidates)
     if result is None:
-        print("这几家都没认这个密钥（密钥错了、过期了，或者属于别的服务商）。", file=sys.stderr)
+        print(say("none_took"), file=sys.stderr)
     return result
 
 
 def _agree(candidates: tuple[str, ...]) -> bool:
-    print(
-        "要确认是哪家，需要把这个密钥发到下面这些官方地址（只调用免费的模型列表接口，认出来就停）："
-    )
+    print(say("agree"))
     for url in addresses(candidates):
         print(f"  {url}")
     if not sys.stdin.isatty():
-        print("不在终端里运行时，要加 --yes 才会核对。", file=sys.stderr)
+        print(say("needs_yes"), file=sys.stderr)
         return False
-    return (ask("继续吗？y 继续 / 其他取消 › ") or "").lower() in YES
+    return (ask(say("go_on")) or "").lower() in YES
 
 
 def _default_model(found: Found, asked: str) -> str:
@@ -81,13 +83,13 @@ def _default_model(found: Found, asked: str) -> str:
 def _settings(found: Found, args: argparse.Namespace, key: str) -> dict[str, str] | None:
     model = _default_model(found, args.model)
     if not model:
-        print("没拿到模型列表，请用 --model 写明默认模型。", file=sys.stderr)
+        print(say("no_list"), file=sys.stderr)
         return None
     if found.models:
-        listed = ", ".join(_ranked(found, model)[:SHOWN_MODELS])
-        more = f" 等 {len(found.models)} 个" if len(found.models) > SHOWN_MODELS else ""
-        print(f"这个密钥能用的模型：{listed}{more}")
-    print(f"默认模型：{model}（换一个：taw provider add 同名 --model 名称）")
+        shown = ", ".join(_ranked(found, model)[:SHOWN_MODELS])
+        more = say("more", n=len(found.models)) if len(found.models) > SHOWN_MODELS else ""
+        print(say("usable", listed=shown, more=more))
+    print(say("default", model=model))
     protocol = str(PRESET_BY_ID[found.preset]["protocol"])
     return {
         "TAW_PROVIDER_BASE_URL": found.base_url,
@@ -121,26 +123,22 @@ def _warn_mismatch(key: str, base_url: str) -> None:
     """A key whose own prefix names another maker than the address given."""
     found, preset = guess(key), preset_for(base_url)
     if found.certain and preset and preset["id"] not in found.candidates:
-        maker = PRESET_BY_ID[found.candidates[0]]["label"]
-        print(
-            f"注意：这个密钥看起来是 {maker} 的，地址却是 {preset['label']} 的。", file=sys.stderr
-        )
+        maker = preset_label(PRESET_BY_ID[found.candidates[0]])
+        print(say("mismatch", maker=maker, label=preset_label(preset)), file=sys.stderr)
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="taw provider add", description="新建一个服务商档案；只给密钥时自动识别是哪家"
-    )
-    parser.add_argument("name", nargs="?", default="", help="档案名；不写就用认出的服务商名")
-    parser.add_argument("--base-url", default="", help="不写就按密钥自动识别")
-    parser.add_argument("--model", default="", help="默认模型；不写就从这个密钥能用的模型里选")
-    parser.add_argument("--models", default="", help="可用的全部模型，逗号分隔")
+    parser = argparse.ArgumentParser(prog="taw provider add", description=say("add_about"))
+    parser.add_argument("name", nargs="?", default="", help=say("h_name"))
+    parser.add_argument("--base-url", default="", help=say("h_base"))
+    parser.add_argument("--model", default="", help=say("h_model"))
+    parser.add_argument("--models", default="", help=say("h_models"))
     parser.add_argument("--protocol", default="openai-compatible")
-    parser.add_argument("--context", default="", help="上下文上限 token 数")
-    parser.add_argument("--yes", action="store_true", help="同意把密钥发给候选服务商核对")
+    parser.add_argument("--context", default="", help=say("h_context"))
+    parser.add_argument("--yes", action="store_true", help=say("h_yes"))
     switch = parser.add_mutually_exclusive_group()
-    switch.add_argument("--use", action="store_true", help="建好后直接切换过去，不再问")
-    switch.add_argument("--no-use", action="store_true", help="只建档案，不切换")
+    switch.add_argument("--use", action="store_true", help=say("h_use"))
+    switch.add_argument("--no-use", action="store_true", help=say("h_no_use"))
     return parser
 
 
@@ -148,10 +146,10 @@ def add(argv: list[str]) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     if args.base_url and not args.model:
-        parser.error("写了 --base-url 时也要写 --model")
+        parser.error(say("need_model"))
     key = _read_key()
     if key is None:
-        print(GAVE_UP, file=sys.stderr)
+        print(_gave_up(), file=sys.stderr)
         return 1
     values = _given(args, key) if args.base_url else _found(args, key)
     if values is None:
@@ -160,9 +158,9 @@ def add(argv: list[str]) -> int:
     try:
         path = save_profile(args.name, values)
     except ProfileError as error:
-        print(f"没建成：{error}", file=sys.stderr)
+        print(say("not_made", error=error), file=sys.stderr)
         return 1
-    print(f"已建档案 {args.name}：{path}")
+    print(say("made", name=args.name, path=path))
     return _switch(args)
 
 
@@ -179,19 +177,14 @@ def _given(args: argparse.Namespace, key: str) -> dict[str, str] | None:
     _warn_mismatch(key, args.base_url)
     status, models = check_at(key, args.base_url, args.protocol)
     if status in REFUSED:
-        print(
-            f"这个地址拒绝了密钥（{status}）：密钥错了、过期了，或者不是这家的。没有保存。",
-            file=sys.stderr,
-        )
+        print(say("refused", status=status), file=sys.stderr)
         return None
     if status == OK:
-        print(f"密钥核对通过：这个地址认了它，能看到 {len(models)} 个模型。")
+        print(say("passed", n=len(models)))
         if models and args.model not in models:
-            print(f"注意：模型列表里没有 {args.model}，请确认名字没写错。", file=sys.stderr)
+            print(say("not_listed", model=args.model), file=sys.stderr)
     else:
-        print(
-            "没能核对密钥（地址连不上，或者它不提供模型列表）；先保存，之后可以用 taw probe 检查。"
-        )
+        print(say("unchecked"))
     return {
         "TAW_PROVIDER_BASE_URL": args.base_url,
         "TAW_MODEL_PROTOCOL": args.protocol,
@@ -208,78 +201,75 @@ def _found(args: argparse.Namespace, key: str) -> dict[str, str] | None:
     if found is None and sys.stdin.isatty():
         found = _pick(key)
     elif found is None:
-        print("可以用 --base-url 和 --model 直接写明地址和模型。", file=sys.stderr)
+        print(say("by_hand"), file=sys.stderr)
     return _settings(found, args, key) if found else None
 
 
 def _pick(key: str) -> Found | None:
     """The person says which maker the key is from; only that one is asked."""
     choices = [p for p in PRESETS if p["kind"] != "local" and p["base_url"]]
-    print("也可以直接选是哪家（只把密钥发给选中的那一家核对）：")
+    print(say("pick"))
     for number, preset in enumerate(choices, start=1):
-        print(f"  {number:>2}. {preset['label']}  {preset['base_url']}")
-    answer = ask("编号（回车取消）› ")
+        print(f"  {number:>2}. {preset_label(preset)}  {preset['base_url']}")
+    answer = ask(say("number"))
     if answer is None:
-        print(GAVE_UP, file=sys.stderr)
+        print(_gave_up(), file=sys.stderr)
         return None
     if not answer.isdigit() or not 1 <= int(answer) <= len(choices):
-        print("已取消，什么都没保存。", file=sys.stderr)
+        print(say("cancelled"), file=sys.stderr)
         return None
     preset = choices[int(answer) - 1]
     found = confirm(key, (str(preset["id"]),))
     if found is None:
         print(
-            f"{preset['label']} 没认这个密钥。去这里看看密钥对不对：{preset['key_page']}",
-            file=sys.stderr,
+            say("rejected_by", label=preset_label(preset), page=preset["key_page"]), file=sys.stderr
         )
     return found
 
 
 def _switch(args: argparse.Namespace) -> int:
     """Put the new profile in force: at once with --use, never with --no-use, else asked."""
-    name, later = args.name, f"之后要用它：taw provider use {args.name}"
+    name, later = args.name, say("later", name=args.name)
     if args.no_use or (not args.use and not sys.stdin.isatty()):
         print(later)
         return 0
     if not args.use:
-        answer = ask(f"现在就切换到 {name} 吗？回车=切换 / n=先不切 › ")
+        answer = ask(say("switch_now", name=name))
         if answer is None or answer.lower() in NO:
-            print(("没有回答，先不切换。" if answer is None else "先不切换。") + later)
+            print(say("no_answer" if answer is None else "not_yet") + later)
             return 0
     try:
         config = use_profile(name)
     except ProfileError as error:
-        print(f"档案建好了，但没切换成：{error}", file=sys.stderr)
+        print(say("not_switched", error=error), file=sys.stderr)
         return 1
-    print(f"已切换到 {name}，默认模型 {config.model}。下一个任务就用它。")
+    print(say("switched", name=name, model=config.model))
     if fixed := [k for k in overridden() if k != "TAW_PROVIDER_PROFILE"]:
-        print(f"注意：这些设置被环境变量固定，档案改不了它们：{'、'.join(fixed)}")
+        print(say("fixed", keys=listed(fixed)))
     return 0
 
 
 def detect(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(
-        prog="taw provider detect", description="看一个密钥是哪家的（不保存）"
-    )
-    parser.add_argument("--check", action="store_true", help="到候选服务商核对，并列出能用的模型")
-    parser.add_argument("--yes", action="store_true", help="同意把密钥发给候选服务商核对")
+    parser = argparse.ArgumentParser(prog="taw provider detect", description=say("detect_about"))
+    parser.add_argument("--check", action="store_true", help=say("h_check"))
+    parser.add_argument("--yes", action="store_true", help=say("h_yes"))
     args = parser.parse_args(argv)
     key = _read_key()
     if key is None:
-        print(GAVE_UP, file=sys.stderr)
+        print(_gave_up(), file=sys.stderr)
         return 1
     if not args.check:
         found = guess(key)
         if not found.candidates:
-            print("认不出这个密钥是哪家的。")
+            print(say("unknown"))
             return 1
-        labels = "、".join(str(PRESET_BY_ID[c]["label"]) for c in found.candidates)
-        print(("属于：" if found.certain else "可能属于：") + labels)
-        print("加 --check 可以到这些服务商核对并列出能用的模型。")
+        labels = listed([preset_label(PRESET_BY_ID[c]) for c in found.candidates])
+        print(say("is" if found.certain else "may_be", labels=labels))
+        print(say("add_check"))
         return 0
     result = identify(key, args.yes)
     if result is None:
         return 1
     preset = PRESET_BY_ID[result.preset]
-    print(f"是 {preset['label']}：{result.base_url}（{len(result.models)} 个模型）")
+    print(say("found", label=preset_label(preset), url=result.base_url, n=len(result.models)))
     return 0

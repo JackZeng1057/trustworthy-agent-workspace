@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 项目文件: browse a workspace and preview its text files (read-only).
+// Project files (项目文件): browse a workspace and preview its text files (read-only).
 import { computed, onMounted, ref } from "vue";
 import { api, errorText } from "../api";
 import { bytes, folderName, stored } from "../format";
+import { t } from "../i18n";
 import { app } from "../stores/app";
 import AppIcon from "./AppIcon.vue";
 import MarkdownContent from "./MarkdownContent.vue";
@@ -17,7 +18,7 @@ const files = ref<Entry[]>([]);
 const filter = ref("");
 const active = ref("");
 const shown = ref<Shown | null>(null);
-const note = ref<[string, string]>(["选择一个文件", "支持预览 256 KB 以内的文本文件。"]);
+const note = ref<[string, string] | null>(null); // null: the default hint, in the current language
 const reading = ref(false);
 const listed = computed(() => files.value.filter((f) => f.path.toLowerCase().includes(filter.value.trim().toLowerCase())));
 
@@ -29,7 +30,7 @@ async function load() {
   try {
     files.value = (await api<{ files: Entry[] }>(`/ui/files?workspace=${encodeURIComponent(root.value)}`)).files;
   } catch (error) {
-    note.value = ["打不开这个工作区", errorText(error)];
+    note.value = [t("Cannot open this workspace", "打不开这个工作区"), errorText(error)];
   }
 }
 onMounted(load);
@@ -41,7 +42,7 @@ async function open(path: string) {
     shown.value = await api<Shown>(`/ui/file?workspace=${encodeURIComponent(root.value)}&path=${encodeURIComponent(path)}`);
   } catch (error) {
     shown.value = null;
-    note.value = ["读不了这个文件", errorText(error)];
+    note.value = [t("Cannot read this file", "读不了这个文件"), errorText(error)];
   } finally {
     reading.value = false;
   }
@@ -49,34 +50,37 @@ async function open(path: string) {
 </script>
 
 <template>
-  <PageFrame eyebrow="Project files" title="项目文件" lead="浏览工作区里 Agent 能读到的文本文件，查看内容（只读）。">
-    <div v-if="!roots.length" class="notice">没有配置工作区白名单。启动 taw-api 时设置 TAW_WORKSPACES 后，这里才有文件。</div>
+  <PageFrame eyebrow="Project files" :title="t('Project files', '项目文件')"
+             :lead="t('Browse the text files the agent can read in a workspace, and view them (read only).', '浏览工作区里 Agent 能读到的文本文件，查看内容（只读）。')">
+    <div v-if="!roots.length" class="notice">{{ t("No workspace allowlist is set. Files appear here once taw-api starts with TAW_WORKSPACES.",
+      "没有配置工作区白名单。启动 taw-api 时设置 TAW_WORKSPACES 后，这里才有文件。") }}</div>
     <template v-else>
       <div class="files-bar">
-        <span>当前项目</span>
+        <span>{{ t("Project", "当前项目") }}</span>
         <select v-model="root" @change="load"><option v-for="r in roots" :key="r" :value="r">{{ folderName(r) }}</option></select>
         <span class="path mono">{{ root }}</span>
       </div>
       <div class="files">
         <div class="file-list">
-          <input v-model="filter" type="search" placeholder="筛选文件…">
+          <input v-model="filter" type="search" :placeholder="t('Filter files…', '筛选文件…')">
           <ul>
             <li v-for="f in listed" :key="f.path">
               <button type="button" :class="{ active: active === f.path }" :title="f.path" @click="open(f.path)">
                 <AppIcon name="file" :size="14" /><span>{{ f.path }}</span><small>{{ bytes(f.bytes) }}</small></button>
             </li>
-            <li v-if="!listed.length">{{ filter.trim() ? "没有匹配的文件" : "这个工作区没有可读的文本文件" }}</li>
+            <li v-if="!listed.length">{{ filter.trim() ? t("No matching files", "没有匹配的文件") : t("This workspace has no readable text files", "这个工作区没有可读的文本文件") }}</li>
           </ul>
         </div>
         <div class="preview">
-          <p v-if="reading">读取中…</p>
+          <p v-if="reading">{{ t("Reading…", "读取中…") }}</p>
           <template v-else-if="shown">
             <div class="head"><span class="mono">{{ shown.path }}</span>
-              <span>{{ bytes(shown.bytes) }}{{ shown.truncated ? " · 只显示前 256 KB" : "" }}</span></div>
+              <span>{{ bytes(shown.bytes) }}{{ shown.truncated ? t(" · first 256 KB only", " · 只显示前 256 KB") : "" }}</span></div>
             <MarkdownContent v-if="shown.path.toLowerCase().endsWith('.md')" :text="shown.text" />
             <pre v-else class="mono">{{ shown.text }}</pre>
           </template>
-          <div v-else class="placeholder"><div><AppIcon name="file" :size="28" /><p>{{ note[0] }}</p><small>{{ note[1] }}</small></div></div>
+          <div v-else class="placeholder"><div><AppIcon name="file" :size="28" /><p>{{ note ? note[0] : t("Pick a file", "选择一个文件") }}</p>
+            <small>{{ note ? note[1] : t("Text files up to 256 KB can be previewed.", "支持预览 256 KB 以内的文本文件。") }}</small></div></div>
         </div>
       </div>
     </template>

@@ -13,6 +13,7 @@ from pathlib import Path
 from taw.adapters.fastembed_models import MODELS_DIR, load_local_models
 from taw.domain.context import DEFAULT_COMPACTION, EAGER_COMPACTION, CompactionSettings
 from taw.env import env, home_path
+from taw.i18n import t
 from taw.retrieval.service import Retrieval
 
 
@@ -51,5 +52,5 @@ def retrieval_setting(home: Path) -> Retrieval | None:
     # Keyword search is the default install (no `models` extra): nothing to say then, and
     # `taw doctor` shows the mode. Models installed but not found are worth a line.
     if (embedder is None and "not installed" not in note) or (rerank and reranker is None):
-        print(f"[检索只用关键词 - {note}]", file=sys.stderr)
+        print(t(f"[keyword search only - {note}]", f"[检索只用关键词 - {note}]"), file=sys.stderr)
     return Retrieval(home / "index", embedder, reranker)

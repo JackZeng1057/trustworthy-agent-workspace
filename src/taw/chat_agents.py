@@ -1,6 +1,6 @@
 """`/agents`: multi-agent state, recent runs, and running one from the terminal (5.17).
 
-Ported from TAW's `agents status|plan`. `/agents 子任务 | 子任务` splits the work
+Ported from TAW's `agents status|plan`. `/agents TASK | TASK` splits the work
 over up to three workers in the current workspace with a default shared
 budget, waits, and shows each worker's answer in plan order. Ctrl+C cancels:
 workers stop before their next model call.
@@ -19,6 +19,7 @@ from taw.domain.orchestration import (
     SharedBudget,
     WorkerSpec,
 )
+from taw.i18n import t
 
 if TYPE_CHECKING:
     from taw.chat_session import Session
@@ -26,19 +27,30 @@ if TYPE_CHECKING:
 DEFAULT_BUDGET = SharedBudget(max_tokens=300_000, max_tool_calls=60, max_duration_s=600)
 RUNS_SHOWN = 5
 _STATUS = {
-    "running": "进行中",
-    "completed": "全部完成",
-    "partial": "部分完成",
-    "failed": "失败",
-    "cancelled": "已取消",
+    "running": ("running", "进行中"),
+    "completed": ("all done", "全部完成"),
+    "partial": ("partly done", "部分完成"),
+    "failed": ("failed", "失败"),
+    "cancelled": ("cancelled", "已取消"),
 }
-_USAGE = "用法：/agents 看状态 · /agents 子任务一 | 子任务二 [| 子任务三] 分给几个助手同时做"
+
+
+def _state(status: str) -> str:
+    return t(*_STATUS[status]) if status in _STATUS else status
+
+
+def _usage() -> str:
+    return t(
+        "Usage: /agents shows the status · /agents task one | task two [| task three]"
+        " shares them among helpers working at once",
+        "用法：/agents 看状态 · /agents 子任务一 | 子任务二 [| 子任务三] 分给几个助手同时做",
+    )
 
 
 def agents(session: Session, arg: str) -> None:
     service = session.runtime.orchestration
     if service is None:
-        session.say("多 Agent 没有装配。", "red")
+        session.say(t("Multi-agent is not set up.", "多 Agent 没有装配。"), "red")
         return
     parts = [part.strip() for part in arg.split("|") if part.strip()]
     if not parts:
@@ -54,7 +66,7 @@ def agents(session: Session, arg: str) -> None:
     try:
         result = _run(session, given)
     except OrchestrationRefused as error:
-        session.say(f"没有开始：{error}", "red")
+        session.say(t(f"Not started: {error}", f"没有开始：{error}"), "red")
         return
     if result is not None:
         _show(session, result)
@@ -70,10 +82,13 @@ def _run(session: Session, given: PlanInput) -> OrchestrationResult | None:
         )
     cancel, outcome = threading.Event(), {}
     failure: list[Exception] = []
+    n, tokens, secs = len(given.workers), DEFAULT_BUDGET.max_tokens, DEFAULT_BUDGET.max_duration_s
     session.say(
-        f"分给 {len(given.workers)} 个助手同时做（只读，共用预算 "
-        f"{DEFAULT_BUDGET.max_tokens:,} Token、{DEFAULT_BUDGET.max_duration_s} 秒）；"
-        "Ctrl+C 取消……",
+        t(
+            f"Sharing among {n} helpers at once (read-only, shared budget {tokens:,} tokens,"
+            f" {secs} s); Ctrl+C cancels…",
+            f"分给 {n} 个助手同时做（只读，共用预算 {tokens:,} Token、{secs} 秒）；Ctrl+C 取消……",
+        ),
         "dim",
     )
 
@@ -90,36 +105,61 @@ def _run(session: Session, given: PlanInput) -> OrchestrationResult | None:
             thread.join(0.2)
         except KeyboardInterrupt:
             cancel.set()
-            session.say("正在取消，等助手停下……", "dim")
+            session.say(
+                t("Cancelling; waiting for the helpers to stop…", "正在取消，等助手停下……"), "dim"
+            )
     if failure:
-        session.say(f"没做完：{failure[0]}", "red")
+        session.say(t(f"Not finished: {failure[0]}", f"没做完：{failure[0]}"), "red")
         return None
     return outcome.get("result")
 
 
 def _show(session: Session, result: OrchestrationResult) -> None:
+    state, used = _state(result.status), result.tokens_used
     session.say(
-        f"结果：{_STATUS.get(result.status, result.status)} · 共用 {result.tokens_used:,} Token",
+        t(f"Result: {state} · {used:,} tokens in all", f"结果：{state} · 共用 {used:,} Token"),
         "dim",
     )
     for item in result.results:
         mark = "✓" if item.status == "completed" else "✗"
-        session.say(f"\n{mark} {item.worker_id}（{item.tokens_used:,} Token）")
+        spent = f"{item.tokens_used:,}"
+        session.say(
+            t(
+                f"\n{mark} {item.worker_id} ({spent} tokens)",
+                f"\n{mark} {item.worker_id}（{spent} Token）",
+            )
+        )
         session.say(item.summary or "", None)
         if item.error:
             session.say(f"  {item.error}", "red")
 
 
 def _status(session: Session, enabled: bool, runs: list[dict[str, Any]]) -> None:
-    state = "开启" if enabled else "关闭（设 TAW_MULTI_AGENT_ENABLED=true 开启）"
-    session.say(f"多 Agent：{state}", "dim")
-    session.say("  最多 3 个助手、只派一层；助手只能读，不能改文件、批准或再派助手；预算平分")
-    session.say(f"  {_USAGE}", "dim")
+    state = (
+        t("on", "开启")
+        if enabled
+        else t(
+            "off (set TAW_MULTI_AGENT_ENABLED=true to turn it on)",
+            "关闭（设 TAW_MULTI_AGENT_ENABLED=true 开启）",
+        )
+    )
+    session.say(t(f"Multi-agent: {state}", f"多 Agent：{state}"), "dim")
+    session.say(
+        t(
+            "  At most 3 helpers, one level only; helpers can only read: no file changes,"
+            " approvals or further helpers; the budget is split evenly",
+            "  最多 3 个助手、只派一层；助手只能读，不能改文件、批准或再派助手；预算平分",
+        )
+    )
+    session.say(f"  {_usage()}", "dim")
     for run in runs:
         when = time.strftime("%m-%d %H:%M", time.localtime(run["created"]))
         workers = len(run["plan"]["workers"])
         used = (run["result"] or {}).get("tokens_used", 0)
+        state, goal = _state(run["status"]), run["plan"]["objective"][:40]
         session.say(
-            f"  {when}  {_STATUS.get(run['status'], run['status'])}  {workers} 个助手 · "
-            f"{used:,} Token · {run['plan']['objective'][:40]}"
+            t(
+                f"  {when}  {state}  {workers} helpers · {used:,} tokens · {goal}",
+                f"  {when}  {state}  {workers} 个助手 · {used:,} Token · {goal}",
+            )
         )

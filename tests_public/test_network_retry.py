@@ -55,7 +55,7 @@ def test_a_call_cut_by_the_network_is_tried_again(
     rt = runtime(ScriptedModel([failing(APIConnectionError("Connection error.")), answer("ok")]))
     result = run_contract(make_contract("hello", workspace_root=str(workspace)), rt.deps, rt.saver)
     shown = [s for s in map(step, rt.deps.store.events(result.task_id)) if s and s[0] == "retrying"]
-    assert shown == [("retrying", "网络断了，0 秒后重试（第 1 次）")]  # noqa: RUF001  (the page's words)
+    assert shown == [("retrying", "网络断了，0 秒后重试（第 1 次）")]
 
 
 def test_the_network_staying_down_still_fails_the_run(

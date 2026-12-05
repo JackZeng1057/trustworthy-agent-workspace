@@ -26,12 +26,19 @@ from taw.adapters.provider_profiles import (
     use_profile,
 )
 from taw.chat_session import Session
+from taw.i18n import t
 from taw.provider_add import add, detect
 
 Say = Callable[..., None]
 Reload = Callable[[], None] | None
 _SLASH = re.compile(r"(?<![\w./~-])/provider(?![\w./-])")  # the command, not a path
-USAGE = "用法：/provider [list] · save 名称 · use 名称 · show 名称 · remove 名称 --yes"
+
+
+def _usage() -> str:
+    return t(
+        "Usage: /provider [list] · save NAME · use NAME · show NAME · remove NAME --yes",
+        "用法：/provider [list] · save 名称 · use 名称 · show 名称 · remove 名称 --yes",
+    )
 
 
 def provider(session: Session, arg: str) -> None:
@@ -48,23 +55,42 @@ def run_provider(say: Say, arg: str, reload: Reload) -> bool:
             _list(say)
         elif verb == "save" and len(rest) == 1:
             path = save_profile(rest[0], current_settings())
-            say(f"已把当前设置存成档案 {rest[0]}：{path}（含密钥，只有你本人能读）")
+            say(
+                t(
+                    f"Saved the current settings as profile {rest[0]}: {path}"
+                    " (the key is inside; only you can read it)",
+                    f"已把当前设置存成档案 {rest[0]}：{path}（含密钥，只有你本人能读）",
+                )
+            )
         elif verb == "use" and len(rest) == 1:
             _use(say, rest[0], reload)
         elif verb == "show" and len(rest) == 1:
             _show(say, rest[0])
         elif verb == "remove" and rest[1:] == ["--yes"]:
             remove_profile(rest[0])
-            note = "；它的设置仍在使用，直到你切换到别的档案" if rest[0] == active() else ""
-            say(f"已删除档案 {rest[0]}{note}")
+            note = (
+                t(
+                    "; its settings stay in use until you switch to another profile",
+                    "；它的设置仍在使用，直到你切换到别的档案",
+                )
+                if rest[0] == active()
+                else ""
+            )
+            say(t(f"Deleted profile {rest[0]}{note}", f"已删除档案 {rest[0]}{note}"))
         elif verb == "remove" and len(rest) == 1:
             read_profile(rest[0])
-            say(f"确认删除档案 {rest[0]}：/provider remove {rest[0]} --yes", "amber")
+            say(
+                t(
+                    f"To delete profile {rest[0]}: /provider remove {rest[0]} --yes",
+                    f"确认删除档案 {rest[0]}：/provider remove {rest[0]} --yes",
+                ),
+                "amber",
+            )
         else:
-            say(USAGE, "red")
+            say(_usage(), "red")
             return False
     except ProfileError as error:
-        say(f"没改成：{error}", "red")
+        say(t(f"Not changed: {error}", f"没改成：{error}"), "red")
         return False
     return True
 
@@ -73,22 +99,41 @@ def _list(say: Say) -> None:
     found, using = names(), active()
     if not found:
         say(
-            "还没有服务商档案。用 taw provider add 输入密钥建第一个；"
-            "已有设置可以用 /provider save 名称 存下来。"
+            t(
+                "No provider profiles yet. Run taw provider add and paste a key to make the first;"
+                " settings you already have can be kept with /provider save NAME.",
+                "还没有服务商档案。用 taw provider add 输入密钥建第一个；"
+                "已有设置可以用 /provider save 名称 存下来。",
+            )
         )
         return
-    say("服务商档案（▶ 正在用）：", "dim")
+    say(t("Provider profiles (▶ in use):", "服务商档案（▶ 正在用）："), "dim")
     for name in found:
-        info = summary(name)
-        mark = "▶" if name == using else " "
-        changed = "，网页上改过、未存回" if name == using and edited(name) else ""
-        key = "有密钥" if info.has_key else "无密钥"
-        say(
-            f" {mark} {name:<14} {info.host} · {info.protocol} · 默认 {info.default_model}"
-            f" · {len(info.models)} 个模型 · {key}{changed}"
-        )
+        say(_row(name, using))
     if not using:
-        say("当前设置不属于任何档案；/provider save 名称 可以把它存下来。", "dim")
+        say(
+            t(
+                "The current settings belong to no profile; /provider save NAME keeps them.",
+                "当前设置不属于任何档案；/provider save 名称 可以把它存下来。",
+            ),
+            "dim",
+        )
+
+
+def _row(name: str, using: str | None) -> str:
+    info = summary(name)
+    mark = "▶" if name == using else " "
+    changed = (
+        t(", changed on the page and not saved back", "，网页上改过、未存回")
+        if name == using and edited(name)
+        else ""
+    )
+    key = t("key", "有密钥") if info.has_key else t("no key", "无密钥")
+    head, n = f" {mark} {name:<14} {info.host} · {info.protocol}", len(info.models)
+    return t(
+        f"{head} · default {info.default_model} · {n} models · {key}{changed}",
+        f"{head} · 默认 {info.default_model} · {n} 个模型 · {key}{changed}",
+    )
 
 
 def _use(say: Say, name: str, reload: Reload) -> None:
@@ -99,20 +144,45 @@ def _use(say: Say, name: str, reload: Reload) -> None:
             reload()
         except ValueError as error:
             restore_overlay(saved)
-            say(f"模型没能重新加载，已恢复原配置：{error}", "red")
+            say(
+                t(
+                    f"The models did not reload; the earlier settings are back: {error}",
+                    f"模型没能重新加载，已恢复原配置：{error}",
+                ),
+                "red",
+            )
             return
         record_switch(before, name, "terminal")
-    say(f"已切换到 {name}：{summary(name).host} · 默认模型 {config.model}")
+    host = summary(name).host
+    say(
+        t(
+            f"Switched to {name}: {host} · default model {config.model}",
+            f"已切换到 {name}：{host} · 默认模型 {config.model}",
+        )
+    )
     fixed = [key for key in overridden() if key != "TAW_PROVIDER_PROFILE"]
     if fixed:
-        say(f"注意：这些设置被环境变量固定，档案改不了它们：{'、'.join(fixed)}", "amber")
-    say("建议先跑一遍 taw probe，确认这家能用、缓存生效。", "dim")
+        say(
+            t(
+                "Note: these are fixed by environment variables, so the profile cannot change"
+                f" them: {', '.join(fixed)}",
+                f"注意：这些设置被环境变量固定，档案改不了它们：{'、'.join(fixed)}",
+            ),
+            "amber",
+        )
+    say(
+        t(
+            "Run taw probe first to check this provider works and its cache takes effect.",
+            "建议先跑一遍 taw probe，确认这家能用、缓存生效。",
+        ),
+        "dim",
+    )
 
 
 def _show(say: Say, name: str) -> None:
-    say(f"档案 {name}：", "dim")
+    say(t(f"Profile {name}:", f"档案 {name}："), "dim")
     for key, value in read_profile(name).items():
-        shown = "已保存（不显示）" if key == "TAW_API_KEY" else value
+        shown = t("saved (not shown)", "已保存（不显示）") if key == "TAW_API_KEY" else value
         say(f"  {key} = {shown}")
 
 

@@ -1,17 +1,18 @@
 <script setup lang="ts">
-// The "执行过程" card above an answer: one line per step, open while the task runs.
+// The "steps" (执行过程) card above an answer: one line per step, open while the task runs.
 import { computed, ref, watch } from "vue";
 import { clock } from "../format";
+import { t } from "../i18n";
 import type { Item } from "../types";
 import AppIcon from "./AppIcon.vue";
 
-const HEADLINE: Record<string, string> = {
-  completed: "已完成操作 · 查看过程",
-  failed: "执行失败 · 查看过程",
-  budget_exceeded: "超出预算 · 查看过程",
-  interrupted: "已中断 · 查看过程",
-  awaiting_approval: "等你批准 · 查看过程",
-};
+const headlines = (): Record<string, string> => ({
+  completed: t("Done · see the steps", "已完成操作 · 查看过程"),
+  failed: t("Failed · see the steps", "执行失败 · 查看过程"),
+  budget_exceeded: t("Over budget · see the steps", "超出预算 · 查看过程"),
+  interrupted: t("Interrupted · see the steps", "已中断 · 查看过程"),
+  awaiting_approval: t("Waiting for your approval · see the steps", "等你批准 · 查看过程"),
+});
 const KIND_ICON: Record<string, string> = {
   failed: "alert", compacted: "fold", tool: "tools", switched: "refresh", retrying: "history" };
 
@@ -22,17 +23,17 @@ watch(() => props.item.status, (status) => { open.value = status === "running"; 
 const running = computed(() => props.item.status === "running");
 const headline = computed(() => {
   const latest = props.item.steps.filter((s) => s.kind !== "phase").at(-1);
-  if (running.value) return `正在处理${latest ? `：${latest.text}` : "…"}`;
-  return HEADLINE[props.item.status] || "查看过程";
+  if (running.value) return latest ? t(`Working: ${latest.text}`, `正在处理：${latest.text}`) : t("Working…", "正在处理…");
+  return headlines()[props.item.status] || t("See the steps", "查看过程");
 });
 </script>
 
 <template>
   <section class="trace" :class="{ open }">
-    <button type="button" class="trace-head" aria-label="展开或收起执行过程" @click="open = !open">
+    <button type="button" class="trace-head" :aria-label="t('Show or hide the steps', '展开或收起执行过程')" @click="open = !open">
       <span :class="running ? 'spinner' : `dot ${item.status}`"></span>
       <span>{{ headline }}</span>
-      <span class="count">{{ item.steps.length }} 个步骤</span>
+      <span class="count">{{ t(`${item.steps.length} steps`, `${item.steps.length} 个步骤`) }}</span>
       <AppIcon name="chevron" :size="14" class="chev" />
     </button>
     <ol>

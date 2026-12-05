@@ -2,6 +2,7 @@
 // tab's sessionStorage. Every request goes through net.ts, which keeps `link.online`.
 import { reactive } from "vue";
 import { stored } from "./format";
+import { t } from "./i18n";
 import { reach } from "./net";
 
 export { link, Offline } from "./net";
@@ -16,15 +17,15 @@ export class HttpError extends Error {
 }
 
 export class Unauthorized extends HttpError {
-  constructor(message = "需要访问口令") {
+  constructor(message = t("Access token required", "需要访问口令")) {
     super(401, message);
   }
 }
 
 function openGate(): never {
   gate.open = true;
-  gate.message = token ? "口令不对，请重新输入。" : "";
-  throw new Unauthorized("需要访问口令");
+  gate.message = token ? t("Wrong token. Please enter it again.", "口令不对，请重新输入。") : "";
+  throw new Unauthorized();
 }
 
 export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {

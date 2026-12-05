@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from taw.adapters.provider_file import FIELDS
+from taw.i18n import set_lang
 from taw.runtime import Runtime, open_runtime
 from tests_public.scripted import ScriptedModel
 
@@ -33,6 +34,9 @@ def isolate_host_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     home = tmp_path / "taw_home"
     monkeypatch.setenv("TAW_HOME", str(home))
     monkeypatch.setenv("TAW_KEEP_AWAKE", "off")  # no real caffeinate per test run (9.62)
+    # The checks read Chinese output; test_ui_language.py covers English (design.md 9.74).
+    monkeypatch.setenv("TAW_LANG", "zh")
+    set_lang(None)
     monkeypatch.setenv("TAW_CONFIG_PATH", str(tmp_path / "no-config.env"))
     monkeypatch.setenv("TAW_PROVIDER_FILE", str(home / "provider.env"))
     for key in _HOST_SETTINGS:

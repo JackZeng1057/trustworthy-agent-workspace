@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from taw.chat_memory import KINDS, kind_of
+from taw.chat_memory import kind_label, kind_of
 from taw.domain.memory import (
     USER_SCOPE,
     MemoryDraft,
@@ -17,6 +17,7 @@ from taw.domain.memory import (
     MemoryRefused,
     workspace_scope,
 )
+from taw.i18n import t
 from taw.memory.service import MemoryService
 from taw.runtime import Runtime, open_runtime
 
@@ -51,22 +52,28 @@ def _list(memory: MemoryService, actor: str) -> None:
     for item in memory.memories():
         if item.status == "active" and memory.visible(actor, item.scope):
             print(
-                f"{item.id[:8]}  {KINDS[item.kind]}  {_where(item.scope, item.classification)}"
+                f"{item.id[:8]}  {kind_label(item.kind)}  {_where(item.scope, item.classification)}"
                 f"  {item.content}"
             )
     for proposal in memory.proposals(status="proposed"):
         draft = proposal.draft
         if not memory.visible(actor, draft.scope):
             continue
+        where, kind = _where(draft.scope, draft.classification), kind_label(draft.kind)
         print(
-            f"{proposal.id[:8]}  待定·{KINDS[draft.kind]}  "
-            f"{_where(draft.scope, draft.classification)}  {draft.content}"
-            f"  （来源：{draft.source}）"
+            t(
+                f"{proposal.id[:8]}  pending·{kind}  {where}  {draft.content}"
+                f"  (source: {draft.source})",
+                f"{proposal.id[:8]}  待定·{kind}  {where}  {draft.content}"
+                f"  （来源：{draft.source}）",
+            )
         )
 
 
 def _where(scope: str, classification: str | None) -> str:
-    return f"{scope}（{classification}）" if classification else scope
+    if not classification:
+        return scope
+    return t(f"{scope} ({classification})", f"{scope}（{classification}）")
 
 
 def _proposal_id(memory: MemoryService, prefix: str, actor: str) -> tuple[str, str]:
@@ -86,10 +93,10 @@ def _run(runtime: Runtime, args: argparse.Namespace) -> None:
         _list(memory, actor)
     elif args.command == "approve":
         saved = memory.approve(*_proposal_id(memory, args.id, actor), actor)
-        print("已记住：", saved.content)
+        print(t("Remembered:", "已记住："), saved.content)
     elif args.command == "reject":
         memory.reject(_proposal_id(memory, args.id, actor)[0], actor)
-        print("没有记。")
+        print(t("Not remembered.", "没有记。"))
     elif args.command == "forget":
         matches = [
             m
@@ -98,7 +105,7 @@ def _run(runtime: Runtime, args: argparse.Namespace) -> None:
         ]
         if len(matches) != 1:
             raise MemoryRefused("not_found", f"No single active note starts with {args.id!r}")
-        print("已忘掉：", memory.revoke(matches[0].id, actor).content)
+        print(t("Forgotten:", "已忘掉："), memory.revoke(matches[0].id, actor).content)
     else:
         _add(runtime, args)
 
@@ -119,12 +126,20 @@ def _add(runtime: Runtime, args: argparse.Namespace) -> None:
         )
         saved = runtime.memory.share(draft, runtime.actor)
         waiting = isinstance(saved, MemoryProposal)
-        print("已提交，等团队里能批准的人审：" if waiting else "已记住（团队可见）：", args.text)
+        said = (
+            t(
+                "Sent for review by someone on the team who can approve:",
+                "已提交，等团队里能批准的人审：",
+            )
+            if waiting
+            else t("Remembered (the team can see it):", "已记住（团队可见）：")
+        )
+        print(said, args.text)
         return
     root = str(Path(args.workspace).resolve(strict=True)) if args.workspace else None
     scope = workspace_scope(root) if root else USER_SCOPE
     draft = MemoryDraft(kind=kind, scope=scope, content=args.text, source="user said")
-    print("已记住：", runtime.memory.remember(draft, runtime.actor).content)
+    print(t("Remembered:", "已记住："), runtime.memory.remember(draft, runtime.actor).content)
 
 
 def main(argv: list[str]) -> int:
@@ -133,7 +148,7 @@ def main(argv: list[str]) -> int:
     try:
         _run(runtime, args)
     except (MemoryRefused, ValueError, OSError) as error:
-        print(f"没有执行：{error}", file=sys.stderr)
+        print(t(f"Not done: {error}", f"没有执行：{error}"), file=sys.stderr)
         return 1
     finally:
         runtime.close()

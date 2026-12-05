@@ -3,6 +3,7 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { errorText, post } from "../api";
 import { stored } from "../format";
+import { t } from "../i18n";
 import { app } from "../stores/app";
 import type { AttachmentRef, ConversationDetail } from "../types";
 import AppIcon from "./AppIcon.vue";
@@ -52,7 +53,7 @@ function base64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",", 2)[1] || "");
-    reader.onerror = () => reject(new Error("读不了这个文件"));
+    reader.onerror = () => reject(new Error(t("Cannot read this file", "读不了这个文件")));
     reader.readAsDataURL(file);
   });
 }
@@ -65,7 +66,7 @@ async function attach() {
       const saved = await post<AttachmentRef>("/attachments", { name: file.name, content_base64: await base64(file) });
       if (!app.files.some((f) => f.sha256 === saved.sha256)) app.files.push(saved);
     } catch (error) {
-      problem.value = `${file.name} 没附上：${errorText(error)}`;
+      problem.value = t(`${file.name} was not attached: ${errorText(error)}`, `${file.name} 没附上：${errorText(error)}`);
     }
   }
   if (picker.value) picker.value.value = "";
@@ -88,20 +89,21 @@ defineExpose({ fill, focus });
 
 <template>
   <form class="composer" @submit.prevent="submit">
-    <textarea ref="area" v-model="text" rows="1" maxlength="20000" aria-label="问题"
-              :placeholder="props.conversation ? '继续追问，或提出新的问题…' : '描述一个任务，或提出任何问题…'"
+    <textarea ref="area" v-model="text" rows="1" maxlength="20000" :aria-label="t('Question', '问题')"
+              :placeholder="props.conversation ? t('Follow up, or ask something new…', '继续追问，或提出新的问题…')
+                : t('Describe a task, or ask anything…', '描述一个任务，或提出任何问题…')"
               @keydown="onKey"></textarea>
     <div class="composer-bar">
       <div class="attachments">
         <input ref="picker" type="file" multiple :accept="ACCEPT" hidden @change="attach">
         <button type="button" class="ghost icon-only" :disabled="app.files.length >= MAX_FILES"
-                title="附加文件（文本或 PNG / JPEG / WebP 图片，最多 4 个）"
-                aria-label="附加文件（文本或 PNG / JPEG / WebP 图片，最多 4 个）" @click="picker?.click()">
+                :title="t('Attach files (text, PDF, or PNG / JPEG / WebP images; up to 4)', '附加文件（文本或 PNG / JPEG / WebP 图片，最多 4 个）')"
+                :aria-label="t('Attach files (text, PDF, or PNG / JPEG / WebP images; up to 4)', '附加文件（文本或 PNG / JPEG / WebP 图片，最多 4 个）')" @click="picker?.click()">
           <AppIcon name="clip" :size="15" /></button>
         <span class="chips">
           <span v-for="(file, index) in app.files" :key="file.sha256" class="chip">
             {{ { image: "🖼", document: "📕" }[file.kind || ""] || "📄" }} {{ file.name }}
-            <button type="button" class="chip-x" :title="`不附 ${file.name}`" :aria-label="`不附 ${file.name}`"
+            <button type="button" class="chip-x" :title="t(`Remove ${file.name}`, `不附 ${file.name}`)" :aria-label="t(`Remove ${file.name}`, `不附 ${file.name}`)"
                     @click="app.files.splice(index, 1)">×</button>
           </span>
         </span>
@@ -109,14 +111,15 @@ defineExpose({ fill, focus });
       </div>
       <label class="model">
         <AppIcon name="spark" :size="14" />
-        <span v-if="models.length < 2" title="模型在 Provider 配置里设定">{{ app.info?.model || "模型" }}</span>
-        <select v-else aria-label="模型" :value="app.model" title="自动：先按硬条件筛选，再按规则和实测战绩打分；也可以固定一个"
+        <span v-if="models.length < 2" :title="t('Set the model under Providers', '模型在 Provider 配置里设定')">{{ app.info?.model || t("Model", "模型") }}</span>
+        <select v-else :aria-label="t('Model', '模型')" :value="app.model"
+                :title="t('Auto: filter by hard requirements, then score by rules and measured results; or pin one', '自动：先按硬条件筛选，再按规则和实测战绩打分；也可以固定一个')"
                 @change="pickModel(($event.target as HTMLSelectElement).value)">
-          <option value="">自动选模型</option>
+          <option value="">{{ t("Auto-pick model", "自动选模型") }}</option>
           <option v-for="name in models" :key="name" :value="name">{{ name }}</option>
         </select>
       </label>
-      <button type="submit" class="send" :disabled="!canSend" title="发送" aria-label="发送">
+      <button type="submit" class="send" :disabled="!canSend" :title="t('Send', '发送')" :aria-label="t('Send', '发送')">
         <AppIcon name="arrow" :size="16" /></button>
     </div>
     <ComposerOptions :conversation="props.conversation" />

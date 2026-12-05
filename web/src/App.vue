@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The shell: sidebar, top bar, the page for the URL, status bar, run drawer, search and
 // the access-token box. State lives in stores/; this file only lays things out and routes.
-import { computed, onMounted, onUnmounted, ref, type Component } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch, type Component } from "vue";
 import { api, errorText, link, Offline, Unauthorized } from "./api";
+import { lang, t } from "./i18n";
 import { app, narrow, parseRoute, refreshConversations } from "./stores/app";
 import type { Info, Page } from "./types";
 import AccessGate from "./components/AccessGate.vue";
@@ -34,7 +35,7 @@ async function boot() {
     app.problem = "";
   } catch (error) {
     if (error instanceof Offline) app.problem = errorText(error);
-    else if (!(error instanceof Unauthorized)) app.problem = `连不上 TAW 服务：${errorText(error)}`;
+    else if (!(error instanceof Unauthorized)) app.problem = t(`Cannot reach the TAW service: ${errorText(error)}`, `连不上 TAW 服务：${errorText(error)}`);
     return;
   }
   await refreshConversations();
@@ -55,6 +56,18 @@ function keys(event: KeyboardEvent) {
   if (event.key === "Escape") { app.searchOpen = false; app.inspecting = null; }
 }
 const resized = () => { isNarrow.value = narrow(); };
+
+// A new language: texts the server writes (labels, check lines, errors) are fetched again
+// in it. The open page reloads too, unless a question is running there (design.md 9.74).
+watch(lang, async () => {
+  try {
+    app.info = await api<Info>("/ui/info");
+  } catch {
+    return; /* link.online and the problem line already say why */
+  }
+  await refreshConversations();
+  if (!app.busy) visits.value += 1;
+});
 
 // While the server does not answer, ask again every few seconds, so the status comes back
 // by itself once taw-api runs again (and a page that never loaded gets loaded).

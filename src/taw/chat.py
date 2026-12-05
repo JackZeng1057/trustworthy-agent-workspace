@@ -17,12 +17,12 @@ from typing import TextIO
 
 from prompt_toolkit.formatted_text import StyleAndTextTuples
 
-from taw.chat_actions import AUTONOMY, default_autonomy, review
+from taw.chat_actions import autonomy_label, default_autonomy, review
 from taw.chat_chats import record
 from taw.chat_commands import command as run_command
-from taw.chat_input import HINT, make_reader
+from taw.chat_input import hint, make_reader
 from taw.chat_memory import default_memory, review_memory
-from taw.chat_models import AUTO
+from taw.chat_models import auto_label
 from taw.chat_run import watched
 from taw.chat_skills import default_citation_check, default_skills, review_skills
 from taw.chat_view import (
@@ -39,6 +39,7 @@ from taw.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw.domain.events import Event
 from taw.domain.skills import Mode
 from taw.harness.graph import RunResult, resume_task, run_contract
+from taw.i18n import t
 from taw.runtime import Runtime
 from taw.runtime_settings import home_dir
 
@@ -110,7 +111,7 @@ class ChatSession:
 
     def resume(self) -> None:
         if self.pending is None:
-            self.say("没有被打断的任务。", "dim")
+            self.say(t("No interrupted task.", "没有被打断的任务。"), "dim")
             return
         task_id, contract = self.pending
         deps, saver = self.runtime.deps, self.runtime.saver
@@ -128,12 +129,24 @@ class ChatSession:
             seconds += spinner.stop()
             self.pending = (task_id, contract)
             if result is None:
-                self.say("已打断。进度已保存，输入 /resume 从断点继续。", "amber")
+                self.say(
+                    t(
+                        "Stopped. Progress is saved; type /resume to continue from there.",
+                        "已打断。进度已保存，输入 /resume 从断点继续。",
+                    ),
+                    "amber",
+                )
                 return
             if result.status != "awaiting_approval":
                 break
             if not review(self, task_id):  # stays paused until every change is decided
-                self.say("还有修改没决定。输入 /resume 继续审批。", "amber")
+                self.say(
+                    t(
+                        "Some changes are still undecided. Type /resume to keep reviewing.",
+                        "还有修改没决定。输入 /resume 继续审批。",
+                    ),
+                    "amber",
+                )
                 return
             work = again
         self._finish(contract, result, seconds)
@@ -170,19 +183,22 @@ class ChatSession:
     def toolbar(self) -> StyleAndTextTuples:
         """The grey line under the prompt, like TAW's status bar."""
         deps = self.runtime.deps
-        place = Path(self.workspace).name if self.workspace else "不使用工作区"
+        place = Path(self.workspace).name if self.workspace else t("none", "不使用工作区")
         used = f"{tokens(self.last_input)}/{tokens(self.limit)}"
-        name = self.model or (f"{AUTO}→{self.last_model}" if self.last_model else AUTO)
+        auto = auto_label()
+        name = self.model or (f"{auto}→{self.last_model}" if self.last_model else auto)
         if len(self.runtime.fabric.model_ids()) == 1:
             name = deps.model.model_id
-        facts = (
-            f" {name} · 工作区 {place} · 上下文 {used}"
-            f" · 前文 {len(self.history)} 轮 · MCP {len(deps.extra_tools)}"
-            f" · {AUTONOMY[self.autonomy]} · 记忆{'开' if self.memory else '关'}"
+        turns, mcp, level = len(self.history), len(deps.extra_tools), autonomy_label(self.autonomy)
+        facts = t(
+            f" {name} · workspace {place} · context {used} · earlier {turns} turns"
+            f" · MCP {mcp} · {level} · memory {'on' if self.memory else 'off'}",
+            f" {name} · 工作区 {place} · 上下文 {used} · 前文 {turns} 轮"
+            f" · MCP {mcp} · {level} · 记忆{'开' if self.memory else '关'}",
         )
         if self.files:
-            facts += f" · 附件 {len(self.files)}"
-        return [("class:bottom-toolbar.key", facts), ("", f"\n {HINT}")]
+            facts += t(f" · attachments {len(self.files)}", f" · 附件 {len(self.files)}")
+        return [("class:bottom-toolbar.key", facts), ("", f"\n {hint()}")]
 
 
 def chat(
@@ -218,14 +234,23 @@ def chat(
 def _facts(runtime: Runtime, workspace: str | None) -> dict[str, str]:
     deps = runtime.deps
     retrieval = deps.retrieval
-    search = "关闭" if retrieval is None else retrieval.mode_label
+    search = t("off", "关闭") if retrieval is None else retrieval.mode_label
+    tools = len(deps.extra_tools)
     return {
-        "工作区": workspace or "不使用",
-        "模型": _models(runtime),
-        "检索": search,
-        "外部": f"MCP 工具 {len(deps.extra_tools)} 个" if deps.extra_tools else "未配置 MCP",
-        "文件权限": AUTONOMY[default_autonomy()] if workspace else "不适用",
-        "记忆": "开（/memory 查看）" if default_memory() else "关",
+        t("Workspace", "工作区"): workspace or t("none", "不使用"),
+        t("Models", "模型"): _models(runtime),
+        t("Search", "检索"): search,
+        t("External", "外部"): (
+            t(f"{tools} MCP tools", f"MCP 工具 {tools} 个")
+            if tools
+            else t("no MCP configured", "未配置 MCP")
+        ),
+        t("Files", "文件权限"): (
+            autonomy_label(default_autonomy()) if workspace else t("n/a", "不适用")
+        ),
+        t("Memory", "记忆"): (
+            t("on (/memory to see)", "开（/memory 查看）") if default_memory() else t("off", "关")
+        ),
     }
 
 
@@ -233,4 +258,7 @@ def _models(runtime: Runtime) -> str:
     names = runtime.fabric.model_ids()
     if len(names) == 1:
         return names[0]
-    return f"{len(names)} 个，自动选择（/model 查看或固定）"
+    return t(
+        f"{len(names)}, chosen automatically (/model to see or pin)",
+        f"{len(names)} 个，自动选择（/model 查看或固定）",
+    )

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 文件操作: every proposed file change, its diff and audit trail; approve, reject, undo.
+// File changes (文件操作): every proposed file change, its diff and audit trail; approve, reject, undo.
 import { onMounted, ref } from "vue";
 import { api, errorText, post } from "../api";
 import { clock, folderName } from "../format";
+import { t } from "../i18n";
 import { type Action, actionTitle, decideAction, statusOf } from "../stores/decisions";
 import DiffBlock from "./DiffBlock.vue";
 import PageFrame from "./PageFrame.vue";
@@ -25,7 +26,9 @@ async function show(row: Row) {
 
 async function run(row: Row, work: () => Promise<unknown>) {
   row.problem = "";
-  try { await work(); await load(); } catch (error) { row.problem = `没有成功：${errorText(error)}`; }
+  try { await work(); await load(); } catch (error) {
+    row.problem = t(`Did not work: ${errorText(error)}`, `没有成功：${errorText(error)}`);
+  }
 }
 
 function undo(row: Row) { // the second click confirms; no native dialog
@@ -35,11 +38,13 @@ function undo(row: Row) { // the second click confirms; no native dialog
 </script>
 
 <template>
-  <PageFrame eyebrow="Workspace actions" title="文件操作"
-             lead="Agent 只能提议修改。每一处都要你看过改动、点了批准才写入；写入后回读核对，可以撤销。">
-    <div class="page-actions"><button type="button" class="ghost" @click="load">刷新</button></div>
+  <PageFrame eyebrow="Workspace actions" :title="t('File changes', '文件操作')"
+             :lead="t('The agent can only propose changes. Each one is written only after you have seen it and approved it; it is read back after writing and can be undone.',
+                      'Agent 只能提议修改。每一处都要你看过改动、点了批准才写入；写入后回读核对，可以撤销。')">
+    <div class="page-actions"><button type="button" class="ghost" @click="load">{{ t("Refresh", "刷新") }}</button></div>
     <ul class="action-list">
-      <li v-if="loaded && !rows.length" class="empty-hint">还没有文件修改。在对话里让 Agent 改文件，提议会出现在这里。</li>
+      <li v-if="loaded && !rows.length" class="empty-hint">{{ t("No file changes yet. Ask the agent to change a file in a conversation, and its proposals appear here.",
+        "还没有文件修改。在对话里让 Agent 改文件，提议会出现在这里。") }}</li>
       <li v-for="row in rows" :key="row.action.id" class="action-row">
         <div class="action-head">
           <div class="what"><b>{{ actionTitle(row.action) }}</b>
@@ -47,16 +52,17 @@ function undo(row: Row) { // the second click confirms; no native dialog
               row.action.decided_by ? ` · ${row.action.decided_by}` : "" }}</small></div>
           <span :class="`badge ${statusOf(row.action)[1]}`">
             {{ statusOf(row.action)[0] }}</span>
-          <button type="button" class="ghost" @click="show(row)">查看改动</button>
+          <button type="button" class="ghost" @click="show(row)">{{ t("View change", "查看改动") }}</button>
           <button v-if="row.action.status === 'verified' && row.action.operation !== 'call'" type="button" class="ghost warn"
-                  :title="`把 ${row.action.path} 恢复成修改前的样子`" @click="undo(row)">
-            {{ row.armed ? "确认撤销？" : "撤销" }}</button>
+                  :title="t(`Restore ${row.action.path} to how it was before`, `把 ${row.action.path} 恢复成修改前的样子`)" @click="undo(row)">
+            {{ row.armed ? t("Confirm undo?", "确认撤销？") : t("Undo", "撤销") }}</button>
           <template v-if="row.action.status === 'proposed'">
             <!-- Approve only what was opened and shown in full; rejecting needs no diff. -->
             <button type="button" class="primary" :disabled="!row.full || row.full.diff_truncated"
-                    :title="!row.full ? '先点「查看改动」看过再批准' : row.full.diff_truncated ? '改动太长，网页显示不全：请在终端用 taw action approve 批准' : ''"
-                    @click="run(row, () => decideAction(row.action, true))">批准</button>
-            <button type="button" class="ghost" @click="run(row, () => decideAction(row.action, false))">拒绝</button>
+                    :title="!row.full ? t('Open View change first, then approve', '先点「查看改动」看过再批准')
+                      : row.full.diff_truncated ? t('The change is too long to show in full here: approve it with taw action approve in the terminal', '改动太长，网页显示不全：请在终端用 taw action approve 批准') : ''"
+                    @click="run(row, () => decideAction(row.action, true))">{{ t("Approve", "批准") }}</button>
+            <button type="button" class="ghost" @click="run(row, () => decideAction(row.action, false))">{{ t("Reject", "拒绝") }}</button>
           </template>
         </div>
         <p class="problem">{{ row.problem }}</p>

@@ -15,9 +15,13 @@ from taw.adapters.enterprise_file import load_enterprise
 from taw.adapters.enterprise_store import SqliteDecisionStore
 from taw.domain.audit import LOCAL_ORGANIZATION, AuditBroken, since_of
 from taw.enterprise.service import Enterprise, EnterpriseDenied
+from taw.i18n import t
 from taw.runtime_settings import home_dir
 
-USAGE = "taw enterprise audit export 绝对路径 [--since 2026-11-01] | verify 路径"
+USAGE = (
+    "taw enterprise audit export ABSOLUTE_PATH [--since 2026-11-01] | verify PATH",
+    "taw enterprise audit export 绝对路径 [--since 2026-11-01] | verify 路径",
+)
 
 
 def audit(argv: list[str]) -> int:
@@ -30,9 +34,9 @@ def audit(argv: list[str]) -> int:
     except EnterpriseDenied:
         raise  # reported by `taw` itself, exit code 1, like every other refusal
     except (AuditFileError, ValueError, OSError) as error:
-        print(f"没有导出：{error}", file=sys.stderr)
+        print(t(f"Not exported: {error}", f"没有导出：{error}"), file=sys.stderr)
         return 2
-    print(f"usage: {USAGE}", file=sys.stderr)
+    print(f"usage: {t(*USAGE)}", file=sys.stderr)
     return 2
 
 
@@ -54,11 +58,19 @@ def _export(path: Path, since: float) -> int:
     organization = organization_for_export(home)
     done = export(path, read_audit(home / "taw.sqlite", since), organization)
     tail = done.tail
+    first, last = tail.first_at or "—", tail.last_at or "—"
     print(
-        f"追加 {done.appended} 条，文件里共 {tail.count} 条（{tail.first_at or '—'} 到 "
-        f"{tail.last_at or '—'}）。"
+        t(
+            f"Appended {done.appended}; the file holds {tail.count} ({first} to {last}).",
+            f"追加 {done.appended} 条，文件里共 {tail.count} 条（{first} 到 {last}）。",
+        )
     )
-    print(f"最后一行的哈希：{tail.last_hash}（另存一份，可查出末尾被截掉）")
+    print(
+        t(
+            f"Hash of the last line: {tail.last_hash} (keep a copy: it shows if the end is cut)",
+            f"最后一行的哈希：{tail.last_hash}（另存一份，可查出末尾被截掉）",
+        )
+    )
     return 0
 
 
@@ -66,8 +78,14 @@ def _verify(path: Path) -> int:
     try:
         tail = verify_file(path)
     except AuditBroken as error:
-        print(f"链断了：{error}", file=sys.stderr)
+        print(t(f"The chain is broken: {error}", f"链断了：{error}"), file=sys.stderr)
         return 1
-    print(f"完整：{tail.count} 条（{tail.first_at or '—'} 到 {tail.last_at or '—'}）。")
-    print(f"最后一行的哈希：{tail.last_hash}")
+    first, last = tail.first_at or "—", tail.last_at or "—"
+    print(
+        t(
+            f"Intact: {tail.count} entries ({first} to {last}).",
+            f"完整：{tail.count} 条（{first} 到 {last}）。",
+        )
+    )
+    print(t("Hash of the last line: ", "最后一行的哈希：") + tail.last_hash)
     return 0

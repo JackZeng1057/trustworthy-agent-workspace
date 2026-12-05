@@ -17,6 +17,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from taw.i18n import t
+
 AttachmentKind = Literal["text", "image", "document"]
 
 MAX_ATTACHMENTS = 4
@@ -81,7 +83,12 @@ def inspect(name: str, data: bytes) -> Attachment:
     """Accept `data` as the file `name` or refuse it with a reason."""
     base = PurePath(name.replace("\\", "/")).name.strip()
     if not base or len(base) > 255:
-        raise AttachmentRefused("文件名不能为空，也不能超过 255 个字符")
+        raise AttachmentRefused(
+            t(
+                "The file name must not be empty or longer than 255 characters",
+                "文件名不能为空，也不能超过 255 个字符",
+            )
+        )
     suffix = PurePath(base).suffix.lower()
     if suffix in IMAGE_TYPES:
         media, kind, limit = IMAGE_TYPES[suffix], "image", MAX_IMAGE_BYTES
@@ -91,14 +98,26 @@ def inspect(name: str, data: bytes) -> Attachment:
         media, kind, limit = TEXT_TYPES[suffix], "text", MAX_TEXT_BYTES
     else:
         raise AttachmentRefused(
-            f"不支持 {suffix or '没有扩展名的'} 文件；可以附文本文件、PDF 或 PNG / JPEG / WebP 图片"
+            t(
+                f"{suffix or 'Files without an extension'} not supported; attach text files, PDFs"
+                " or PNG / JPEG / WebP images",
+                f"不支持 {suffix or '没有扩展名的'} 文件；"
+                "可以附文本文件、PDF 或 PNG / JPEG / WebP 图片",
+            )
         )
     if len(data) > limit:
-        raise AttachmentRefused(f"{base} 有 {len(data):,} 字节，超过上限 {limit:,}")
+        raise AttachmentRefused(
+            t(
+                f"{base} is {len(data):,} bytes, over the limit of {limit:,}",
+                f"{base} 有 {len(data):,} 字节，超过上限 {limit:,}",
+            )
+        )
     if kind == "image" and not _is_image(media, data):
-        raise AttachmentRefused(f"{base} 的内容不是 {media} 图片")
+        raise AttachmentRefused(
+            t(f"{base} is not a {media} image", f"{base} 的内容不是 {media} 图片")
+        )
     if kind == "document" and not data.startswith(b"%PDF-"):
-        raise AttachmentRefused(f"{base} 的内容不是 PDF")
+        raise AttachmentRefused(t(f"{base} is not a PDF", f"{base} 的内容不是 PDF"))
     if kind == "text":
         decode_text(data, base)
     digest = hashlib.sha256(data).hexdigest()
@@ -109,9 +128,13 @@ def decode_text(data: bytes, name: str = "file") -> str:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as error:
-        raise AttachmentRefused(f"{name} 不是 UTF-8 文本") from error
+        raise AttachmentRefused(
+            t(f"{name} is not UTF-8 text", f"{name} 不是 UTF-8 文本")
+        ) from error
     if "\x00" in text:
-        raise AttachmentRefused(f"{name} 含有二进制内容，不是纯文本")
+        raise AttachmentRefused(
+            t(f"{name} holds binary content, not plain text", f"{name} 含有二进制内容，不是纯文本")
+        )
     return text
 
 
@@ -130,6 +153,8 @@ def document_tokens(data: bytes) -> int:
 def check_set(attachments: tuple[Attachment, ...]) -> None:
     """At most four files, each once."""
     if len(attachments) > MAX_ATTACHMENTS:
-        raise AttachmentRefused(f"一次最多附 {MAX_ATTACHMENTS} 个文件")
+        raise AttachmentRefused(
+            t(f"At most {MAX_ATTACHMENTS} files at a time", f"一次最多附 {MAX_ATTACHMENTS} 个文件")
+        )
     if len({a.sha256 for a in attachments}) != len(attachments):
-        raise AttachmentRefused("同一个文件附了两次")
+        raise AttachmentRefused(t("The same file is attached twice", "同一个文件附了两次"))

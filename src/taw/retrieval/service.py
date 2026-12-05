@@ -32,6 +32,7 @@ from taw.domain.retrieval import (
     Source,
     reciprocal_rank_fusion,
 )
+from taw.i18n import t
 
 CANDIDATES = 20
 EMBED_BATCH = 16  # small batches: closing waits for at most one
@@ -221,8 +222,10 @@ class Retrieval:
     def mode_label(self) -> str:
         """For people: which kinds of search are available."""
         if self.embedder is None:
-            return "关键词"
-        return "关键词 + 向量 + 重排" if self.reranker else "关键词 + 向量"
+            return t("keyword", "关键词")
+        if self.reranker:
+            return t("keyword + vector + rerank", "关键词 + 向量 + 重排")
+        return t("keyword + vector", "关键词 + 向量")
 
     def for_workspace(self, root: str) -> Retriever:
         workspace = Workspace(root)

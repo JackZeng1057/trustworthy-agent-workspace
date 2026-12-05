@@ -6,7 +6,20 @@ import platform
 
 from taw.adapters.config import ProviderConfigError
 from taw.adapters.provider_profiles import names
+from taw.i18n import lang, t
 from taw.runtime_settings import home_dir
+
+_SETUP_EN = """\
+{problem}
+The quickest way (the key is not shown as you type; TAW works out whose key it is, picks a
+model and switches to it when you press Enter):
+  taw provider add
+Or set environment variables:
+  export TAW_PROVIDER_BASE_URL=https://api.deepseek.com \\
+         TAW_API_KEY=your-key TAW_MODEL=deepseek-flash
+Local models (Ollama, LM Studio) need no key: set TAW_MODEL_PROTOCOL=ollama
+(or lmstudio) and TAW_MODEL.
+Then: taw doctor checks the setup · taw probe checks that the provider works."""
 
 _SETUP = """\
 {problem}
@@ -23,10 +36,10 @@ _MISSING = "Missing provider setting: "
 
 def explain(error: ProviderConfigError) -> str:
     """The problem in one line, then the ways to set a model up."""
-    problem = f"还没配置好模型：{error}"
+    problem = t(f"The model is not set up yet: {error}", f"还没配置好模型：{error}")
     if str(error).startswith(_MISSING):  # nothing set yet: the usual first run
-        problem = "还没配置模型。"
-    return _SETUP.format(problem=problem)
+        problem = t("No model is set up yet.", "还没配置模型。")
+    return t(_SETUP_EN, _SETUP).format(problem=problem)
 
 
 def unconfigured_doctor(error: ProviderConfigError) -> str:
@@ -34,9 +47,13 @@ def unconfigured_doctor(error: ProviderConfigError) -> str:
     saved = names()
     rows = [
         ("Python", f"{platform.python_version()} · {platform.system()} {platform.machine()}"),
-        ("服务商档案", "、".join(saved) if saved else "还没有"),
-        ("数据目录", str(home_dir())),
+        (
+            t("Providers", "服务商档案"),
+            t(", ", "、").join(saved) if saved else t("none yet", "还没有"),
+        ),
+        (t("Data folder", "数据目录"), str(home_dir())),
     ]
-    lines = ["环境诊断（只查本机，不联网）："]
-    lines += [f"  {label:<10} {value}" for label, value in rows]
+    lines = [t("Environment check (this machine only, offline):", "环境诊断（只查本机，不联网）：")]
+    width = 10 if lang() == "zh" else 13
+    lines += [f"  {label:<{width}} {value}" for label, value in rows]
     return "\n".join([*lines, "", explain(error)])

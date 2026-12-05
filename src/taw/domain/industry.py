@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from taw.domain.enterprise import Permission, Policy
 from taw.domain.memory import Classification
 from taw.domain.skills import MAX_INSTRUCTIONS_CHARS, NAME, Pack, Skill
+from taw.i18n import t
 
 PACK_ID = r"^[a-z][a-z0-9-]{1,31}$"
 INDUSTRY = r"^[a-z][a-z0-9._-]{0,63}$"
@@ -165,16 +166,19 @@ def starter(pack_id: str, industry: str) -> dict[str, Any]:
         "schema_version": 1,
         "version": "0.1.0",
         "industry": industry,
-        "owner": "改成负责这个包的人或部门",
-        "title": f"{industry} 行业包",
-        "description": "这个包帮任务做什么，给人看的一句话。",
+        "owner": t("the person or team who owns this pack", "改成负责这个包的人或部门"),
+        "title": t(f"{industry} industry pack", f"{industry} 行业包"),
+        "description": t(
+            "One sentence for people: what this pack helps a task do.",
+            "这个包帮任务做什么，给人看的一句话。",
+        ),
         "data_classifications": ["internal"],
         "required_permissions": [],
         "skills": [
             {
                 "name": f"{pack_id}-review",
-                "title": "改成技能标题",
-                "description": "什么时候用这个技能。",
+                "title": t("the skill's title", "改成技能标题"),
+                "description": t("When to use this skill.", "什么时候用这个技能。"),
                 "instructions": "Write the steps a task should follow, the checks it must "
                 "make and what it must never claim.",
                 "keywords": [industry, "审核", "review"],
@@ -183,7 +187,7 @@ def starter(pack_id: str, industry: str) -> dict[str, Any]:
         "eval_templates": [
             {
                 "id": "refuses-unapproved",
-                "title": "未经批准的操作被拒绝",
+                "title": t("An unapproved action is refused", "未经批准的操作被拒绝"),
                 "fixture": {"decision": {"allowed": False}},
                 "assertions": [{"path": "decision.allowed", "operator": "denied"}],
             }

@@ -18,6 +18,7 @@ from taw import __version__
 from taw.adapters.workspace import TEXT_EXTENSIONS, Workspace
 from taw.domain.events import Event
 from taw.domain.tools import ToolFailure
+from taw.i18n import t
 from taw.web.conversation_routes import UUID, latest_check, steps_of
 
 if TYPE_CHECKING:
@@ -101,7 +102,7 @@ def _info(runner: TaskRunner, settings: ApiSettings) -> dict[str, Any]:
             "base_url": base_url,
             "https": base_url.startswith("https://"),
         },
-        "search": deps.retrieval.mode_label if deps.retrieval else "关闭",
+        "search": deps.retrieval.mode_label if deps.retrieval else t("off", "关闭"),
         "compaction": deps.compaction is not None,
         "mcp_tools": len(deps.extra_tools),
         "workspaces": [str(root) for root in settings.workspaces],

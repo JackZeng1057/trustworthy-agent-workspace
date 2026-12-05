@@ -1,8 +1,9 @@
 // The open conversation: loading it, asking, following a running task (stream first,
 // polling as the fallback), resuming. Views only draw `app.current`.
 import { reactive } from "vue";
-import { api, HttpError, openStream, post, Unauthorized } from "../api";
+import { api, errorText, HttpError, openStream, post, Unauthorized } from "../api";
 import { sleep } from "../format";
+import { t } from "../i18n";
 import type { ConversationDetail, Item, StreamMessage } from "../types";
 import { app, go, refreshConversations } from "./app";
 
@@ -65,7 +66,8 @@ export async function ask(question: string, pending: Item[]): Promise<void> {
     live.task_id = created.task_id;
     if (gen === generation) void follow(live, gen);
   } catch (error) {
-    Object.assign(live, { status: "failed", error: `没能开始：${error instanceof Error ? error.message : error}` });
+    const why = errorText(error);
+    Object.assign(live, { status: "failed", error: t(`Could not start: ${why}`, `没能开始：${why}`) });
     if (gen === generation) recount(); // another conversation's send lock is not ours to lift
   }
 }

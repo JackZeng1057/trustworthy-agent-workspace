@@ -22,42 +22,62 @@ from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 from prompt_toolkit.styles import Style
 
 from taw.adapters.workspace import Workspace
+from taw.i18n import t
 
-COMMANDS = {
-    "/new": "开始新对话",
-    "/chats": "看保存的对话（终端和网页共用）",
-    "/history": "同 /chats",
-    "/switch": "载入一个保存的对话：序号",
-    "/continue": "载入对话并显示上一问；不带序号就是最近一个",
-    "/delete": "从列表删除对话：序号 --yes",
-    "/workspace": "换工作区：路径，或 off",
-    "/files": "看工作区里的文件；可加关键字",
-    "/resume": "继续被打断的任务",
-    "/permissions": "文件权限：observe / propose / execute-safe",
-    "/actions": "看文件修改记录",
-    "/rollback": "撤销一处已写入的修改",
-    "/memory": "看记住了什么；on|off；yes|no 编号",
-    "/remember": "记住一句话",
-    "/forget": "忘掉一条记忆",
-    "/skills": "看技能；on|off [包名]；yes|no 编号；undo 名字",
-    "/instructions": "看项目规则",
-    "/work": "改文件模式提问",
-    "/research": "查证模式提问",
-    "/docs": "写文档模式提问",
-    "/attach": "附一个文件随下一个问题发出",
-    "/attachments": "看待发送的附件；clear 清空",
-    "/model": "看模型和战绩；固定一个；auto",
-    "/provider": "服务商档案：list / save / use / show / remove",
-    "/good": "上一个回答答得好",
-    "/bad": "上一个回答答得不好",
-    "/tools": "看工具目录",
-    "/mcp": "看 MCP 服务；add / add-readonly / remove",
-    "/doctor": "环境诊断（不联网）",
-    "/context": "看上下文用了多少",
-    "/status": "看本次会话的用量",
-    "/clear": "清屏",
-    "/help": "列出命令",
-    "/exit": "退出",
+COMMANDS: dict[str, tuple[str, str]] = {
+    "/new": ("start a new conversation", "开始新对话"),
+    "/chats": (
+        "saved conversations (terminal and page share them)",
+        "看保存的对话（终端和网页共用）",
+    ),
+    "/history": ("same as /chats", "同 /chats"),
+    "/switch": ("load a saved conversation: N", "载入一个保存的对话：序号"),
+    "/continue": (
+        "load a conversation and show the last question; no N means the latest",
+        "载入对话并显示上一问；不带序号就是最近一个",
+    ),
+    "/delete": ("remove a conversation from the list: N --yes", "从列表删除对话：序号 --yes"),
+    "/workspace": ("change the workspace: a path, or off", "换工作区：路径，或 off"),
+    "/files": ("files in the workspace; may add a word", "看工作区里的文件；可加关键字"),
+    "/resume": ("continue an interrupted task", "继续被打断的任务"),
+    "/permissions": (
+        "file access: observe / propose / execute-safe",
+        "文件权限：observe / propose / execute-safe",
+    ),
+    "/actions": ("file change history", "看文件修改记录"),
+    "/rollback": ("undo a written change", "撤销一处已写入的修改"),
+    "/memory": ("what is remembered; on|off; yes|no ID", "看记住了什么；on|off；yes|no 编号"),
+    "/remember": ("remember a sentence", "记住一句话"),
+    "/forget": ("forget a memory", "忘掉一条记忆"),
+    "/skills": (
+        "skills; on|off [pack]; yes|no ID; undo NAME",
+        "看技能；on|off [包名]；yes|no 编号；undo 名字",
+    ),
+    "/instructions": ("project rules", "看项目规则"),
+    "/work": ("ask in change-files mode", "改文件模式提问"),
+    "/research": ("ask in research mode", "查证模式提问"),
+    "/docs": ("ask in docs mode", "写文档模式提问"),
+    "/attach": ("attach a file to the next question", "附一个文件随下一个问题发出"),
+    "/attachments": ("attachments to be sent; clear empties them", "看待发送的附件；clear 清空"),
+    "/model": ("models and their record; pin one; auto", "看模型和战绩；固定一个；auto"),
+    "/provider": (
+        "provider profiles: list / save / use / show / remove",
+        "服务商档案：list / save / use / show / remove",
+    ),
+    "/good": ("the last answer was good", "上一个回答答得好"),
+    "/bad": ("the last answer was bad", "上一个回答答得不好"),
+    "/tools": ("the tool list", "看工具目录"),
+    "/mcp": (
+        "MCP servers; add / add-readonly / remove",
+        "看 MCP 服务；add / add-readonly / remove",
+    ),
+    "/doctor": ("environment check (offline)", "环境诊断（不联网）"),
+    "/context": ("how much of the context is used", "看上下文用了多少"),
+    "/status": ("usage in this session", "看本次会话的用量"),
+    "/lang": ("interface language: en or zh", "界面语言：en 或 zh"),
+    "/clear": ("clear the screen", "清屏"),
+    "/help": ("list the commands", "列出命令"),
+    "/exit": ("leave", "退出"),
 }
 MAX_FILE_MATCHES = 30
 STYLE = Style.from_dict(
@@ -82,7 +102,7 @@ class ChatCompleter(Completer):
         if text.startswith("/") and " " not in text:
             for name, meta in COMMANDS.items():
                 if name.startswith(text):
-                    yield Completion(name, start_position=-len(text), display_meta=meta)
+                    yield Completion(name, start_position=-len(text), display_meta=t(*meta))
             return
         word = document.get_word_before_cursor(WORD=True)
         if not word.startswith("@"):
@@ -141,4 +161,10 @@ def make_reader(
     return lambda _prompt: session.prompt([("class:prompt", "› ")])
 
 
-HINT = "Enter 发送 · Ctrl+J 换行 · ↑↓ 历史 · Tab 补全 / 命令和 @ 文件 · Ctrl+D 退出"
+def hint() -> str:
+    """The keys, under the status line."""
+    return t(
+        "Enter sends · Ctrl+J new line · ↑↓ history · Tab completes / commands and @ files"
+        " · Ctrl+D leaves",
+        "Enter 发送 · Ctrl+J 换行 · ↑↓ 历史 · Tab 补全 / 命令和 @ 文件 · Ctrl+D 退出",
+    )

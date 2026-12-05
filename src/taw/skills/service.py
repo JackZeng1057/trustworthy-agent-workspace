@@ -28,7 +28,8 @@ from taw.domain.skills import (
     draft_hash,
     select,
 )
-from taw.skills.builtin import BUILTIN_NAMES, PACK_IDS, PACKS
+from taw.skills.builtin import BUILTIN_NAMES, PACK_IDS
+from taw.skills.builtin import packs as builtin_packs
 from taw.skills.project import project_skills
 
 USER_ACTOR = "user"
@@ -52,7 +53,7 @@ class SkillService:
         switches = self._store.pack_switches()
         return [
             (pack, switches.get(pack.id, True) and self.pack_allowed(pack.id))
-            for pack in (*PACKS, *self.extra_packs())
+            for pack in (*builtin_packs(), *self.extra_packs())
         ]
 
     def catalog(self, workspace_root: str | None, principal: str | None = None) -> list[Skill]:

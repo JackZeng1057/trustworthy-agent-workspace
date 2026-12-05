@@ -25,6 +25,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from taw.i18n import t
+
 PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "deepseek",
@@ -56,6 +58,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "moonshot",
         "label": "月之暗面 Kimi",
+        "label_en": "Moonshot Kimi",
         "kind": "official",
         "protocol": "openai-compatible",
         "base_url": "https://api.moonshot.cn/v1",
@@ -65,6 +68,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "moonshot-intl",
         "label": "Kimi（国际版）",
+        "label_en": "Kimi (international)",
         "kind": "official",
         "protocol": "openai-compatible",
         "base_url": "https://api.moonshot.ai/v1",
@@ -74,6 +78,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "zhipu",
         "label": "智谱 GLM",
+        "label_en": "Zhipu GLM",
         "kind": "official",
         "protocol": "openai-compatible",
         "base_url": "https://open.bigmodel.cn/api/paas/v4",
@@ -83,6 +88,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "zhipu-intl",
         "label": "Z.ai GLM（国际版）",
+        "label_en": "Z.ai GLM (international)",
         "kind": "official",
         "protocol": "openai-compatible",
         "base_url": "https://api.z.ai/api/paas/v4",
@@ -92,6 +98,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "dashscope",
         "label": "阿里云百炼（通义，北京）",
+        "label_en": "Alibaba Cloud Bailian (Qwen, Beijing)",
         "kind": "official",
         "protocol": "openai-compatible",
         "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -101,6 +108,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "dashscope-intl",
         "label": "阿里云百炼（通义，新加坡）",
+        "label_en": "Alibaba Cloud Bailian (Qwen, Singapore)",
         "kind": "official",
         "protocol": "openai-compatible",
         "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
@@ -110,6 +118,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "siliconflow",
         "label": "硅基流动",
+        "label_en": "SiliconFlow (China)",
         "kind": "third_party",
         "protocol": "openai-compatible",
         "base_url": "https://api.siliconflow.cn/v1",
@@ -119,6 +128,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "siliconflow-intl",
         "label": "SiliconFlow（国际版）",
+        "label_en": "SiliconFlow (international)",
         "kind": "third_party",
         "protocol": "openai-compatible",
         "base_url": "https://api.siliconflow.com/v1",
@@ -137,6 +147,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "ollama",
         "label": "Ollama（本机）",
+        "label_en": "Ollama (this machine)",
         "kind": "local",
         "protocol": "ollama",
         "base_url": "",
@@ -146,6 +157,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "lmstudio",
         "label": "LM Studio（本机）",
+        "label_en": "LM Studio (this machine)",
         "kind": "local",
         "protocol": "lmstudio",
         "base_url": "",
@@ -155,6 +167,7 @@ PRESETS: tuple[dict[str, Any], ...] = (
     {
         "id": "custom",
         "label": "自定义 / 中转站",
+        "label_en": "Custom / relay",
         "kind": "third_party",
         "protocol": "openai-compatible",
         "base_url": "",
@@ -163,6 +176,16 @@ PRESETS: tuple[dict[str, Any], ...] = (
     },
 )
 PRESET_BY_ID = {preset["id"]: preset for preset in PRESETS}
+
+
+def preset_label(preset: dict[str, Any]) -> str:
+    """The preset's name for people, in the current language (design.md 9.74)."""
+    return t(str(preset.get("label_en") or preset["label"]), str(preset["label"]))
+
+
+def presets_for_people() -> list[dict[str, Any]]:
+    """Every preset, its `label` in the current language (for the page)."""
+    return [{**preset, "label": preset_label(preset)} for preset in PRESETS]
 
 
 def preset_for(base_url: str) -> dict[str, Any] | None:

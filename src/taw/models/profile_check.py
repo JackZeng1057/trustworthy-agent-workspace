@@ -13,6 +13,7 @@ from typing import Any
 from taw.adapters.provider_ledger import save_check
 from taw.adapters.provider_profiles import ProfileError, checked, read_profile
 from taw.cli_probe import where
+from taw.i18n import t
 from taw.models.probe import ModelReport, Sleep, probe_model
 from taw.models.setup import from_config
 
@@ -25,7 +26,12 @@ def check_profile(name: str, sleep: Sleep = time.sleep) -> dict[str, Any]:
     try:
         fabric = from_config(config, None)
     except ValueError as error:  # e.g. a local runtime that lists no models
-        raise ProfileError(f"档案 {name} 连不上或列不出模型：{error}") from error
+        raise ProfileError(
+            t(
+                f"Profile {name} cannot connect or list its models: {error}",
+                f"档案 {name} 连不上或列不出模型：{error}",
+            )
+        ) from error
     model = config.model or fabric.default_model
     report = probe_model(fabric.adapter(model), config, sleep)
     result = summarize(report, where(config))

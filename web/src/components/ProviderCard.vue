@@ -3,6 +3,7 @@
 // check, what went through it lately, and the actions. The one in use is marked and first.
 import { computed, ref } from "vue";
 import { KIND, VERDICT, ago, protocolName, usageLine, type Profile } from "../providers";
+import { t } from "../i18n";
 
 const props = defineProps<{ profile: Profile; active: boolean; edited: boolean; busy: boolean; checking: boolean }>();
 const emit = defineEmits<{ use: []; check: []; edit: []; remove: []; keep: []; revert: [] }>();
@@ -30,50 +31,55 @@ function remove() {
       <div class="pc-title">
         <b>{{ profile.name }}</b>
         <span :class="`badge ${kind.tone}`" :title="kind.note">{{ kind.label }}</span>
-        <span v-if="active" :class="`badge ${edited ? 'orange' : 'green'}`">{{ edited ? "正在用 · 当前设置改过" : "正在用" }}</span>
+        <span v-if="active" :class="`badge ${edited ? 'orange' : 'green'}`">{{ edited ? t("In use · current settings changed", "正在用 · 当前设置改过") : t("In use", "正在用") }}</span>
       </div>
       <div class="pc-actions">
-        <button v-if="!active" type="button" class="primary" :disabled="busy" @click="emit('use')">切换到这里</button>
-        <button type="button" class="ghost" :disabled="busy || checking" title="真实调用默认模型，约 1 万输入 Token"
-                @click="emit('check')">{{ checking ? "检测中…" : "检测" }}</button>
-        <button type="button" class="ghost" :disabled="busy" @click="emit('edit')">编辑</button>
+        <button v-if="!active" type="button" class="primary" :disabled="busy" @click="emit('use')">{{ t("Use this", "切换到这里") }}</button>
+        <button type="button" class="ghost" :disabled="busy || checking"
+                :title="t('Makes real calls to the default model, about 10,000 input tokens', '真实调用默认模型，约 1 万输入 Token')"
+                @click="emit('check')">{{ checking ? t("Checking…", "检测中…") : t("Check", "检测") }}</button>
+        <button type="button" class="ghost" :disabled="busy" @click="emit('edit')">{{ t("Edit", "编辑") }}</button>
         <div class="pc-more">
-          <button type="button" class="ghost" aria-label="更多操作" :aria-expanded="menu" @click="menu = !menu; armed = false">⋯</button>
+          <button type="button" class="ghost" :aria-label="t('More', '更多操作')" :aria-expanded="menu" @click="menu = !menu; armed = false">⋯</button>
           <div v-if="menu" class="pc-menu" role="menu">
             <button type="button" role="menuitem" class="danger" :disabled="busy || active"
-                    :title="active ? '正在用的档案不能删，先切换到别的' : ''" @click="remove">
-              {{ armed ? "再点一次确认删除" : "删除档案" }}</button>
+                    :title="active ? t('The profile in use cannot be deleted; switch to another first', '正在用的档案不能删，先切换到别的') : ''" @click="remove">
+              {{ armed ? t("Click again to delete", "再点一次确认删除") : t("Delete profile", "删除档案") }}</button>
           </div>
         </div>
       </div>
     </div>
 
     <dl class="pc-facts">
-      <div><dt>地址</dt><dd>{{ profile.host }}</dd></div>
-      <div><dt>协议</dt><dd>{{ protocolName(profile.protocol) }}</dd></div>
-      <div><dt>默认模型</dt><dd>{{ profile.default_model || "—" }}<small v-if="profile.models.length > 1"> 等 {{ profile.models.length }} 个</small></dd></div>
-      <div><dt>密钥</dt><dd :class="{ warn: !profile.has_key && profile.kind !== 'local' }">
-        {{ profile.has_key ? "已保存" : profile.kind === "local" ? "不需要" : "没有" }}</dd></div>
+      <div><dt>{{ t("Address", "地址") }}</dt><dd>{{ profile.host }}</dd></div>
+      <div><dt>{{ t("Protocol", "协议") }}</dt><dd>{{ protocolName(profile.protocol) }}</dd></div>
+      <div><dt>{{ t("Default model", "默认模型") }}</dt><dd>{{ profile.default_model || "—" }}<small v-if="profile.models.length > 1">
+        {{ t(`(${profile.models.length} in all)`, `等 ${profile.models.length} 个`) }}</small></dd></div>
+      <div><dt>{{ t("Key", "密钥") }}</dt><dd :class="{ warn: !profile.has_key && profile.kind !== 'local' }">
+        {{ profile.has_key ? t("Saved", "已保存") : profile.kind === "local" ? t("Not needed", "不需要") : t("None", "没有") }}</dd></div>
     </dl>
     <p v-if="profile.kind === 'third_party'" class="pc-note">{{ kind.note }}</p>
 
     <div class="pc-status">
       <button v-if="verdict && profile.check" type="button" :class="`pc-verdict ${verdict.tone}`" :aria-expanded="open" @click="open = !open">
         {{ verdict.mark }} {{ verdict.label }} · {{ ago(profile.check.at) }} · {{ profile.check.model }} {{ open ? "▴" : "▾" }}</button>
-      <span v-else class="pc-verdict">未检测过：点"检测"确认 Key、模型和工具调用都能用</span>
+      <span v-else class="pc-verdict">{{ t("Not checked yet: use Check to confirm the key, the model and tool calls all work",
+        "未检测过：点\"检测\"确认 Key、模型和工具调用都能用") }}</span>
       <span class="pc-usage">{{ usageLine(profile.usage) }}</span>
     </div>
     <ul v-if="open && profile.check" class="pc-checks">
       <li v-for="c in profile.check.checks" :key="c.name" :class="VERDICT[c.verdict]?.tone">
         <span class="mark">{{ VERDICT[c.verdict]?.mark }}</span><b>{{ c.name }}</b><span>{{ c.detail }}</span></li>
-      <li class="muted">本次检测用了 {{ profile.check.input_tokens.toLocaleString() }} 输入 Token</li>
+      <li class="muted">{{ t(`This check used ${profile.check.input_tokens.toLocaleString()} input tokens`,
+        `本次检测用了 ${profile.check.input_tokens.toLocaleString()} 输入 Token`) }}</li>
     </ul>
-    <p v-if="failedLately" class="pc-failure">最近一次调用失败（{{ ago(failedLately.last_failure) }}）：{{ failedLately.last_error }}</p>
+    <p v-if="failedLately" class="pc-failure">{{ t(`The last call failed (${ago(failedLately.last_failure)}): `,
+      `最近一次调用失败（${ago(failedLately.last_failure)}）：`) }}{{ failedLately.last_error }}</p>
 
     <div v-if="active && edited" class="pc-edited">
-      <span>"当前设置"在下面被改过，和这份档案不一致了。</span>
-      <button type="button" class="ghost" :disabled="busy" @click="emit('keep')">把改动存回档案</button>
-      <button type="button" class="ghost" :disabled="busy" @click="emit('revert')">放弃改动，按档案重来</button>
+      <span>{{ t("\"Current settings\" below were changed and no longer match this profile.", "\"当前设置\"在下面被改过，和这份档案不一致了。") }}</span>
+      <button type="button" class="ghost" :disabled="busy" @click="emit('keep')">{{ t("Save changes to the profile", "把改动存回档案") }}</button>
+      <button type="button" class="ghost" :disabled="busy" @click="emit('revert')">{{ t("Discard changes, use the profile", "放弃改动，按档案重来") }}</button>
     </div>
   </li>
 </template>

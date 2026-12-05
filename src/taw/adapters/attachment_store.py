@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from taw.domain.attachments import Attachment, AttachmentRefused, inspect
+from taw.i18n import t
 
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -36,13 +37,17 @@ class AttachmentStore:
 
     def read(self, sha256: str) -> bytes:
         if not _SHA.match(sha256):
-            raise AttachmentRefused("附件编号不对")
+            raise AttachmentRefused(t("Wrong attachment id", "附件编号不对"))
         path = self.root / sha256
         if not path.is_file():
-            raise AttachmentRefused("附件已经不在了，请重新添加")
+            raise AttachmentRefused(
+                t("The attachment is gone: add it again", "附件已经不在了，请重新添加")
+            )
         data = path.read_bytes()
         if hashlib.sha256(data).hexdigest() != sha256:
-            raise AttachmentRefused("附件内容被改过，请重新添加")
+            raise AttachmentRefused(
+                t("The attachment was changed: add it again", "附件内容被改过，请重新添加")
+            )
         return data
 
     def again(self, name: str, sha256: str) -> Attachment:

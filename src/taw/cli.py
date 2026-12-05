@@ -11,7 +11,7 @@ import os
 import sys
 from pathlib import Path
 
-from taw import action_cli, memory_cli
+from taw import action_cli, cli_lang, memory_cli
 from taw.adapters.config import ProviderConfigError
 from taw.adapters.enterprise_file import EnterpriseFileError
 from taw.adapters.provider_profiles import profile_path
@@ -19,49 +19,29 @@ from taw.adapters.task_leases import TaskBusy, TaskLeaseLost
 from taw.chat import chat
 from taw.chat_actions import AUTONOMY, parse_autonomy
 from taw.chat_models import table
-from taw.chat_run import BUSY, LEASE_LOST
+from taw.chat_run import busy_text, lease_lost_text
 from taw.check_view import checked
 from taw.cli_enterprise import enterprise
 from taw.cli_info import INFO, Handler
 from taw.cli_tasks import TASKS
+from taw.cli_text import usage
 from taw.domain.attachments import Attachment, AttachmentRefused, check_set
 from taw.domain.checks import OutputChecks
 from taw.domain.contract import make_contract
 from taw.enterprise.service import EnterpriseDenied
 from taw.first_run import explain
 from taw.harness.graph import RunResult, resume_task, run_task
+from taw.i18n import t
 from taw.runtime import Runtime, open_runtime
 
 MODES = ("general", "work", "research", "docs")
-USAGE = """subcommands (task, artifact and change ids may be shortened):
-  conversation  taw · taw -c (continue the latest chat) · taw -p 问题 · taw --resume 任务
-  setup         taw init · taw doctor · taw probe [模型…] · taw config [show] · taw serve
-                taw version
-  tasks         taw task list [数量] | show 任务 | run 问题… | resume 任务 · taw ask 问题…
-                taw artifact show 存档
-                taw capsule pack 任务 [路径] | verify 路径 | rerun 模型 路径
-  file changes  taw action list | show | approve | reject | rollback 编号
-  models, tools taw models [list] · taw tools [list]
-                taw provider [list] | add | detect | save | use | show | remove 名称
-                taw -p 问题 --provider 名称 · taw probe --provider 名称（只对这一次生效）
-                taw mcp [status] | add | add-readonly | remove
-  memory        taw memory list | add | approve | reject | forget
-  skills        taw skills [list] | yes | no | undo | on | off · taw packs [list]
-                taw instructions · taw files [筛选]
-  controlled    taw executor [status] · taw shell run [--workspace 路径] 命令 [参数…]
-                taw browser [status] · taw browser check 网址 '[动作…]'
-                taw agents [status] · taw agents run "任务甲 | 任务乙"
-                taw media inspect 文件
-  enterprise    taw enterprise status | decide 权限 [资源] | token
-                taw enterprise audit export 绝对路径 [--since 日期] | verify 路径
-"""
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taw",
         description="TAW agent runtime",
-        epilog=USAGE,
+        epilog=usage(),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     group = parser.add_mutually_exclusive_group()
@@ -129,24 +109,30 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return _main(sys.argv[1:] if argv is None else argv)
     except EnterpriseFileError as error:  # fail closed, never single-person mode (5.22.1)
-        print(f"企业设置文件有问题，没有启动：{error}", file=sys.stderr)
+        print(
+            t(
+                f"The enterprise settings file has a problem; not started: {error}",
+                f"企业设置文件有问题，没有启动：{error}",
+            ),
+            file=sys.stderr,
+        )
         return 2
     except EnterpriseDenied as error:
-        print(f"没有权限：{error}", file=sys.stderr)
+        print(t(f"Not permitted: {error}", f"没有权限：{error}"), file=sys.stderr)
         return 1
     except ProviderConfigError as error:  # first run, or a broken provider file
         print(explain(error), file=sys.stderr)
         return 2
     except TaskLeaseLost:
-        print(LEASE_LOST, file=sys.stderr)
+        print(lease_lost_text(), file=sys.stderr)
         return 1
     except TaskBusy:  # `taw --resume` of a task the page or another terminal runs (9.61)
-        print(BUSY, file=sys.stderr)
+        print(busy_text(), file=sys.stderr)
         return 1
 
 
 def _main(argv: list[str]) -> int:
-    argv = _one_run_provider(argv)
+    argv = _one_run_provider(cli_lang.take_flag(argv))
     routed = _route(argv)
     if not isinstance(routed, list):
         handler, rest = routed
@@ -215,7 +201,12 @@ def _route(argv: list[str]) -> tuple[Handler, list[str]] | list[str]:
         words = rest if head == "ask" else rest[1:]
         flags_at = next((i for i, w in enumerate(words) if w.startswith("-")), len(words))
         if not flags_at:
-            raise SystemExit("usage: taw ask 问题… [--model 模型] [--json] …")
+            raise SystemExit(
+                t(
+                    "usage: taw ask QUESTION… [--model MODEL] [--json] …",
+                    "usage: taw ask 问题… [--model 模型] [--json] …",
+                )
+            )
         return ["-p", " ".join(words[:flags_at]), *words[flags_at:]]
     if head == "task" and rest[:1] == ["resume"]:
         return ["--resume", *rest[1:]]
@@ -227,6 +218,7 @@ def _route(argv: list[str]) -> tuple[Handler, list[str]] | list[str]:
         "action": action_cli.main,
         "memory": memory_cli.main,
         "enterprise": enterprise,
+        "lang": cli_lang.main,
         "models": lambda more: _models() if more in ([], ["list"]) else _bad("taw models [list]"),
         "help": lambda _more: _bad(""),
     }

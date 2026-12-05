@@ -29,6 +29,7 @@ from taw.chat_skills import show_rules, show_skills
 from taw.chat_tools import doctor, files, mcp, tools
 from taw.cli_probe import probe
 from taw.first_run import unconfigured_doctor
+from taw.i18n import t
 from taw.runtime import open_runtime
 from taw.runtime_settings import home_dir
 
@@ -37,10 +38,8 @@ SlashCommand = Callable[[Session, str], None]
 
 
 # Hints the slash commands print, in the words the shell takes (`/mcp add` → `taw mcp add`).
-_HELPER_RUN = (
-    "/agents 子任务一 | 子任务二 [| 子任务三]",
-    'taw agents run "子任务一 | 子任务二 [| 子任务三]"',
-)
+# "/agents a | b [| c]" (either language) becomes `taw agents run "a | b [| c]"`.
+_HELPER_RUN = re.compile(r"/agents ([^·\n]*?\|[^·\n]*?\])")
 _SHELL_WORDS = {
     "agents": "taw agents",
     "mcp": "taw mcp",
@@ -54,7 +53,7 @@ _SLASH = re.compile(rf"(?<![\w./~-])/({'|'.join(_SHELL_WORDS)})(?![\w./-])")
 
 
 def in_shell_words(text: str) -> str:
-    text = text.replace(*_HELPER_RUN)
+    text = _HELPER_RUN.sub(r'taw agents run "\1"', text)
     return _SLASH.sub(lambda m: _SHELL_WORDS[m.group(1)], text)
 
 
@@ -113,7 +112,12 @@ def _agents(argv: list[str]) -> int:
     if words[:1] == ["run"] and len(words) > 1:
         return slash(agents)([*words[1:], *_where(root)])
     if words and words != ["status"]:
-        raise SystemExit('usage: taw agents [status] | taw agents run "任务甲 | 任务乙"')
+        raise SystemExit(
+            t(
+                'usage: taw agents [status] | taw agents run "TASK A | TASK B"',
+                'usage: taw agents [status] | taw agents run "任务甲 | 任务乙"',
+            )
+        )
     return slash(agents)(_where(root))
 
 
@@ -126,13 +130,18 @@ def _executor(argv: list[str]) -> int:
     with shell_session(None) as session:
         found = session.runtime.sandbox
         if found is None or not found.available:
-            print(f"沙箱：未启用（{found.reason if found else '没有检测'}）")
+            why = found.reason if found else t("not checked", "没有检测")
+            print(t(f"Sandbox: off ({why})", f"沙箱：未启用（{why}）"))
             print(
-                "  设 TAW_EXECUTOR_OCI_IMAGE（固定 digest 的镜像）或在 macOS 上设 "
-                "TAW_ALLOW_DEPRECATED_SANDBOX_EXEC=1。"
+                t(
+                    "  Set TAW_EXECUTOR_OCI_IMAGE (an image pinned by digest), or on macOS set "
+                    "TAW_ALLOW_DEPRECATED_SANDBOX_EXEC=1.",
+                    "  设 TAW_EXECUTOR_OCI_IMAGE（固定 digest 的镜像）或在 macOS 上设 "
+                    "TAW_ALLOW_DEPRECATED_SANDBOX_EXEC=1。",
+                )
             )
             return 1
-        print(f"沙箱：可用 · {found.backend}\n  {found.reason}")
+        print(t("Sandbox: available · ", "沙箱：可用 · ") + f"{found.backend}\n  {found.reason}")
     return 0
 
 
@@ -142,8 +151,14 @@ def _config(argv: list[str]) -> int:
         raise SystemExit("usage: taw config [show]  (the key is set on the Provider page)")
     saved = read_overlay()
     fixed = set(overridden())
-    print(f"设置文件：{overlay_path()}（{'有' if saved else '还没有'}）")
-    print(f"密钥文件：{DEFAULT_CONFIG}（只读，从不改写）")
+    there = t("exists", "有") if saved else t("not yet", "还没有")
+    print(t(f"Settings file: {overlay_path()} ({there})", f"设置文件：{overlay_path()}（{there}）"))
+    print(
+        t(
+            f"Key file: {DEFAULT_CONFIG} (read only, never rewritten)",
+            f"密钥文件：{DEFAULT_CONFIG}（只读，从不改写）",
+        )
+    )
     names = (
         "TAW_PROVIDER_BASE_URL",
         "TAW_MODEL",
@@ -152,12 +167,18 @@ def _config(argv: list[str]) -> int:
         "TAW_API_KEY",
     )
     for name in names:
-        where = "环境变量" if name in fixed else "provider.env" if name in saved else "config.env"
+        where = (
+            t("environment", "环境变量")
+            if name in fixed
+            else "provider.env"
+            if name in saved
+            else "config.env"
+        )
         value = setting(name)
         if name == "TAW_API_KEY":  # never shown, only whether it is there
-            value = "已设置（不显示）" if value else ""
-        print(f"  {name:<21} {value or '-'}  ← {where if value else '没有设置'}")
-    print(f"MCP 配置：{config_path()}")
+            value = t("set (hidden)", "已设置（不显示）") if value else ""
+        print(f"  {name:<21} {value or '-'}  ← {where if value else t('not set', '没有设置')}")
+    print(t("MCP settings: ", "MCP 配置：") + str(config_path()))
     return 0
 
 
@@ -166,11 +187,22 @@ def _init(argv: list[str]) -> int:
     home = home_dir()
     for name in ("attachments", "capsules"):
         (home / name).mkdir(mode=0o700, exist_ok=True)
-    print(f"数据目录：{home}（只有你能读写）")
+    print(
+        t(
+            f"Data folder: {home} (only you can read and write it)",
+            f"数据目录：{home}（只有你能读写）",
+        )
+    )
     with shell_session(None) as session:
         models = session.runtime.fabric.model_ids()
-    print(f"模型：{len(models)} 个（{'、'.join(models)}）")
-    print("下一步：taw doctor 检查环境 · taw 进入对话 · taw serve 打开网页")
+    listed = t(", ", "、").join(models)
+    print(t(f"Models: {len(models)} ({listed})", f"模型：{len(models)} 个（{listed}）"))
+    print(
+        t(
+            "Next: taw doctor checks the setup · taw starts a chat · taw serve opens the page",
+            "下一步：taw doctor 检查环境 · taw 进入对话 · taw serve 打开网页",
+        )
+    )
     return 0
 
 
