@@ -1,38 +1,57 @@
 # TAW — Trustworthy Agent Workspace
 
-**A local AI agent for your code and documents: it uses fewer tokens, changes nothing without
-your OK, and works with the model you choose.**
+**A local AI agent for your code and documents. It proposes, you approve. Its citations are checked.
+Bring any model.**
 
-You point TAW at a folder. It reads, searches, answers and proposes changes there, from the terminal
-or a web page. Everything runs on your machine and stays in `~/.taw`. The license is Apache-2.0, with no
-account and no SaaS behind it.
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
+![Status: alpha](https://img.shields.io/badge/status-alpha%200.1.0-orange.svg)
 
-> First release (`0.1.0`, alpha). The terminal and the web page speak English and Simplified Chinese: switch
-> with `taw lang en|zh`, `/lang` in the chat, or the selector at the bottom of the page's sidebar
-> ([Language](#language)).
+Point TAW at a folder. It reads, searches and answers questions about what is there, and proposes
+changes you approve one by one, from the terminal or a web page. It runs on your machine with your own
+API key: no account, no hosted service, and everything it keeps stays in `~/.taw`.
+
+The terminal and the page speak English and Simplified Chinese (`taw lang en|zh`).
 
 ![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "批准并写入" ("Approve and write" in English) is clicked.](media/approval.png)
 
+**Contents:** [Why TAW](#why-taw) · [Is it for you?](#is-it-for-you) · [Quick start](#quick-start) ·
+[First five minutes](#your-first-five-minutes) · [Measured results](#measured-not-claimed) ·
+[How it works](#how-it-works) · [Guide](#guide) · [Contributing](#contributing) · [Security](#security)
+
 ## Why TAW
 
-- **Fewer tokens, faster answers.** On the same model as plain LangGraph, TAW used about 20× fewer input
-  tokens on everyday workspace tasks and about 12× fewer on coding tasks in a small project, and was
-  faster on both. On a large repository (SWE-bench) the cost is about the same
-  (numbers [below](#measured-not-claimed)).
-- **You approve every change.** File edits, notes the agent wants to remember, new skills and calls to
-  MCP servers that may change things are all proposals. You see the exact diff or arguments first. File
-  writes are read back after you approve, and they can be undone.
-- **Answers you can check.** Every `path:start-end` citation is checked against the file and against what
-  the task actually read. A wrong citation goes back to the model once before you see the answer.
-- **Any model.** OpenAI-compatible endpoints and Anthropic's native protocol, with presets for DeepSeek,
-  Anthropic, OpenAI, Kimi, GLM, 百炼, 硅基流动, OpenRouter, Ollama and LM Studio. Several models can share
-  the work, each task routed to the one that fits.
-- **Built to be extended.** Drop a `SKILL.md` or an `AGENTS.md` into your project, connect MCP servers, or
-  script it through `taw -p` and the task API.
+| | What it means for you |
+| --- | --- |
+| **Nothing changes without your OK** | File edits, memory notes, new skills and MCP calls that may change things are *proposals*. You see the exact diff or arguments first. An approval is bound to that diff; the write is read back afterwards and can be undone. |
+| **Answers you can check** | Every `path:start-end` citation is checked against the file and against what the task actually read. A wrong citation, or one to a file it never opened, goes back to the model once before you see the answer. |
+| **Any model, including Chinese providers** | OpenAI-compatible endpoints and Anthropic's native protocol. Presets for DeepSeek, Qwen (百炼), Kimi, GLM, 硅基流动, OpenAI, Anthropic, OpenRouter, Ollama and LM Studio. Paste a key and TAW works out whose it is. |
+| **Fewer tokens on everyday work** | About 20× fewer input tokens than plain LangGraph on everyday workspace tasks, same model. On a large repository the cost is about the same ([numbers](#measured-not-claimed)). |
+| **Does not lose your work** | Every step is stored. A task stopped for approval, cut off by the network, the laptop lid or an empty provider balance resumes where it was, or moves to another saved provider. |
+| **Yours to extend** | Drop a `SKILL.md` or `AGENTS.md` into a project, connect MCP servers, or script it with `taw -p --json` and the HTTP task API. |
+
+## Is it for you?
+
+**A good fit if you want:**
+
+- an agent that works on your own files with your own key, and never writes without asking;
+- answers about a codebase or a folder of documents that point at real lines you can open;
+- to use DeepSeek, Qwen or a local model as easily as OpenAI or Claude;
+- a small, readable Python codebase to build your own agent on.
+
+**Not the right tool yet if you need:**
+
+- long unattended coding runs on big repositories: there it solves about as many tasks as a plain
+  LangGraph agent, not more ([SWE-bench below](#measured-not-claimed));
+- a provider other than DeepSeek, Qwen or Ollama that is proven in practice: the other presets are
+  covered by offline tests only so far;
+- Windows: CI runs on Linux and macOS; Windows has not been tried.
 
 ## Quick start
 
 Needs Python 3.12+. Node is not needed: the web page ships prebuilt.
+
+**1. Install**
 
 ```bash
 git clone https://github.com/JackZeng1057/trustworthy-agent-workspace.git
@@ -40,16 +59,15 @@ cd trustworthy-agent-workspace
 uv sync --extra api --extra mcp            # add --extra models for local embedding/reranking
 ```
 
-No [uv](https://docs.astral.sh/uv/)? Plain pip works too (about a minute and a half on a fresh cache);
-then drop `uv run` from the commands below, or run them as `.venv/bin/taw`:
+No [uv](https://docs.astral.sh/uv/)? Plain pip works too; then drop `uv run` from the commands below:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[api,mcp]"
-source .venv/bin/activate                  # now `taw` and `taw-api` work directly
+source .venv/bin/activate
 ```
 
-Point it at a model. Paste your API key when asked: TAW works out whose key it is (DeepSeek, 百炼,
-Kimi, …), picks a model the key can call and switches to it when you press Enter:
+**2. Connect a model.** Paste your API key when asked. TAW works out whose key it is (DeepSeek, 百炼,
+Kimi, …), picks a model the key can call, and switches to it when you press Enter:
 
 ```bash
 uv run taw provider add                    # the key is not echoed and never lands in shell history
@@ -57,54 +75,60 @@ uv run taw doctor                          # shows the model, key source, worksp
 ```
 
 Prefer environment variables? `export TAW_PROVIDER_BASE_URL=https://api.deepseek.com TAW_API_KEY=...
-TAW_MODEL=deepseek-flash` works the same for any OpenAI-compatible endpoint.
+TAW_MODEL=deepseek-flash` works for any OpenAI-compatible endpoint. Trying a relay or a new endpoint?
+Run `uv run taw probe` first: a few small real calls (about 10k tokens) check that tools and the cache work.
 
-Then use it:
+**3. Use it**
 
 ```bash
-uv run taw --workspace path/to/project     # terminal chat: status line, Tab completion, /help
+uv run taw --workspace path/to/project     # terminal chat: Tab completion, /help
 uv run taw -p "Where is the retry logic?" --workspace path/to/project   # one question, one answer
 TAW_WORKSPACES=$PWD uv run taw-api         # web page at http://127.0.0.1:8000/, task API beside it
 ```
 
-Trying a new endpoint, especially a relay? Run `uv run taw probe` first (see
-[Models and providers](#models-and-providers)).
+## Your first five minutes
+
+1. **Ask about the code.** `taw -p "How does login work?" --workspace .` The answer cites lines such as
+   `src/auth.py:40-58`, and a line under it says whether every citation matched the file.
+2. **Ask for a change.** In the chat, switch to the work mode with `/work`, then say "fix the off-by-one in
+   paginate()". The agent stops at a proposal with the diff. Approve or reject it; nothing is written before.
+3. **Take it back.** `/actions` lists what was written; `/rollback` undoes one. On the page this is
+   "File changes"; from a script, `taw action list | rollback ID`.
+4. **Teach it your project.** Put rules in `AGENTS.md`, or a playbook in `.agent/skills/<name>/SKILL.md`.
+   Both are picked up in the next task.
+5. **Script it.** `taw -p "..." --json` prints the answer, status, error, task id and token counts as JSON.
+   `--expect`, `--min-chars` and `--json-keys` make it fail when the answer lacks what you need.
 
 ## Measured, not claimed
 
-Real runs on DeepSeek `deepseek-flash` (2026-11-13). TAW and plain LangGraph used the same model on the
-same tasks:
+Real runs, same model and same tasks for both sides:
 
-| Task set | TAW | Plain LangGraph | Correct |
+| Task set | TAW | Plain LangGraph | Solved |
 | --- | --- | --- | --- |
-| 14 everyday workspace tasks (average per task) | 8 s, 7.6k input tokens | 17 s, 154k | all, both |
-| 5 tasks on a small Python service: fix a bug, add a feature, rename across files, find a cause in an 8,000-line log, list every route (average) | 17 s, 41k | 20 s, 486k | all, graded by hidden tests |
+| 14 everyday workspace tasks (DeepSeek, 2026-11-13; average per task) | 8 s, 7.6k input tokens | 17 s, 154k | all, both |
+| 5 tasks on a small Python service: fix a bug, add a feature, rename across files, find a cause in an 8,000-line log, list every route (average) | 17 s, 41k | 20 s, 486k | all, by hidden tests |
+| 25 django tasks of SWE-bench Verified Mini (DeepSeek, 2026-11-19; neither side may run code; graded locally by the official rules) | 66 s, 211k, ≈1.5 US cents | 62 s, 238k, ≈1.5 US cents | **22** vs 21 |
 
-Where reading every file is cheap, for example a bug fix or a feature in a tiny project, plain LangGraph
-still uses fewer tokens: about half of TAW's. These numbers are DeepSeek only.
+<details>
+<summary>What these numbers do and do not show</summary>
 
-On a large real repository the saving mostly disappears. On the 25 django tasks of SWE-bench Verified
-Mini (2026-11-19, same model, neither side may run code, graded locally by the official rules), TAW
-resolved 22 and plain LangGraph 21, at about the same cost: 211k against 238k input tokens per task, most
-of it cached, about 1.5 US cents per task for both, 66 s against 62 s on average. Letting TAW run the
-existing tests, or first write a test that reproduces the issue, did not resolve more across three
-rounds (65 of 75 runs reading only, 67 of 75 reproducing first; 2026-12-05) and took about three times as long.
+- The saving comes from what TAW leaves out of the context: tools for writing, notes, skills and
+  commands are offered only when a request asks for that kind of work. Large tool results are stored aside
+  and paged back in. Old results are folded away only when the context is nearly full. CSV/TSV files get
+  an exact `aggregate_table`, so the model does not count by reading.
+- Where reading every file is cheap, for example a fix in a tiny project, plain LangGraph still uses
+  fewer tokens: about half of TAW's.
+- On a large repository the saving mostly disappears: most input there is cached either way.
+- Letting TAW run the existing tests, or first write a test that reproduces the issue, did not solve
+  more SWE-bench tasks over three rounds (65 of 75 runs reading only, 67 of 75 reproducing first;
+  2026-12-05). It took about three times as long.
+- Qwen (`qwen-plus`, 2026-11-30): `taw probe` passed all five checks, 97% of a repeated request's input
+  hit the cache, and on the small project 4 of 5 edit tasks proposed the right diff in 4–16 s. The fifth
+  found the cause but only described the fix. Say "fix it" with `--mode work` when you want the change.
+- Workspace search answers at once by keyword while a vector index builds in the background. On a
+  1,442-file project the first search indexes it in about 5 s, and each later one takes about 50 ms.
 
-A second provider, Qwen (`qwen-plus` through 阿里云百炼, 2026-11-30): `taw probe` passed all five checks,
-97% of a repeated request's input hit the cache, and on the small project above 4 of 5 edit tasks proposed
-the right diff in 4–16 s; the fix was approved, written, read back, and the project's tests passed. The
-fifth run found the cause but only described the fix: say "fix it" with `--mode work` (the "Edit files" mode on
-the page) when you want the change itself. A local model through Ollama was tried too
-(see [Local models](#local-models)).
-
-Where the saving comes from: tools for writing, notes, skills and commands are shown only when a request
-asks for that kind of work (otherwise one short `more_tools` call brings them). A small workspace's file
-list comes with the request. Large tool results are stored aside and paged back in. Old read-only results
-are folded away only when the context is nearly full. CSV/TSV files get an exact `aggregate_table` (sum,
-count, mean, min, max over matching rows), so the model does not count by reading. Workspace search
-answers at once by keyword while its vector index is built in the background, then uses both. On a
-1,442-file project the first search indexes it in about 5 s, and each later one takes about 50 ms.
-The slow reranker is off unless `TAW_RERANK=on`.
+</details>
 
 ## How it works
 
@@ -131,16 +155,37 @@ flowchart LR
   M <--> R["model router: DeepSeek, Anthropic, OpenAI-compatible, Ollama…"]
 ```
 
-- `domain/` holds the rules (task contract, budget, approval policy, citation checks) and imports no
-  framework or vendor SDK. LangGraph only runs the loop and keeps checkpoints.
-- Everything with a side effect is a proposal: a file write, a call to an MCP server that may change
-  things, a memory note, a new skill. The model cannot approve its own proposal; an approval is bound to
-  the exact diff it was shown.
-- Every event is stored, so a task stopped for approval or cut off midway resumes where it was.
+Three ideas hold it together:
+
+1. **The rules live apart from the framework.** `domain/` holds the task contract, budget, approval
+   policy and citation checks, and imports no framework or vendor SDK. LangGraph only runs the loop and
+   keeps checkpoints.
+2. **Every side effect is a proposal.** A file write, an MCP call that may change things, a memory note,
+   a new skill. The model cannot approve its own proposal.
+3. **Every event is stored.** That is what lets a task resume, be audited, or be packed into a
+   "capsule" and re-run on another model.
+
+Where to find things in `src/taw/`:
+
+| Folder | What is in it |
+| --- | --- |
+| `domain/` | The rules: task contract, budget, approval policy, citation and output checks |
+| `harness/` | The LangGraph loop, one file per step: model call, tools, approval, checks, context |
+| `adapters/` | Everything outside: model protocols (OpenAI-compatible, Anthropic), SQLite stores, provider profiles, sandbox, test runner, search indexes |
+| `tools/` | The tools the model can call, and when each is offered |
+| `actions/` | File changes: propose, approve, apply, read back, undo |
+| `models/` | Model registry, routing between models, `taw probe` |
+| `retrieval/`, `memory/`, `skills/` | Workspace search; approved notes; skill packs and `SKILL.md` |
+| `orchestration/`, `capsules/`, `enterprise/` | Multi-agent runs; packed tasks; team roles, policy and audit |
+| `web/` | The page server; its Vue source is in the repository's top-level `web/` |
+| `cli*.py`, `chat*.py`, `api.py` | The `taw` command, the terminal chat, and `taw-api` |
 
 ## Guide
 
-### Changes wait for you
+Click a topic to open it.
+
+<details>
+<summary><b>Changes, approvals and MCP</b></summary>
 
 The agent can change files only through a proposal you approve. It shows the diff and you decide. The
 write is read back afterwards and can be undone (`/actions`, `/rollback` in the terminal; the "File changes"
@@ -151,33 +196,41 @@ A server not marked `"read_only": true` may change another system. Read-only tas
 offered its tools, and every call to one waits for your approval like a file change: you see the exact
 arguments, it runs once after you approve, and it cannot be undone.
 
-### Memory
+</details>
 
-The agent may suggest a note, and the note takes effect only after you say yes (`/memory`, `/remember`,
-`/forget`; the "Memory" page; `taw memory ...`).
+<details>
+<summary><b>Memory, skills and project rules</b></summary>
 
-### Skills and project rules
+**Memory.** The agent may suggest a note, and the note takes effect only after you say yes (`/memory`,
+`/remember`, `/forget`; the "Memory" page; `taw memory ...`).
 
-Each task starts with the few skills that fit its request: five built-in packs, skills you approved, and
-`SKILL.md` files in the workspace (`.agent/skills/<name>/SKILL.md`). `AGENT.md`, `AGENTS.md` and
-`.agent/rules/*.md` are followed in every task there. New skills are proposals until you approve them,
-and undoing a revision brings the previous one back (`/skills`, `/instructions`, `/work`, `/research`,
-`/docs`; the "Skills" page; `taw -p --skills --mode work`).
+**Skills and rules.** Each task starts with the few skills that fit its request: five built-in packs,
+skills you approved, and `SKILL.md` files in the workspace (`.agent/skills/<name>/SKILL.md`). `AGENT.md`,
+`AGENTS.md` and `.agent/rules/*.md` are followed in every task there. New skills are proposals until you
+approve them, and undoing a revision brings the previous one back (`/skills`, `/instructions`, `/work`,
+`/research`, `/docs`; the "Skills" page; `taw -p --skills --mode work`).
 
-### Checked answers
+</details>
+
+<details>
+<summary><b>Checked answers</b></summary>
 
 Before a task finishes, its answer is checked: required text, length or JSON keys
 (`taw -p --expect ... --min-chars ... --json-keys a,b`; `"output_checks"` in `POST /tasks`), and every
 `path:start-end` citation against the file and what the task read. A failed check goes back to the model
 once. This is on by default in the terminal, on the page and for `taw -p` (`--no-check-citations`
 turns it off there); the task API takes `"check_citations": true`.
+
 A citation of a file the conversation never opened counts as failed: the model has to read it and
 answer again, so a guess about a file's contents does not reach you as fact. Lines it did not read in a
 file it did open are only noted, since an earlier turn may have shown them.
 
 ![The finished answer: each path:line it cites was checked against the file ("引用核对：4 处都对上了", all 4 citations match), with the run's model calls, tokens and cache hits underneath.](media/answer.png)
 
-### Running your tests
+</details>
+
+<details>
+<summary><b>Running your tests</b></summary>
 
 To let the agent run your project's tests while it works, set the command in `TAW_TEST_COMMAND` (for
 example `PYTHONPATH=. /path/to/venv/bin/python -m pytest -q`) and a place to run it: an image pinned by
@@ -189,7 +242,10 @@ model can also add up to three new test files to that copy only (`scratch_files`
 before fixing it; they never reach the workspace. With colima, keep the workspace under your home folder,
 the only part the VM can see.
 
-### Models and providers
+</details>
+
+<details>
+<summary><b>Models and providers</b></summary>
 
 Which providers have been run for real (2026-11-30). TAW speaks the OpenAI-compatible protocol and
 Anthropic's own, so any provider with one of them should work; only the rows marked tested have been:
@@ -198,31 +254,31 @@ Anthropic's own, so any provider with one of them should work; only the rows mar
 | --- | --- |
 | DeepSeek | Tested: the full real-model suite, the benchmarks above, probe 5/5 |
 | Qwen (阿里云百炼) | Tested: probe 5/5, real edit tasks, the full real-model suite (the tests that need DeepSeek's own endpoints are skipped) |
-| Ollama (local) | Tested on an 8 GB M1: connects and calls tools; small models get edits wrong (see [Local models](#local-models)) |
+| Ollama (local) | Tested on an 8 GB M1: connects and calls tools; small models get edits wrong (see "Local models") |
 | OpenAI, Anthropic, Kimi, GLM, 硅基流动, OpenRouter, LM Studio | Preset only, not run yet. Their known differences (where cached tokens and thinking are reported) are handled and covered by offline tests |
 
 Some models write a tool call as plain JSON text instead of a real call; TAW reads that as the call when
-the whole reply is the call and the tool was offered. Run `taw probe` on a new provider before relying on it.
+the whole reply is the call and the tool was offered.
 
-List several models in `TAW_MODELS` and each task is routed to one: hard requirements first, then a rule
-score, then measured results once a model has five runs of that kind (`/model`, `/good`, `/bad`;
-`taw models`). With `TAW_ESCALATION_MODEL` set to one of them, tasks still start on the cheaper default,
-and only a retry after a failed answer check runs on the stronger model.
+**Several models.** List them in `TAW_MODELS` and each task is routed to one: hard requirements first,
+then a rule score, then measured results once a model has five runs of that kind (`/model`, `/good`,
+`/bad`; `taw models`). With `TAW_ESCALATION_MODEL` set to one of them, tasks still start on the cheaper
+default, and only a retry after a failed answer check runs on the stronger model.
 
-Before using a new endpoint, a relay above all, run `taw probe [model…]`. It makes a few small real calls
+**`taw probe [model…]`.** Before using a new endpoint, a relay above all. It makes a few small real calls
 per model (about 10k input tokens). They check that the model answers, reports token usage, calls a tool
 with the right arguments, reads the tool's result and hits the prompt cache. The probe also notes
 settings that do not fit the model: a Claude model over the OpenAI-compatible protocol loses its cache,
 and a PDF sent to DeepSeek through a relay is refused. The exit code is 1 when a check failed.
 
-Several providers can be kept side by side as profiles in `~/.taw/providers/` (owner-only, keys
+**Profiles.** Several providers can be kept side by side in `~/.taw/providers/` (owner-only, keys
 included):
 
 - `taw provider add [NAME]` asks for the key without echoing it and works out the rest: which maker
   the key belongs to, its address, and a default model from the models the key can call
   (`--base-url … --model …` to say them yourself). Then it asks whether to switch to the new
   profile now (`--use` or `--no-use` decides in a script). Left out, NAME is the maker's
-  (`dashscope`, `deepseek`, …, numbered when taken). More on what it checks below;
+  (`dashscope`, `deepseek`, …, numbered when taken);
 - `taw provider detect` only says whose a key is, without saving it (`--check` to confirm and list
   its models);
 - `taw provider save NAME` keeps the settings in force;
@@ -233,11 +289,9 @@ name their maker, and only that maker is asked for its model list. DeepSeek, 百
 硅基流动 keys only look alike, so TAW lists the official addresses it would ask (their free
 `GET /models`, no tokens used, stopping at the first that accepts the key) and waits for your yes, in
 the terminal or with "Agree and check" on the page. The key goes nowhere else and is never shown back.
-
 When the key's shape names no maker, `taw provider add` shows a numbered list of makers, and only the
 one you pick is asked. With `--base-url`, that address's model list is asked first, so a key it refuses
-is not saved. Each prompt gives up after five minutes and saves nothing, so a forgotten prompt does not
-stay open.
+is not saved. Each prompt gives up after five minutes and saves nothing.
 
 Each maker's own request rules come from its docs: OpenAI gets `max_completion_tokens` (its reasoning
 models refuse `max_tokens`); `TAW_THINKING=on|off` turns thinking on or off with DeepSeek, 智谱 and
@@ -249,25 +303,22 @@ A profile in force is complete on its own: `config.env` then supplies no provide
 the previous provider carries over. `taw -p … --provider NAME` and `taw probe --provider NAME` use one
 profile for that run only.
 
-On the "Providers" page each profile is a card, the one in use first. A card shows:
+On the "Providers" page each profile is a card, the one in use first. A card shows who sees the requests
+sent through it (the model maker itself, a third party, or this computer), its last check, and its calls,
+tokens, cache hits and latest failure over the last 30 days. "+ Add provider" starts from a preset or a
+custom relay; the form previews the profile before saving, and the key is write-only. Editing keeps the
+stored key, but a profile whose address changes needs its key again. "Check" runs the `taw probe` checks
+on the profile's default model. Switches are logged in `~/.taw/providers/history.jsonl`; keys never are.
+The profile in use cannot be deleted.
 
-- who sees the requests sent through it: the model maker itself, a third party, or this computer;
-- its last check;
-- its calls, tokens, cache hits and latest failure over the last 30 days.
-
-Each model call records the profile it went through, so these counts are per profile.
-
-"+ Add provider" starts from a preset or a custom relay. The form previews the profile before saving, and
-the key is write-only. Editing keeps the stored key, but a profile whose address changes needs its key
-again. "Check" runs the `taw probe` checks on the profile's default model (about 10k input tokens) and keeps
-the result on the card. Switches are logged in `~/.taw/providers/history.jsonl`; keys never are. The
-profile in use cannot be deleted.
-
-Claude models are reached through Anthropic's own protocol: install the optional SDK
+**Claude** models are reached through Anthropic's own protocol: install the optional SDK
 (`uv sync --extra anthropic`) and set `TAW_MODEL_PROTOCOL=anthropic-native`. Thinking blocks go back
 unchanged within a task, and `TAW_ANTHROPIC_CACHE_TTL=1h` keeps the prompt cache for an hour.
 
-### Local models
+</details>
+
+<details>
+<summary><b>Local models (Ollama, LM Studio)</b></summary>
 
 Ollama and LM Studio work without a key: `taw provider add ollama --protocol ollama --base-url
 http://127.0.0.1:11434/v1 --model qwen2.5:3b` (press Enter at the key prompt, and again to switch to
@@ -286,7 +337,10 @@ What happened on an 8 GB Apple M1 (2026-11-30), so you know what to expect from 
 A small local model is fine for reading and searching your files privately. For changes, use a stronger
 model, and read the diff before you approve it.
 
-### Attachments and streaming
+</details>
+
+<details>
+<summary><b>Attachments and streaming</b></summary>
 
 Attach text files or images to a question (the paperclip on the page, `/attach` in the terminal,
 `taw -p --attach FILE`). Images go only to models listed in `TAW_MODELS_WITH_IMAGES`, PDFs only to those
@@ -297,64 +351,84 @@ to its Files API and cited by id, and the uploads are deleted when TAW exits (`T
 Answers are written to the terminal and the page as the model produces them; `TAW_STREAM=off` turns that
 off.
 
-### Long tasks: sleep, the network and running out of credit
+</details>
 
-A task should not be lost because the computer slept, the Wi-Fi dropped or a provider ran out of
-credit:
+<details>
+<summary><b>Long tasks: sleep, the network and running out of credit</b></summary>
 
 - **The computer stays awake while a task runs.** TAW holds off idle sleep for the length of a run only
   (`caffeinate -i` on macOS, `systemd-inhibit` on Linux, `SetThreadExecutionState` on Windows); the screen
   may still turn off. `taw doctor` shows whether it is on; `TAW_KEEP_AWAKE=off` turns it off.
 - **Closing the lid pauses the task. It does not stop it.** On battery, macOS sleeps when the lid
-  closes, whatever an app asks, and the same holds for other local coding agents. When the computer wakes,
-  the task carries on from where it was. Measured on 2026-12-01: a task on Qwen ran for about 28 s after
-  the lid closed, slept 2 min 37 s, and finished 50 s after the lid opened, with no retry and nothing
-  lost. To keep running with the lid closed, use mains power with an external display, or run TAW on
-  a machine that stays on.
-- **A model call cut by the network is tried again**, after 2, 5, 15 and 30 s (about a minute in all,
-  enough for Wi-Fi to come back after a wake). A refused key or a call that ran too long is not
-  retried. Each retry is recorded as `model.retrying`.
+  closes, whatever an app asks. When the computer wakes, the task carries on from where it was. Measured
+  on 2026-12-01: a task on Qwen ran for about 28 s after the lid closed, slept 2 min 37 s, and finished
+  50 s after the lid opened, with no retry and nothing lost.
+- **A model call cut by the network is tried again**, after 2, 5, 15 and 30 s. A refused key or a call
+  that ran too long is not retried. Each retry is recorded as `model.retrying`.
 - **A provider out of credit hands the task to another saved profile.** When the provider answers that the
-  balance or quota is used up (HTTP 402, or its own wording such as "Insufficient Balance", "insufficient_quota",
-  "Arrearage", "余额不足"), the same call goes to the default model of another profile in
-  `~/.taw/providers/` that has a key, and new tasks start there for the next 30 minutes. Local profiles
-  are not used for this. The page says so in orange in the task's steps and under the answer
-  ("deepseek is out of credit; switched to qwen…"), and the terminal prints it with a `!`. The switch is recorded as
-  `model.switched`, and every later call records the profile it went through, so you can see who was
-  billed. A network retry shows as a step too. `TAW_PROVIDER_FALLBACK=off` makes the task fail
+  balance or quota is used up (HTTP 402, or its own wording such as "Insufficient Balance",
+  "insufficient_quota", "Arrearage", "余额不足"), the same call goes to the default model of another profile
+  in `~/.taw/providers/` that has a key, and new tasks start there for the next 30 minutes. Local profiles
+  are not used for this. The page and the terminal say so ("deepseek is out of credit; switched to
+  qwen…"), and the switch is recorded as `model.switched`. `TAW_PROVIDER_FALLBACK=off` makes the task fail
   instead.
 - **A failure says what to do.** A refused key, a model the provider does not have, a request it will
   not take (an image to a model that cannot see), a lost network and a busy provider each come with
-  their own advice under the error. Only the model's own failures (busy, refused, missing) make TAW
-  route the next tasks to another model for five minutes; a refused request or a lost network does not.
+  their own advice under the error.
 - **A task runs in one process at a time.** The terminal and the page share `~/.taw`. A task running in
   one of them shows as running in the other, and resuming it there is refused instead of running it twice.
 
-### Settings on the page
+</details>
 
-MCP servers and model settings can be changed on the page ("MCP servers", "Providers"). They are written
-to `~/.taw/mcp.json` and `~/.taw/provider.env` (never to the key file `~/.taw/config.env`) and take effect
-without a restart; `TAW_WEB_CONFIG=off` turns that off. Off loopback, `taw-api` requires `TAW_API_TOKEN`,
-and the page then asks for it.
+<details>
+<summary><b>The web page and its settings</b></summary>
 
-### Language
+`TAW_WORKSPACES=/path/a:/path/b uv run taw-api` serves the page and the task API on
+`http://127.0.0.1:8000/`. MCP servers and model settings can be changed on the page ("MCP servers",
+"Providers"). They are written to `~/.taw/mcp.json` and `~/.taw/provider.env` (never to the key file
+`~/.taw/config.env`) and take effect without a restart; `TAW_WEB_CONFIG=off` turns that off. Off
+loopback, `taw-api` requires `TAW_API_TOKEN`, and the page then asks for it. The container image runs the
+task API; see the header of the [`Dockerfile`](Dockerfile).
 
-The terminal and the page speak English and Simplified Chinese. In the terminal, `taw lang zh` (or `/lang zh`
-in the chat) switches and remembers the choice in `~/.taw/ui.json`; `--lang en` on any command applies to
-that run only, and `TAW_LANG=en|zh` wins over the saved choice. With none of these, TAW follows the system
-locale (`LANG`): Chinese for `zh_*`, English otherwise. The page has its own selector at the bottom of the
-sidebar: it is kept in the browser, follows the browser's language on the first visit, and makes the
-server answer that page in the same language. The language the model answers in is separate: it follows
-the language of each question.
+</details>
 
-### Commands
+<details>
+<summary><b>Language</b></summary>
 
-Most terminal commands also run straight from the shell: `taw init`, `taw doctor`, `taw config show`,
-`taw task list|show`, `taw artifact show`, `taw capsule pack|verify|rerun`, `taw tools`, `taw mcp`,
-`taw skills`, `taw executor`, `taw shell run`, `taw browser check`, `taw agents`, `taw media inspect`,
-`taw serve`, `taw -c` and more; `taw --help` lists them all.
+In the terminal, `taw lang zh` (or `/lang zh` in the chat) switches and remembers the choice in
+`~/.taw/ui.json`; `--lang en` on any command applies to that run only, and `TAW_LANG=en|zh` wins over the
+saved choice. With none of these, TAW follows the system locale (`LANG`): Chinese for `zh_*`, English
+otherwise. The page has its own selector at the bottom of the sidebar: it is kept in the browser, follows
+the browser's language on the first visit, and makes the server answer that page in the same language.
+The language the model answers in is separate: it follows the language of each question.
 
-### Teams and organizations
+</details>
+
+<details>
+<summary><b>All commands</b></summary>
+
+Most terminal chat commands also run straight from the shell. `taw --help` lists them all:
+
+```text
+conversation  taw · taw -c (continue the latest chat) · taw -p QUESTION · taw --resume TASK
+setup         taw init · taw doctor · taw probe [MODEL…] · taw config [show] · taw serve
+              taw version · taw lang [en|zh]
+tasks         taw task list | show | run | resume · taw ask QUESTION… · taw artifact show
+              taw capsule pack TASK [PATH] | verify PATH | rerun MODEL PATH
+file changes  taw action list | show | approve | reject | rollback ID
+models, tools taw models · taw tools · taw provider list | add | detect | save | use | show | remove
+              taw mcp status | add | add-readonly | remove
+memory        taw memory list | add | approve | reject | forget
+skills        taw skills list | yes | no | undo | on | off · taw packs · taw instructions · taw files
+controlled    taw executor · taw shell run · taw browser check URL · taw agents run "A | B"
+              taw media inspect FILE
+enterprise    taw enterprise status | decide | token | audit export | audit verify
+```
+
+</details>
+
+<details>
+<summary><b>Teams and organizations</b></summary>
 
 For a team, put an `enterprise.json` in `~/.taw`. Without the file nothing changes. With it:
 
@@ -372,19 +446,40 @@ For a team, put an `enterprise.json` in `~/.taw`. Without the file nothing chang
   registers it when the person may `pack:register` and the policy lists the industry in
   `allowed_industries`.
 
+</details>
+
 ## Contributing
 
-Offline checks: `uv run pytest tests_public` (also run by CI) drives the real runtime with a scripted
-model, with no API key and no network. They cover these rules: file changes and external calls wait for
-approval, an approval is bound to one nonce, reads and writes stay in the workspace, untrusted text
-cannot close its fence, a bounded budget stops a run, the audit chain catches edits, and the API needs
-its token.
+Issues and pull requests are welcome. To get a working setup:
+
+```bash
+uv sync --all-extras                       # everything CI type-checks
+uv run pytest tests_public                 # offline: a scripted model, no API key, no network, seconds
+```
+
+Before you open a pull request, run what CI runs:
+
+```bash
+uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run python scripts/check_size.py && uv run pytest tests_public
+```
+
+House rules:
+
+- **Keep files small.** At most 300 lines per file and 50 per function; CI checks this with
+  `scripts/check_size.py`. Split by responsibility (`x.py` + `x_support.py`), not into fragments that
+  call back into each other.
+- **Keep rules out of the framework.** `domain/` imports no LangGraph, model SDK or web stack (Pydantic
+  only).
+- **Every safety rule has an offline test.** `tests_public/` drives the real runtime with a scripted
+  model: approvals, the workspace boundary, untrusted-text fences, budgets, the audit chain, the API token.
+  A change to one of those rules comes with a test that fails without it.
+- **Every user-facing string is bilingual**, written as `t("English", "中文")` (`taw/i18n.py`;
+  `web/src/i18n.ts` on the page). Prompts sent to the model stay in English.
 
 The page is a Vue 3 + Vite + TypeScript app in `web/`. Its build is committed under
 `src/taw/web/static/`, so running TAW needs no Node. To change it: `cd web && npm ci && npm run build`
-(`npm run dev` serves it with the API forwarded to `taw-api` on port 8000), then restart `taw-api`.
-
-The container image runs the task API; see the header of the [`Dockerfile`](Dockerfile).
+(`npm run dev` serves it with the API forwarded to `taw-api` on port 8000), then commit the rebuilt files;
+CI fails if they are stale.
 
 ## Security
 
@@ -394,8 +489,8 @@ security bug. Please report one privately through
 rather than in a public issue. Other bugs and ideas are welcome as
 [issues](https://github.com/JackZeng1057/trustworthy-agent-workspace/issues).
 
-## History
+## License and history
 
-This Python implementation (formerly TAW-Py) replaced the TypeScript TAW 1.0 on 2026-11-13. The
-TypeScript version is not published. Settings are named `TAW_*`
-(the old `TAW_PY_*` names still work) and data lives in `~/.taw`.
+Apache-2.0. This Python implementation (formerly TAW-Py) replaced the TypeScript TAW 1.0 on 2026-11-13;
+the TypeScript version is not published. Settings are named `TAW_*` (the old `TAW_PY_*` names still work)
+and data lives in `~/.taw`.
