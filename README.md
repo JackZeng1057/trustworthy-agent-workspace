@@ -1,6 +1,6 @@
 # TAW — Trustworthy Agent Workspace
 
-**A local AI agent for your code and documents: it uses far fewer tokens, changes nothing without
+**A local AI agent for your code and documents: it uses fewer tokens, changes nothing without
 your OK, and works with the model you choose.**
 
 You point TAW at a folder. It reads, searches, answers and proposes changes there, from the terminal
