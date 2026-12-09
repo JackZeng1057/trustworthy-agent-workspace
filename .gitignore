@@ -35,6 +35,7 @@ config.env
 # Development documents stay on this machine (design.md, docs/); only README.md is published.
 *.md
 !README.md
+!README.zh-CN.md
 /docs/
 
 # Front-end dependencies (web/, design.md 5.24); the built page in src/taw/web/static/ is committed.

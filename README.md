@@ -3,6 +3,8 @@
 **A local AI agent for your code and documents. It proposes, you approve. Its citations are checked.
 Bring any model.**
 
+**English** · [简体中文](README.zh-CN.md)
+
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
 ![Status: alpha](https://img.shields.io/badge/status-alpha%200.1.0-orange.svg)
