@@ -3,9 +3,9 @@
 **A local AI agent for your code and documents. It proposes, you approve. Its citations are checked.
 Bring any model.**
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](https://github.com/JackZeng1057/trustworthy-agent-workspace/blob/master/README.zh-CN.md)
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/JackZeng1057/trustworthy-agent-workspace/blob/master/LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
 ![Status: alpha](https://img.shields.io/badge/status-alpha%200.1.0-orange.svg)
 
@@ -15,7 +15,7 @@ API key: no account, no hosted service, and everything it keeps stays in `~/.taw
 
 The terminal and the page speak English and Simplified Chinese (`taw lang en|zh`).
 
-![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "Approve and write" is clicked.](media/approval.png)
+![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "Approve and write" is clicked.](https://raw.githubusercontent.com/JackZeng1057/trustworthy-agent-workspace/master/media/approval.png)
 
 **Contents:** [Why TAW](#why-taw) · [Is it for you?](#is-it-for-you) · [Quick start](#quick-start) ·
 [First five minutes](#your-first-five-minutes) · [Common commands](#common-commands) ·
@@ -286,7 +286,7 @@ A citation of a file the conversation never opened counts as failed: the model h
 answer again, so a guess about a file's contents does not reach you as fact. Lines it did not read in a
 file it did open are only noted, since an earlier turn may have shown them.
 
-![The finished answer: each path:line it cites was checked against the file ("Citations: all 7 match"), with the run's model calls, tokens and cache hits underneath.](media/answer.png)
+![The finished answer: each path:line it cites was checked against the file ("Citations: all 7 match"), with the run's model calls, tokens and cache hits underneath.](https://raw.githubusercontent.com/JackZeng1057/trustworthy-agent-workspace/master/media/answer.png)
 
 </details>
 
@@ -449,7 +449,7 @@ off.
 "Providers"). They are written to `~/.taw/mcp.json` and `~/.taw/provider.env` (never to the key file
 `~/.taw/config.env`) and take effect without a restart; `TAW_WEB_CONFIG=off` turns that off. Off
 loopback, `taw-api` requires `TAW_API_TOKEN`, and the page then asks for it. The container image runs the
-task API; see the header of the [`Dockerfile`](Dockerfile).
+task API; see the header of the [`Dockerfile`](https://github.com/JackZeng1057/trustworthy-agent-workspace/blob/master/Dockerfile).
 
 </details>
 
