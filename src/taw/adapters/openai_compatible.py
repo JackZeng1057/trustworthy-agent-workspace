@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from openai import OpenAI
 
+from taw.adapters.cache_marks import mark_cache, marks_cache
 from taw.adapters.provider_files import DocumentUploads, uploads_documents
 from taw.adapters.provider_quirks import (
     REASONING,
@@ -60,6 +61,7 @@ class OpenAICompatibleModel:
         self._context_limit = context_limit_tokens
         self._limit_key = output_limit_key(base_url)  # OpenAI's reasoning models refuse max_tokens
         self._extra = thinking_options(base_url, thinking)  # TAW_THINKING, in this maker's words
+        self._marks = marks_cache(base_url, model)  # 百炼's explicit cache (cache_marks)
 
     @property
     def model_id(self) -> str:
@@ -84,13 +86,14 @@ class OpenAICompatibleModel:
         return kwargs
 
     def wire_messages(self, messages: Sequence[Message]) -> list[dict[str, Any]]:
-        """Messages as sent; a PDF goes inline, or by file id where the provider needs that."""
+        """Messages as sent; a PDF goes inline, or by file id where the provider needs that;
+        on 百炼 the cache marks go on last (cache_marks)."""
         wired = [to_wire(message) for message in messages]
         if self._uploads:
             for wire in wired:
                 if isinstance(wire["content"], list):
                     wire["content"] = [self._by_id(part) for part in wire["content"]]
-        return wired
+        return mark_cache(wired) if self._marks else wired
 
     def _by_id(self, part: dict[str, Any]) -> dict[str, Any]:
         """Each part uploads its own data: two PDFs with one file name are two documents."""
