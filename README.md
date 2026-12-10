@@ -18,7 +18,8 @@ The terminal and the page speak English and Simplified Chinese (`taw lang en|zh`
 ![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "Approve and write" is clicked.](media/approval.png)
 
 **Contents:** [Why TAW](#why-taw) · [Is it for you?](#is-it-for-you) · [Quick start](#quick-start) ·
-[First five minutes](#your-first-five-minutes) · [Measured results](#measured-not-claimed) ·
+[First five minutes](#your-first-five-minutes) · [Common commands](#common-commands) ·
+[Measured results](#measured-not-claimed) ·
 [How it works](#how-it-works) · [Guide](#guide) · [Contributing](#contributing) · [Security](#security)
 
 ## Why TAW
@@ -58,13 +59,25 @@ Needs Python 3.12+. Node is not needed: the web page ships prebuilt.
 ```bash
 git clone https://github.com/JackZeng1057/trustworthy-agent-workspace.git
 cd trustworthy-agent-workspace
-uv sync --extra api --extra mcp            # add --extra models for local embedding/reranking
+uv sync --extra all                         # terminal chat + web page + MCP (recommended)
 ```
+
+Only want one of the two? Install just that part:
+
+| You want | uv | pip |
+|---|---|---|
+| Terminal chat and web page (with MCP) | `uv sync --extra all` | `pip install -e ".[all]"` |
+| Terminal chat only | `uv sync --extra cli` | `pip install -e ".[cli]"` |
+| Web page only | `uv sync --extra web` | `pip install -e ".[web]"` |
+
+The agent itself is the same in all three; the parts differ by a few MB. Without a part, every other
+`taw` command still works (`taw -p`, `taw provider`, …), and the missing one prints the line that adds it.
+Add `--extra mcp` to `cli` or `web` for MCP servers, and `--extra models` for local embedding/reranking.
 
 No [uv](https://docs.astral.sh/uv/)? Plain pip works too; then drop `uv run` from the commands below:
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e ".[api,mcp]"
+python3 -m venv .venv && .venv/bin/pip install -e ".[all]"
 source .venv/bin/activate
 ```
 
@@ -85,8 +98,11 @@ Run `uv run taw probe` first: a few small real calls (about 10k tokens) check th
 ```bash
 uv run taw --workspace path/to/project     # terminal chat: Tab completion, /help
 uv run taw -p "Where is the retry logic?" --workspace path/to/project   # one question, one answer
-TAW_WORKSPACES=$PWD uv run taw-api         # web page at http://127.0.0.1:8000/, task API beside it
+TAW_WORKSPACES=$PWD uv run taw serve       # web page at http://127.0.0.1:8000/, task API beside it
 ```
+
+`taw serve` and `taw-api` are the same thing. `TAW_WORKSPACES` lists the folders the page may work in
+(several are joined with `:`).
 
 ## Your first five minutes
 
@@ -100,6 +116,49 @@ TAW_WORKSPACES=$PWD uv run taw-api         # web page at http://127.0.0.1:8000/,
    Both are picked up in the next task.
 5. **Script it.** `taw -p "..." --json` prints the answer, status, error, task id and token counts as JSON.
    `--expect`, `--min-chars` and `--json-keys` make it fail when the answer lacks what you need.
+
+## Common commands
+
+The commands you will use most. In the terminal chat they start with `/`; many also run straight from
+the shell as `taw …`. `/help` in the chat and `taw --help` list everything, and so does
+[All commands](#guide) under the guide.
+
+**From the shell**
+
+| Command | What it does |
+|---|---|
+| `taw` | Start the terminal chat in the current folder (`--workspace PATH` for another one) |
+| `taw -c` | Continue the latest chat |
+| `taw -p "QUESTION"` | Ask one question and print the answer; add `--json` for scripts |
+| `taw serve` | Open the web page at `http://127.0.0.1:8000/` |
+| `taw provider add` | Connect a model: paste a key, TAW recognises the provider and picks a model |
+| `taw provider list` / `use NAME` | List saved providers / switch to one |
+| `taw config` | Show where each model setting comes from (the key itself is never printed) |
+| `taw doctor` | Check the setup: model, key, workspace and optional parts |
+| `taw probe` | A few small real calls (about 10k tokens) to check that a provider works |
+| `taw mcp add NAME COMMAND [ARGS…]` | Add an MCP server; `add-readonly` for one that only reads, `remove NAME` to drop it |
+| `taw action list` / `rollback ID` | List the file changes TAW wrote / undo one |
+| `taw lang zh` | Switch the interface to Chinese (`en` for English) |
+
+**In the terminal chat**
+
+| Command | What it does |
+|---|---|
+| `/work TASK` | Do a task that changes files; by default each change waits for your approval |
+| `/research TASK` · `/docs TASK` | Look something up with sources · write documentation |
+| `/permissions observe\|propose\|execute-safe` | Read only · every change needs approval (default) · new plain documents are written directly, everything else still waits |
+| `/actions` · `/rollback ID` | List the file changes · undo one |
+| `/model` · `/model NAME` · `/model auto` | Show models and their results · pin one · let TAW choose again |
+| `/provider` · `/provider use NAME` | Show saved providers · switch provider |
+| `/attach PATH` | Send a file (text or image) with the next question |
+| `/memory` · `/remember TEXT` · `/forget ID` | What TAW remembers · add a note · drop one |
+| `/skills` · `/instructions` | Skills in use · the project rules every task carries |
+| `/mcp` · `/tools` | MCP servers and their state · every tool the agent can use |
+| `/chats` · `/switch N` · `/new` | Saved chats (shared with the page) · open one · start fresh |
+| `/workspace PATH` | Change the folder TAW works in (`/workspace off` for none) |
+| `/context` · `/status` | How full the context is · what this session has used |
+| `/good` · `/bad` | Rate the last answer; it steers which model is picked next time |
+| `/help` · `/exit` | Every command · leave |
 
 ## Measured, not claimed
 

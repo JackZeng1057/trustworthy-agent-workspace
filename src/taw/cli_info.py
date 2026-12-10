@@ -26,7 +26,7 @@ from taw.chat_computer import computer
 from taw.chat_provider import shell as provider_shell
 from taw.chat_session import Session
 from taw.chat_skills import show_rules, show_skills
-from taw.chat_tools import doctor, files, mcp, tools
+from taw.chat_tools import doctor, edit_mcp, files, mcp, saved_servers, tools
 from taw.cli_probe import probe
 from taw.first_run import unconfigured_doctor
 from taw.i18n import t
@@ -148,7 +148,12 @@ def _executor(argv: list[str]) -> int:
 def _config(argv: list[str]) -> int:
     """`taw config [show]`: where each provider setting comes from. Never prints the key."""
     if argv not in ([], ["show"]):
-        raise SystemExit("usage: taw config [show]  (the key is set on the Provider page)")
+        raise SystemExit(
+            t(
+                "usage: taw config [show]  (to set a key or model: taw provider add)",
+                "用法：taw config [show]（设置密钥或模型：taw provider add）",
+            )
+        )
     saved = read_overlay()
     fixed = set(overridden())
     there = t("exists", "有") if saved else t("not yet", "还没有")
@@ -215,6 +220,33 @@ def _doctor(argv: list[str]) -> int:
         return 2
 
 
+def _mcp(argv: list[str]) -> int:
+    """`taw mcp …`; before a model is set up it still edits mcp.json, and starts nothing."""
+    try:
+        return slash(mcp, drop=("status",))(argv)
+    except ProviderConfigError:
+        pass
+    words = split_workspace(argv)[0]
+    words = words[1:] if words[:1] == ["status"] else words
+    problem = edit_mcp(words) if words else None
+    if problem:
+        print(in_shell_words(problem), file=sys.stderr)
+        return 2
+    idle = t(
+        "not started: no model set up yet (taw provider add)",
+        "没有启动：还没配置模型（taw provider add）",
+    )
+    lines = saved_servers(idle) or [t("  None yet.", "  还没有。")]
+    print(
+        t(
+            f"MCP servers (settings file {config_path()}):",
+            f"MCP 服务（配置文件 {config_path()}）：",
+        )
+    )
+    print("\n".join(lines))
+    return 0
+
+
 def _version(argv: list[str]) -> int:
     print(f"taw {metadata.version('taw')}")
     return 0
@@ -222,7 +254,7 @@ def _version(argv: list[str]) -> int:
 
 def _serve(argv: list[str]) -> int:
     """`taw serve`: the task API and web page (same as `taw-api`)."""
-    from taw.api import main as serve  # noqa: PLC0415  (api extra; only when serving)
+    from taw.serve import main as serve  # noqa: PLC0415  (only when serving)
 
     serve()
     return 0
@@ -233,7 +265,7 @@ INFO: dict[str, Handler] = {
     "probe": probe,
     "provider": provider_shell,
     "tools": slash(tools, drop=("list",)),
-    "mcp": slash(mcp, drop=("status",)),
+    "mcp": _mcp,
     "skills": slash(show_skills, drop=("list",)),
     "packs": slash(show_skills, drop=("list",)),
     "instructions": slash(show_rules),

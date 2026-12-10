@@ -8,9 +8,17 @@ Ported from TAW's interactive commands. Everything here reads local state only;
 from __future__ import annotations
 
 import shlex
+from importlib.util import find_spec
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from taw.adapters.mcp_config import McpConfigRefused, config_path, put_server, remove_server
+from taw.adapters.mcp_config import (
+    McpConfigRefused,
+    config_path,
+    put_server,
+    read_servers,
+    remove_server,
+)
 from taw.adapters.workspace import Workspace
 from taw.chat_doctor import doctor
 from taw.domain.tools import ToolFailure
@@ -19,7 +27,7 @@ from taw.i18n import t
 if TYPE_CHECKING:
     from taw.chat_session import Session
 
-__all__ = ["clear", "doctor", "files", "mcp", "tools"]
+__all__ = ["clear", "doctor", "edit_mcp", "files", "mcp", "saved_servers", "tools"]
 FILES_SHOWN = 50
 
 
@@ -27,6 +35,13 @@ def _mcp_usage() -> str:
     return t(
         "Usage: /mcp · /mcp add NAME COMMAND [ARGS…] · /mcp add-readonly … · /mcp remove NAME",
         "用法：/mcp · /mcp add 名字 命令 [参数…] · /mcp add-readonly … · /mcp remove 名字",
+    )
+
+
+def _none_yet() -> str:
+    return t(
+        "  None yet. Add one with /mcp add NAME COMMAND [ARGS…].",
+        "  还没有。用 /mcp add 名字 命令 [参数…] 添加。",
     )
 
 
@@ -98,32 +113,62 @@ def mcp(session: Session, arg: str) -> None:
     if not words:
         _mcp_status(session)
         return
-    try:
-        if words[0] in {"add", "add-readonly"} and len(words) >= 3:
-            put_server(words[1], words[2], words[3:], words[0] == "add-readonly")
-        elif words[0] == "remove" and len(words) == 2:
-            remove_server(words[1])
-        else:
-            session.say(_mcp_usage(), "red")
-            return
-    except McpConfigRefused as error:
-        session.say(t(f"Not changed: {error}", f"没改成：{error}"), "red")
+    problem = edit_mcp(words)
+    if problem:
+        session.say(problem, "red")
         return
     session.runtime.reload_mcp()
     _mcp_status(session)
+
+
+def edit_mcp(words: list[str]) -> str | None:
+    """Apply `add|add-readonly NAME COMMAND [ARGS…]` or `remove NAME` to mcp.json; why not, if not.
+
+    Needs no model, so `taw mcp add` also works before a provider is set up.
+    """
+    try:
+        if words[:1] in (["add"], ["add-readonly"]) and len(words) >= 3:
+            put_server(words[1], words[2], words[3:], words[0] == "add-readonly")
+        elif words[:1] == ["remove"] and len(words) == 2:
+            remove_server(words[1])
+        else:
+            return _mcp_usage()
+    except McpConfigRefused as error:
+        return t(f"Not changed: {error}", f"没改成：{error}")
+    return None
+
+
+def _kind(read_only: object) -> str:
+    return t("read-only", "只读") if read_only else t("may have side effects", "可能有副作用")
+
+
+def saved_servers(reason: str | None = None) -> list[str]:
+    """Servers written in mcp.json but not running, one line each with why."""
+    if reason is None:
+        reason = (
+            t(
+                'not started: the MCP package is not installed (pip install "taw[mcp]")',
+                '没有启动：没装 MCP 组件（pip install "taw[mcp]"）',
+            )
+            if find_spec("mcp") is None
+            else t("not started", "没有启动")
+        )
+    return [
+        f"  {name}  {Path(str(spec.get('command', ''))).name} · {_kind(spec.get('read_only'))}"
+        f" · {reason}"
+        for name, spec in read_servers().items()
+    ]
 
 
 def _mcp_status(session: Session) -> None:
     servers = session.runtime.mcp.servers if session.runtime.mcp else {}
     path = config_path()
     session.say(t(f"MCP servers (settings file {path}):", f"MCP 服务（配置文件 {path}）："), "dim")
-    if not servers:
-        session.say(
-            t(
-                "  None yet. Add one with /mcp add NAME COMMAND [ARGS…].",
-                "  还没有。用 /mcp add 名字 命令 [参数…] 添加。",
-            )
-        )
+    idle = [] if servers else saved_servers()
+    for line in idle:
+        session.say(line, "amber")
+    if not servers and not idle:
+        session.say(_none_yet())
     for name, info in servers.items():
         error, n = info.get("error"), len(info.get("tools") or [])
         state = (
@@ -131,12 +176,7 @@ def _mcp_status(session: Session) -> None:
             if error
             else t(f"{n} tools", f"{n} 个工具")
         )
-        kind = (
-            t("read-only", "只读")
-            if info.get("read_only")
-            else t("may have side effects", "可能有副作用")
-        )
-        session.say(f"  {name}  {info['command']} · {kind} · {state}")
+        session.say(f"  {name}  {info['command']} · {_kind(info.get('read_only'))} · {state}")
     session.say(_mcp_usage(), "dim")
 
 

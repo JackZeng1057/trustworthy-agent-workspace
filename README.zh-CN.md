@@ -16,7 +16,7 @@
 ![网页上的一次真实运行：智能体提议修改 invoice/totals.py 后停下等待，点"批准并写入"之前，什么都不会写进文件。](media/approval.png)
 
 **目录：** [为什么选 TAW](#为什么选-taw) · [适合谁](#适合谁) · [快速上手](#快速上手) ·
-[前五分钟](#前五分钟) · [实测数据](#实测数据) · [工作原理](#工作原理) · [使用指南](#使用指南) ·
+[前五分钟](#前五分钟) · [常用命令](#常用命令) · [实测数据](#实测数据) · [工作原理](#工作原理) · [使用指南](#使用指南) ·
 [参与贡献](#参与贡献) · [安全](#安全)
 
 ## 为什么选 TAW
@@ -54,13 +54,24 @@
 ```bash
 git clone https://github.com/JackZeng1057/trustworthy-agent-workspace.git
 cd trustworthy-agent-workspace
-uv sync --extra api --extra mcp            # 需要本地向量检索/重排序时再加 --extra models
+uv sync --extra all                         # 终端对话 + 网页 + MCP（推荐）
 ```
+
+只想要其中一个？只装那一部分：
+
+| 你想要 | 用 uv | 用 pip |
+|---|---|---|
+| 终端对话和网页（含 MCP） | `uv sync --extra all` | `pip install -e ".[all]"` |
+| 只要终端对话 | `uv sync --extra cli` | `pip install -e ".[cli]"` |
+| 只要网页 | `uv sync --extra web` | `pip install -e ".[web]"` |
+
+三种装法里智能体本身完全一样，差别只有几 MB。没装的那部分不影响其他 `taw` 命令（`taw -p`、`taw provider` 等照常能用），用到它时会提示一行安装命令。
+`cli` 或 `web` 想接 MCP 服务就再加 `--extra mcp`；需要本地向量检索/重排序再加 `--extra models`。
 
 没有 [uv](https://docs.astral.sh/uv/)？用普通的 pip 也行，下面的命令去掉 `uv run` 即可：
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e ".[api,mcp]"
+python3 -m venv .venv && .venv/bin/pip install -e ".[all]"
 source .venv/bin/activate
 ```
 
@@ -79,8 +90,10 @@ uv run taw doctor                          # 显示当前模型、密钥来源�
 ```bash
 uv run taw --workspace path/to/project     # 终端对话：支持 Tab 补全，/help 看帮助
 uv run taw -p "重试逻辑在哪里？" --workspace path/to/project   # 问一个问题，拿一个答案
-TAW_WORKSPACES=$PWD uv run taw-api         # 网页在 http://127.0.0.1:8000/，任务接口在同一处
+TAW_WORKSPACES=$PWD uv run taw serve       # 网页在 http://127.0.0.1:8000/，任务接口在同一处
 ```
+
+`taw serve` 和 `taw-api` 是同一个东西。`TAW_WORKSPACES` 写网页可以操作的文件夹（多个用 `:` 隔开）。
 
 ## 前五分钟
 
@@ -90,6 +103,47 @@ TAW_WORKSPACES=$PWD uv run taw-api         # 网页在 http://127.0.0.1:8000/，
 4. **教它你的项目。** 把规则写进 `AGENTS.md`，或者把操作手册放到 `.agent/skills/<名字>/SKILL.md`。下一个任务就会用上。
 5. **用脚本调用。** `taw -p "..." --json` 以 JSON 输出答案、状态、错误、任务编号和 Token 用量。
    `--expect`、`--min-chars`、`--json-keys` 可以在答案缺了你要的内容时让命令返回失败。
+
+## 常用命令
+
+最常用的命令都在这里。终端对话里的命令以 `/` 开头；很多也能直接在 shell 里用 `taw …` 运行。对话里输入 `/help`、或运行 `taw --help` 能看到全部命令，[使用指南](#使用指南)里的"全部命令"也有完整列表。
+
+**在 shell 里**
+
+| 命令 | 做什么 |
+|---|---|
+| `taw` | 在当前文件夹打开终端对话（换文件夹用 `--workspace 路径`） |
+| `taw -c` | 接着上一次的对话 |
+| `taw -p "问题"` | 问一个问题、打印答案；脚本里加 `--json` |
+| `taw serve` | 打开网页 `http://127.0.0.1:8000/` |
+| `taw provider add` | 接入模型：粘贴密钥，自动认出服务商并选好模型 |
+| `taw provider list` / `use 名字` | 列出保存的服务商 / 切换到某一个 |
+| `taw config` | 查看每项模型设置来自哪里（不会显示密钥本身） |
+| `taw doctor` | 检查环境：模型、密钥、工作区和可选组件 |
+| `taw probe` | 发几次小的真实请求（约 1 万 Token），确认服务商能用 |
+| `taw mcp add 名字 命令 [参数…]` | 添加 MCP 服务；只读的用 `add-readonly`，删除用 `remove 名字` |
+| `taw action list` / `rollback 编号` | 查看 TAW 写入过的文件修改 / 撤销一处 |
+| `taw lang zh` | 界面切成中文（`en` 切回英文） |
+
+**在终端对话里**
+
+| 命令 | 做什么 |
+|---|---|
+| `/work 任务` | 做会改文件的任务；默认每处修改都等你批准 |
+| `/research 任务` · `/docs 任务` | 查证资料并给出处 · 写文档 |
+| `/permissions observe\|propose\|execute-safe` | 只读 · 每处修改都要批准（默认） · 新建纯文档直接写入，其他仍要批准 |
+| `/actions` · `/rollback 编号` | 看文件修改记录 · 撤销一处 |
+| `/model` · `/model 名字` · `/model auto` | 看模型和各自战绩 · 固定一个 · 交回自动选择 |
+| `/provider` · `/provider use 名字` | 看保存的服务商 · 切换服务商 |
+| `/attach 路径` | 下一个问题附带一个文件（文本或图片） |
+| `/memory` · `/remember 文本` · `/forget 编号` | 看记住了什么 · 记一句话 · 忘掉一条 |
+| `/skills` · `/instructions` | 正在用的技能 · 每个任务都会带上的项目规则 |
+| `/mcp` · `/tools` | MCP 服务及状态 · 智能体能用的全部工具 |
+| `/chats` · `/switch 序号` · `/new` | 保存的对话（和网页共用） · 打开一个 · 重新开始 |
+| `/workspace 路径` | 换工作的文件夹（`/workspace off` 不用文件夹） |
+| `/context` · `/status` | 上下文用了多少 · 本次会话用量 |
+| `/good` · `/bad` | 评价上一个回答，会影响以后自动选哪个模型 |
+| `/help` · `/exit` | 全部命令 · 退出 |
 
 ## 实测数据
 

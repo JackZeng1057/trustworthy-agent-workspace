@@ -11,9 +11,9 @@ WORKDIR /app
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never
 # Dependencies first, so source edits do not reinstall them.
 COPY pyproject.toml uv.lock README.md LICENSE ./
-RUN uv sync --frozen --no-dev --extra api --extra mcp --no-install-project
+RUN uv sync --frozen --no-dev --extra web --extra mcp --no-install-project
 COPY src ./src
-RUN uv sync --frozen --no-dev --extra api --extra mcp --no-editable
+RUN uv sync --frozen --no-dev --extra web --extra mcp --no-editable
 
 FROM python:3.13-slim
 RUN useradd --create-home --uid 10001 taw \

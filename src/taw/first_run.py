@@ -1,4 +1,5 @@
-"""What to tell someone whose model is not set up yet, instead of a traceback."""
+"""What to tell someone whose model is not set up yet, or whose install lacks a part, instead of
+a traceback."""
 
 from __future__ import annotations
 
@@ -57,3 +58,23 @@ def unconfigured_doctor(error: ProviderConfigError) -> str:
     width = 10 if lang() == "zh" else 13
     lines += [f"  {label:<{width}} {value}" for label, value in rows]
     return "\n".join([*lines, "", explain(error)])
+
+
+def missing_part(part: str) -> str:
+    """The install has no terminal chat (`cli`) or no web page (`web`): how to add it."""
+    if part == "cli":
+        what = t("The terminal chat is not installed", "没有安装终端对话")
+        rest = t(
+            "Every other taw command (taw -p, taw provider, taw serve …) works without it.",
+            "其他 taw 命令（taw -p、taw provider、taw serve 等）不装它也能用。",
+        )
+    else:
+        what = t("The web page is not installed", "没有安装网页")
+        rest = t(
+            "The terminal works without it.",
+            "终端不装它也能用。",
+        )
+    return t(
+        f'{what}. Add it with:\n  pip install "taw[{part}]"    (or "taw[all]" for both)\n{rest}',
+        f'{what}。这样装上：\n  pip install "taw[{part}]"    （或 "taw[all]" 两个都装）\n{rest}',
+    )

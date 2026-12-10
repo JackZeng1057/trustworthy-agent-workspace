@@ -1,4 +1,4 @@
-"""Task API (design.md 5.4): FastAPI over the same runtime as the CLI. Optional `api` extra.
+"""Task API (design.md 5.4): FastAPI over the same runtime as the CLI; installed by default.
 
 Safe by default: binds to loopback; any other address needs `TAW_API_TOKEN`.
 Workspaces must sit under a root listed in `TAW_WORKSPACES` (os.pathsep

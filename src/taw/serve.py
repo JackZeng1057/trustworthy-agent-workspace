@@ -4,14 +4,21 @@ from __future__ import annotations
 
 from taw.adapters.config import ProviderConfigError
 from taw.env import env
-from taw.first_run import explain
+from taw.first_run import explain, missing_part
 from taw.runtime import open_runtime
+
+WEB_PACKAGES = ("fastapi", "starlette", "uvicorn")
 
 
 def main() -> None:
-    import uvicorn  # noqa: PLC0415  (api extra; imported only when serving)
+    try:
+        import uvicorn  # noqa: PLC0415  (the `web` extra; imported only when serving)
 
-    from taw.api import LOOPBACK, ApiSettings, create_app  # noqa: PLC0415  (api imports this)
+        from taw.api import LOOPBACK, ApiSettings, create_app  # noqa: PLC0415  (api imports this)
+    except ModuleNotFoundError as error:
+        if error.name not in WEB_PACKAGES:
+            raise
+        raise SystemExit(missing_part("web")) from None
 
     settings = ApiSettings.from_env()
     host = env("API_HOST", "127.0.0.1")

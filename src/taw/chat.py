@@ -13,14 +13,11 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TextIO
-
-from prompt_toolkit.formatted_text import StyleAndTextTuples
+from typing import TYPE_CHECKING, TextIO
 
 from taw.chat_actions import autonomy_label, default_autonomy, review
 from taw.chat_chats import record
 from taw.chat_commands import command as run_command
-from taw.chat_input import hint, make_reader
 from taw.chat_memory import default_memory, review_memory
 from taw.chat_models import auto_label
 from taw.chat_run import watched
@@ -38,10 +35,14 @@ from taw.domain.attachments import Attachment
 from taw.domain.contract import TaskContract, Turn, make_contract, next_history
 from taw.domain.events import Event
 from taw.domain.skills import Mode
+from taw.first_run import missing_part
 from taw.harness.graph import RunResult, resume_task, run_contract
 from taw.i18n import t
 from taw.runtime import Runtime
 from taw.runtime_settings import home_dir
+
+if TYPE_CHECKING:
+    from prompt_toolkit.formatted_text import StyleAndTextTuples
 
 COUNTER_KEYS = ("model_calls", "tool_calls", "input_tokens", "cached_input_tokens", "output_tokens")
 
@@ -198,7 +199,20 @@ class ChatSession:
         )
         if self.files:
             facts += t(f" · attachments {len(self.files)}", f" · 附件 {len(self.files)}")
+        from taw.chat_input import hint  # noqa: PLC0415  (the `cli` extra; the reader is open)
+
         return [("class:bottom-toolbar.key", facts), ("", f"\n {hint()}")]
+
+
+def _terminal_reader(session: ChatSession) -> Callable[[str], str]:
+    """The line editor; an install without the `cli` extra is told how to add it."""
+    try:
+        from taw.chat_input import make_reader  # noqa: PLC0415  (the `cli` extra)
+    except ModuleNotFoundError as error:
+        if error.name != "prompt_toolkit":
+            raise
+        raise SystemExit(missing_part("cli")) from None
+    return make_reader(home_dir(), session.toolbar, lambda: session.workspace)
 
 
 def chat(
@@ -209,7 +223,7 @@ def chat(
 ) -> int:
     """The conversation loop; `first` is a slash command run before the first prompt."""
     session = ChatSession(runtime, workspace)
-    read = read or make_reader(home_dir(), session.toolbar, lambda: session.workspace)
+    read = read or _terminal_reader(session)
     session.read = read
     session.say(render_welcome(_facts(runtime, workspace), session.color))
     if first and not run_command(session, first):

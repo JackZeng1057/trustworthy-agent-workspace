@@ -2592,11 +2592,16 @@ dependencies = [
     { name = "langgraph-checkpoint-sqlite" },
     { name = "numpy" },
     { name = "openai" },
-    { name = "prompt-toolkit" },
     { name = "pydantic" },
 ]
 
 [package.optional-dependencies]
+all = [
+    { name = "fastapi" },
+    { name = "mcp" },
+    { name = "prompt-toolkit" },
+    { name = "uvicorn" },
+]
 anthropic = [
     { name = "anthropic" },
 ]
@@ -2604,11 +2609,18 @@ api = [
     { name = "fastapi" },
     { name = "uvicorn" },
 ]
+cli = [
+    { name = "prompt-toolkit" },
+]
 mcp = [
     { name = "mcp" },
 ]
 models = [
     { name = "fastembed" },
+]
+web = [
+    { name = "fastapi" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -2628,7 +2640,7 @@ eval = [
 requires-dist = [
     { name = "anthropic", marker = "extra == 'anthropic'", specifier = "==2.3.0" },
     { name = "faiss-cpu", specifier = "==1.15.1" },
-    { name = "fastapi", marker = "extra == 'api'", specifier = "==0.162.0" },
+    { name = "fastapi", marker = "extra == 'web'", specifier = "==0.162.0" },
     { name = "fastembed", marker = "extra == 'models'", specifier = "==0.9.1" },
     { name = "langchain-core", specifier = ">=1.7,<2" },
     { name = "langgraph", specifier = ">=1.2,<2" },
@@ -2636,11 +2648,13 @@ requires-dist = [
     { name = "mcp", marker = "extra == 'mcp'", specifier = "==2.3.0" },
     { name = "numpy", specifier = ">=2,<3" },
     { name = "openai", specifier = ">=3.40,<4" },
-    { name = "prompt-toolkit", specifier = "==3.0.53" },
+    { name = "prompt-toolkit", marker = "extra == 'cli'", specifier = "==3.0.53" },
     { name = "pydantic", specifier = ">=2.14,<3" },
-    { name = "uvicorn", marker = "extra == 'api'", specifier = "==0.54.0" },
+    { name = "taw", extras = ["cli", "web", "mcp"], marker = "extra == 'all'" },
+    { name = "taw", extras = ["web"], marker = "extra == 'api'" },
+    { name = "uvicorn", marker = "extra == 'web'", specifier = "==0.54.0" },
 ]
-provides-extras = ["models", "api", "mcp", "anthropic"]
+provides-extras = ["cli", "web", "all", "models", "api", "mcp", "anthropic"]
 
 [package.metadata.requires-dev]
 dev = [
