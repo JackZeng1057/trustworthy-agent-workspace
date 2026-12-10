@@ -15,7 +15,7 @@ API key: no account, no hosted service, and everything it keeps stays in `~/.taw
 
 The terminal and the page speak English and Simplified Chinese (`taw lang en|zh`).
 
-![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "批准并写入" ("Approve and write" in English) is clicked.](media/approval.png)
+![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "Approve and write" is clicked.](media/approval.png)
 
 **Contents:** [Why TAW](#why-taw) · [Is it for you?](#is-it-for-you) · [Quick start](#quick-start) ·
 [First five minutes](#your-first-five-minutes) · [Measured results](#measured-not-claimed) ·
@@ -227,7 +227,7 @@ A citation of a file the conversation never opened counts as failed: the model h
 answer again, so a guess about a file's contents does not reach you as fact. Lines it did not read in a
 file it did open are only noted, since an earlier turn may have shown them.
 
-![The finished answer: each path:line it cites was checked against the file ("引用核对：4 处都对上了", all 4 citations match), with the run's model calls, tokens and cache hits underneath.](media/answer.png)
+![The finished answer: each path:line it cites was checked against the file ("Citations: all 7 match"), with the run's model calls, tokens and cache hits underneath.](media/answer.png)
 
 </details>
 
