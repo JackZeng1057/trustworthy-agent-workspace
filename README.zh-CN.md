@@ -167,6 +167,32 @@ TAW_WORKSPACES=$PWD uv run taw serve       # 网页在 http://127.0.0.1:8000/，
 
 </details>
 
+### 和其他开源 Agent 比
+
+同一个模型、同样 17 个 SWE-bench Verified Mini 的 django 任务，按官方规则在本地评分。
+TAW 和普通 LangGraph 只能读代码；mini-swe-agent、Hermes 和 pi 还能用命令行。
+
+| 模型、日期 | TAW | 普通 LangGraph | [Hermes Agent](https://github.com/NousResearch/hermes-agent) 1.0 | [pi](https://github.com/earendil-works/pi) | [mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent) |
+| --- | --- | --- | --- | --- | --- |
+| DeepSeek flash，2026-12-09：解决数、每题平均花费 | **16/17**，1.46 美分 | 16/17，1.63 美分 | 没跑 | 没跑 | 14/17，1.75 美分 |
+| 通义千问 `qwen-plus`，2026-12-10：解决数 | 4/17 | 12/17 | 12/17 | 12/17 | 没跑 |
+| …… 每题平均花费 | **0.037 元** | 0.052 元 | 0.128 元 | 0.054 元 | |
+| …… 每解决一题的花费 | 0.159 元 | **0.074 元** | 0.182 元 | 0.076 元 | |
+| …… 命中缓存的输入占比 | **88.8%** | 53.3% | 37.4% | 63.8% | |
+
+<details>
+<summary>这次对比说明了什么，没说明什么</summary>
+
+- 用 `qwen-plus` 时 TAW 解决得最少。17 题里有 9 题，模型只描述了怎么修，没有提出修改，TAW 也把这当成完成。
+  现在 TAW 会把这种回答退回一次（0.1.0 之后的改动）。带着这个改动重跑这 9 题：8 题动手改了文件，5 题解决，之前是 0 题。
+  完整 17 题还没重跑；如果另外 8 题结果不变，TAW 大约是 9/17，仍然落后。
+- 用通义千问时，TAW 没命中缓存的输入最少，比其他几家少 55–83%，因为它会标记百炼的显式缓存。
+  但它调用模型的次数更多（中位数 12 次，其他几家 7–10 次），所以总输入比普通 LangGraph 和 pi 多。
+- Hermes 和 pi 运行时可以随意联网、读写文件。17 题里两家都没有联网。
+- 局限：17 题都来自同一个代码库，每个 Agent 只跑一轮，只用了两个模型。Hermes 是通用助手，不是专门写代码的 Agent。Hermes 和 pi 没用 DeepSeek 跑过。
+
+</details>
+
 ## 工作原理
 
 ```mermaid

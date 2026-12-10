@@ -58,6 +58,8 @@ class AgentState(TypedDict):
     # limit (design.md 9.38, 9.40); and how many empty cut-off replies were asked again.
     output_scale: NotRequired[int]
     cut_offs: NotRequired[int]
+    # A change was asked for and only described, so the answer went back once (unedited.py).
+    unedited_sent: NotRequired[bool]
     # The model a task was routed to, when a failed answer moved it on (escalation.py).
     escalated_from: NotRequired[str]
 

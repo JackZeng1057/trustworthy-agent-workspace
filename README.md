@@ -191,6 +191,35 @@ Real runs, same model and same tasks for both sides:
 
 </details>
 
+### Against other open-source agents
+
+Same model, same 17 django tasks of SWE-bench Verified Mini, graded locally by the official rules.
+TAW and plain LangGraph can only read the code; mini-swe-agent, Hermes and pi also have a shell.
+
+| Model, date | TAW | Plain LangGraph | [Hermes Agent](https://github.com/NousResearch/hermes-agent) 1.0 | [pi](https://github.com/earendil-works/pi) | [mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent) |
+| --- | --- | --- | --- | --- | --- |
+| DeepSeek flash, 2026-12-09: solved, average cost per task | **16/17**, 1.46 US¢ | 16/17, 1.63¢ | not run | not run | 14/17, 1.75¢ |
+| Qwen `qwen-plus`, 2026-12-10: solved | 4/17 | 12/17 | 12/17 | 12/17 | not run |
+| … average cost per task | **¥0.037** | ¥0.052 | ¥0.128 | ¥0.054 | |
+| … cost per solved task | ¥0.159 | **¥0.074** | ¥0.182 | ¥0.076 | |
+| … input served from cache | **88.8%** | 53.3% | 37.4% | 63.8% | |
+
+<details>
+<summary>What the comparison does and does not show</summary>
+
+- With `qwen-plus`, TAW solved the fewest tasks. In 9 of the 17 the model only described a fix and never
+  proposed one, and TAW accepted that answer as done. TAW now sends such an answer back once (after
+  0.1.0). Rerunning those 9 tasks with that change: 8 changed files and 5 were solved, against 0 before.
+  The full 17 have not been rerun. If the other 8 stay as they were, TAW would be at about 9/17, still behind.
+- TAW sent the least uncached input with Qwen, 55–83% less than the others, because it marks
+  百炼's explicit prompt cache. But it made more model calls (median 12 against 7–10), so its total
+  input was higher than plain LangGraph's and pi's.
+- Hermes and pi ran with full network and file access. Neither used the network in any of the 17 tasks.
+- Limits: 17 tasks from one repository, one run per agent, two models. Hermes is a general assistant,
+  not a coding agent. Hermes and pi were not run with DeepSeek.
+
+</details>
+
 ## How it works
 
 ```mermaid

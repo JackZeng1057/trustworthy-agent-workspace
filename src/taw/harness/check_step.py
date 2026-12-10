@@ -27,6 +27,7 @@ from taw.domain.messages import user
 from taw.domain.tools import ToolFailure
 from taw.harness.escalation import escalate
 from taw.harness.state import AgentState, RunDeps, contract_of
+from taw.harness.unedited import UNEDITED, asked_but_unedited, send_back
 from taw.tools.table_tool import AGGREGATE_TABLE
 
 MAX_CORRECTIONS = 1
@@ -50,6 +51,9 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         return _empty(state, deps)
     if _last_finish(deps, state["task_id"]) == "length":  # text, but not all of it
         return _cut_off(state, deps)
+    if asked_but_unedited(state, deps, contract):  # a change asked for, only described (9.79)
+        deps.store.append(state["task_id"], "answer.checked", _payload([UNEDITED], [], True, 0))
+        return send_back(state, deps)
     failures = check_output(answer, contract.output_checks) if contract.output_checks else []
     results = _citations(state, deps, contract, answer)
     hard = [r for r in results if r.problem in HARD_PROBLEMS]

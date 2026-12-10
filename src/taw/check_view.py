@@ -16,7 +16,10 @@ PROBLEMS = {
 }
 
 
-FAILURES = {"is empty": ("the answer is empty", "回答是空的")}
+FAILURES = {
+    "is empty": ("the answer is empty", "回答是空的"),
+    "proposed no change": ("no change was proposed", "没提出任何修改"),
+}
 
 
 def _said(table: Mapping[str, tuple[str, str]], key: str) -> str:
