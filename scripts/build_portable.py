@@ -1,11 +1,13 @@
 """Build a portable TAW: one zip with its own Python inside, for people who have none.
 
-    uv run python scripts/build_portable.py   # -> build/portable/taw-<version>-<os>.zip
+    uv run python scripts/build_portable.py              # this machine's platform
+    uv run python scripts/build_portable.py linux-x64    # or several, or `all`
+    # -> build/portable/taw-<version>-<platform>.zip
 
 Unzip it anywhere and run `taw/taw` (the terminal) or `taw/taw serve` (the web page).
-The zip holds a standalone CPython from uv, the versions pinned in uv.lock and TAW
-itself, with the `all` extra. It is built for the machine it runs on: macOS and
-Linux here; another platform needs its own run on that platform.
+The zip holds a standalone CPython (python-build-standalone), the versions pinned in
+uv.lock and TAW itself, with the `all` extra. Any platform below can be built from
+macOS or Linux; a build is started before zipping only where it can run here.
 """
 
 from __future__ import annotations
@@ -28,11 +30,22 @@ OUT = ROOT / "build" / "portable"
 PYTHON = "3.13"
 UV = os.environ.get("UV", "uv")
 RELEASES = "https://github.com/astral-sh/python-build-standalone/releases/download/{tag}/{file}"
-UV_NAMES = {
-    "macos": ("macos", "none"),
-    "linux": ("linux", "gnu"),
-    "arm64": "aarch64",
-    "x64": "x86_64",
+# platform: (uv's CPython key, wheel platform, oldest macOS faiss-cpu has wheels for, extras)
+TARGETS = {
+    "macos-arm64": ("macos-aarch64-none", "aarch64-apple-darwin", "14.0", "all"),
+    # No `mcp` on Intel Macs: it needs cryptography, which ships no Intel Mac wheels since
+    # 49.0, and the last that did (48.0.1) has known advisories.
+    "macos-x64": ("macos-x86_64-none", "x86_64-apple-darwin", "15.0", "cli,web"),
+    "linux-x64": ("linux-x86_64-gnu", "x86_64-manylinux_2_28", "", "all"),
+    "linux-arm64": ("linux-aarch64-gnu", "aarch64-manylinux_2_28", "", "all"),
+}
+NO_MCP = """Not in this build: MCP servers (outside tools). Everything else is here. For MCP,
+install TAW with Python instead: see the guide below.
+
+"""
+NEEDS = {
+    "macos": "macOS {macos} or later.",
+    "linux": "Linux with glibc 2.28 or later (Ubuntu 20.04+, Debian 10+, RHEL 8+).",
 }
 # Parts of the standard library TAW never uses: the GUI toolkit, its demos and tests.
 PRUNE = ("idlelib", "tkinter", "turtledemo", "test", "ensurepip", "lib2to3")
@@ -45,6 +58,7 @@ exec "$here/python/bin/python3" -I -c \\
 """
 
 README = """TAW {version} for {platform}, with its own Python: nothing else to install.
+Needs {needs}
 
   ./taw                 the terminal chat (run it inside your project folder)
   ./taw serve           the web page, then open http://127.0.0.1:8000
@@ -54,7 +68,7 @@ To run `taw` from anywhere, link it onto your PATH:
 
   ln -s "$PWD/taw" /usr/local/bin/taw
 
-{gatekeeper}Guide and source: https://github.com/JackZeng1057/trustworthy-agent-workspace
+{gatekeeper}{no_mcp}Guide and source: https://github.com/JackZeng1057/trustworthy-agent-workspace
 """
 
 GATEKEEPER = """macOS: this build is not signed by Apple. If macOS says it "cannot be
@@ -65,20 +79,24 @@ verified", allow it once (this only clears the download mark on this folder):
 """
 
 
-def run(*command: str | Path) -> str:
+def run(*command: str | Path, env: dict[str, str] | None = None) -> str:
     print("+", " ".join(str(part) for part in command), flush=True)
     done = subprocess.run(  # noqa: S603  (fixed tools, paths this script made)
-        command, check=True, capture_output=True, text=True, cwd=ROOT
+        command, check=True, capture_output=True, text=True, cwd=ROOT, env=env
     )
     return done.stdout.strip()
 
 
-def platform_name() -> str:
-    system = {"Darwin": "macos", "Linux": "linux"}.get(platform.system())
-    if system is None:
-        sys.exit(f"build_portable: {platform.system()} is not supported yet")
+def host_platform() -> str:
+    system = {"Darwin": "macos", "Linux": "linux"}.get(platform.system(), "other")
     machine = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "AMD64": "x64"}
     return f"{system}-{machine.get(platform.machine(), platform.machine())}"
+
+
+def runs_here(name: str) -> bool:
+    """Apple silicon also runs Intel builds, through Rosetta."""
+    host = host_platform()
+    return name == host or (host == "macos-arm64" and name == "macos-x64")
 
 
 def version() -> str:
@@ -87,13 +105,12 @@ def version() -> str:
 
 
 def python_url(name: str) -> str:
-    """The standalone CPython uv would pick for this machine (python-build-standalone)."""
-    system, machine = name.split("-")
-    os_name, libc = UV_NAMES[system]
-    found = json.loads(run(UV, "python", "list", PYTHON, "--only-downloads", "--show-urls",
-                           "--output-format", "json"))  # fmt: skip
+    """The standalone CPython uv would pick for that platform (python-build-standalone)."""
+    key = TARGETS[name][0]
+    every = ("--only-downloads", "--show-urls", "--all-platforms", "--all-arches")
+    found = json.loads(run(UV, "python", "list", PYTHON, *every, "--output-format", "json"))
     for entry in found:
-        if entry["key"] == f"cpython-{entry['version']}-{os_name}-{UV_NAMES[machine]}-{libc}":
+        if entry["key"] == f"cpython-{entry['version']}-{key}":
             return str(entry["url"])
     sys.exit(f"build_portable: uv offers no CPython {PYTHON} for {name}")
 
@@ -121,7 +138,10 @@ def copy_python(target: Path, work: Path, name: str) -> Path:
     saved = work / filename
     saved.write_bytes(archive)
     with tarfile.open(saved) as tar:
-        tar.extractall(work, filter="data")  # unpacks into work/python
+        # Linux builds carry a terminfo copy whose names differ only by case, which a macOS
+        # disk cannot hold; their ncurses also reads the system's own, so leave it out.
+        kept = [member for member in tar if "/share/terminfo" not in member.name]
+        tar.extractall(work, members=kept, filter="data")  # unpacks into work/python
     (work / "python").rename(target)
     for marker in target.glob("lib/python*/EXTERNALLY-MANAGED"):
         marker.unlink()
@@ -143,18 +163,32 @@ def committed_source(work: Path) -> Path:
     return source
 
 
-def install_taw(python: Path, work: Path) -> None:
-    """TAW's own wheel plus exactly the versions uv.lock pins, hashes checked."""
+def build_wheel(work: Path) -> tuple[Path, Path]:
+    """TAW's wheel and its source, both from the last commit."""
     source = committed_source(work)
-    wheel_dir = work / "wheel"
-    run(UV, "build", source, "--wheel", "--out-dir", wheel_dir)
+    run(UV, "build", source, "--wheel", "--out-dir", work / "wheel")
+    return next((work / "wheel").glob("taw-*.whl")), source
+
+
+def pinned(source: Path, extras: str, work: Path) -> Path:
+    """The versions uv.lock pins for these extras, with hashes."""
     pins = work / "requirements.txt"
-    run(UV, "--directory", source, "export", "--frozen", "--no-dev", "--extra", "all",
+    chosen = [part for extra in extras.split(",") for part in ("--extra", extra)]
+    run(UV, "--directory", source, "export", "--frozen", "--no-dev", *chosen,
         "--no-emit-project", "--no-header", "--output-file", pins)  # fmt: skip
-    run(UV, "pip", "install", "--python", python, "--break-system-packages",
-        "--require-hashes", "--requirement", pins)  # fmt: skip
-    wheel = next(wheel_dir.glob("taw-*.whl"))
-    run(UV, "pip", "install", "--python", python, "--break-system-packages", "--no-deps", wheel)
+    return pins
+
+
+def install_taw(python_home: Path, name: str, wheel: Path, pins: Path) -> None:
+    """Wheels for the target platform, installed straight into its site-packages."""
+    _, wheel_platform, macos, _ = TARGETS[name]
+    site = next(python_home.glob("lib/python3.*")) / "site-packages"
+    env = {**os.environ, "MACOSX_DEPLOYMENT_TARGET": macos} if macos else None
+    into = ("--target", site, "--python-platform", wheel_platform, "--python-version", PYTHON,
+            "--only-binary", ":all:")  # fmt: skip
+    run(UV, "pip", "install", *into, "--require-hashes", "--requirement", pins, env=env)
+    run(UV, "pip", "install", *into, "--no-deps", wheel, env=env)
+    shutil.rmtree(site / "bin", ignore_errors=True)  # commands pip wrote; ./taw replaces them
 
 
 def prune(python_home: Path) -> None:
@@ -172,11 +206,17 @@ def prune(python_home: Path) -> None:
         path.unlink()
 
 
-def compile_and_check(python: Path, folder: Path) -> None:
-    """Precompile for a quick start, then make sure nothing names the build machine."""
+def compile_and_check(folder: Path) -> None:
+    """Precompile for a quick start, then make sure nothing names the build machine.
+
+    Compiled files depend only on the Python version, so this machine's 3.13 makes them.
+    """
     lib = folder / "python" / "lib"
     for cache in lib.rglob("__pycache__"):  # also the ones the smoke test just wrote
         shutil.rmtree(cache)
+    python = (
+        sys.executable if sys.version_info[:2] == (3, 13) else run(UV, "python", "find", PYTHON)
+    )
     run(python, "-I", "-m", "compileall", "-q", "-f", "-j0", "-s", lib, lib)
     leaks = [str(ROOT).encode(), str(Path.home()).encode()]
     for path in folder.rglob("*"):
@@ -188,41 +228,63 @@ def write_folder(folder: Path, name: str) -> None:
     launcher = folder / "taw"
     launcher.write_text(LAUNCHER, encoding="utf-8")
     launcher.chmod(0o755)
-    note = GATEKEEPER if name.startswith("macos") else ""
-    text = README.format(version=version(), platform=name, gatekeeper=note)
+    system = name.split("-", maxsplit=1)[0]
+    note = GATEKEEPER if system == "macos" else ""
+    needs = NEEDS[system].format(macos=TARGETS[name][2])
+    no_mcp = "" if TARGETS[name][3] == "all" else NO_MCP
+    text = README.format(
+        version=version(), platform=name, needs=needs, gatekeeper=note, no_mcp=no_mcp
+    )
     (folder / "README.txt").write_text(text, encoding="utf-8")
     for extra in ("LICENSE",):
         shutil.copy2(ROOT / extra, folder / extra)
 
 
-def smoke(folder: Path) -> None:
+def smoke(folder: Path, name: str) -> None:
     """The finished folder must start on its own before it is zipped."""
     said = run(folder / "taw", "version")
     if version() not in said:
         sys.exit(f"build_portable: `taw version` said {said!r}")
-    run(folder / "python" / "bin" / "python3", "-I", "-c", "import fastapi, mcp, prompt_toolkit")
+    parts = "faiss, fastapi, prompt_toolkit" + (", mcp" if TARGETS[name][3] == "all" else "")
+    run(folder / "python" / "bin" / "python3", "-I", "-c", f"import {parts}")
 
 
-def main() -> int:
-    name = platform_name()
+def build(name: str, wheel: Path, source: Path) -> Path:
     stem = f"taw-{version()}-{name}"
     work = OUT / f"{stem}.work"
     shutil.rmtree(work, ignore_errors=True)
     folder = work / "taw"
     folder.mkdir(parents=True)
-    python = copy_python(folder / "python", work, name)
-    install_taw(python, work)
+    copy_python(folder / "python", work, name)
+    install_taw(folder / "python", name, wheel, pinned(source, TARGETS[name][3], work))
     prune(folder / "python")
     write_folder(folder, name)
-    smoke(folder)
-    compile_and_check(python, folder)
+    if runs_here(name):
+        smoke(folder, name)
+    else:
+        print(f"! {name} cannot run here: start it on {name} before shipping", flush=True)
+    compile_and_check(folder)
     archive = OUT / f"{stem}.zip"
     archive.unlink(missing_ok=True)
     zip_tool = shutil.which("zip") or sys.exit("build_portable: needs the `zip` tool")
     subprocess.run([zip_tool, "-qry", archive, "taw"], check=True, cwd=work)  # noqa: S603  (keeps links, modes)
-    print(f"built {archive.relative_to(ROOT)} ({archive.stat().st_size / 1e6:.0f} MB)")
+    print(f"built {archive.relative_to(ROOT)} ({archive.stat().st_size / 1e6:.0f} MB)", flush=True)
+    return archive
+
+
+def main(argv: list[str]) -> int:
+    names = list(TARGETS) if argv == ["all"] else argv or [host_platform()]
+    unknown = [name for name in names if name not in TARGETS]
+    if unknown:
+        sys.exit(f"build_portable: unknown platform {unknown}; choose from {list(TARGETS)} or all")
+    shared = OUT / "shared.work"
+    shutil.rmtree(shared, ignore_errors=True)
+    shared.mkdir(parents=True)
+    wheel, source = build_wheel(shared)
+    for name in names:
+        build(name, wheel, source)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))
