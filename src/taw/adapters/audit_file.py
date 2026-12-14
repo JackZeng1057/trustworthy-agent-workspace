@@ -8,15 +8,39 @@ last line are added, so exporting again never repeats a line.
 
 from __future__ import annotations
 
-import fcntl
 import os
 import stat
+import sys
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 from taw.domain.audit import AuditBroken, AuditItem, Tail, chain, verify
+
+if sys.platform == "win32":
+    import msvcrt
+
+    def _hold(fd: int) -> None:
+        while True:  # LK_LOCK gives up after about ten seconds: keep waiting, like flock
+            try:
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+            except OSError:
+                continue
+            return
+
+    def _release(fd: int) -> None:
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _hold(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+    def _release(fd: int) -> None:
+        pass  # closing the file releases flock
+
 
 _OPEN = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
 
@@ -46,7 +70,8 @@ def _checked(path: Path) -> Tail:
         if not path.parent.is_dir():
             raise AuditFileError(f"Folder does not exist: {path.parent}")
         return Tail()
-    if path.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+    # Windows keeps who may read a file in ACLs, not in these bits, which say 0o666 there.
+    if sys.platform != "win32" and path.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):
         raise AuditFileError(f"{path} is open to others; run: chmod 600 {path}")
     try:
         return verify_file(path)
@@ -65,17 +90,20 @@ def export(path: Path, items: Iterable[AuditItem], organization: str) -> Exporte
 
 @contextmanager
 def _locked(path: Path) -> Iterator[None]:
-    """An exclusive lock beside the file, across processes (`flock`)."""
+    """An exclusive lock beside the file, across processes (`flock`; `msvcrt` on Windows)."""
     if not path.is_absolute():
         raise AuditFileError("The audit file needs an absolute path")
     if not path.parent.is_dir():
         raise AuditFileError(f"Folder does not exist: {path.parent}")
     fd = os.open(path.with_name(path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
+        _hold(fd)
+        try:
+            yield
+        finally:
+            _release(fd)
     finally:
-        os.close(fd)  # closing releases the lock
+        os.close(fd)
 
 
 def _export(path: Path, items: Iterable[AuditItem], organization: str) -> Exported:

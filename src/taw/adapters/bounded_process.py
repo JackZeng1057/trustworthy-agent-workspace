@@ -3,7 +3,8 @@
 Output past the cap is not kept: the program is stopped instead of being left to
 fill memory, and the result says it was cut. With `tail` the program runs on and the
 last bytes are kept instead (a test run's summary is at its end, design.md 5.25). The
-program runs in its own process group so a timeout also ends anything it started.
+program runs in its own process group so a timeout also ends anything it started
+(on Windows: its own process tree, ended with `taskkill /T`).
 """
 
 from __future__ import annotations
@@ -12,10 +13,11 @@ import contextlib
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
-from typing import IO
+from typing import IO, Any
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,14 @@ def run_keeping_tail(
     return _run(argv, cwd, env, _Limits(timeout_s, max_bytes, tail=True))
 
 
+# Its own process group, so stopping it also stops what it started.
+_OWN_GROUP: dict[str, Any]
+if sys.platform == "win32":
+    _OWN_GROUP = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+else:
+    _OWN_GROUP = {"start_new_session": True}
+
+
 @dataclass(frozen=True)
 class _Limits:
     timeout_s: float
@@ -87,7 +97,7 @@ def _run(argv: list[str], cwd: str, env: dict[str, str], limits: _Limits) -> Out
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        start_new_session=True,
+        **_OWN_GROUP,
     )
     assert process.stdout is not None and process.stderr is not None
     overflow = threading.Event()
@@ -121,7 +131,16 @@ def _wait(process: subprocess.Popen[bytes], overflow: threading.Event, deadline:
 
 
 def _stop(process: subprocess.Popen[bytes]) -> None:
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(process.pid, signal.SIGKILL)
+    if sys.platform == "win32":
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(  # noqa: S603  (fixed system tool, a pid we started)
+                ["taskkill", "/F", "/T", "/PID", str(process.pid)],  # noqa: S607
+                capture_output=True, timeout=10, check=False,
+            )  # fmt: skip
+        with contextlib.suppress(OSError):
+            process.kill()  # if taskkill could not run, at least the program itself
+    else:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
     with contextlib.suppress(subprocess.TimeoutExpired):
         process.wait(timeout=5)
