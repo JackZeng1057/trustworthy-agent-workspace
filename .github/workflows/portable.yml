@@ -1,0 +1,68 @@
+name: Portable zips
+
+# The zips that run TAW without installing Python (scripts/build_portable.py): built
+# once, then each tried on its own platform as a new user would (scripts/portable_smoke.*).
+# Run by hand before a release (Actions > Portable zips > Run workflow), and on version tags.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install uv==0.13.7
+      # Every platform from here; the linux-x64 one is also started before it is zipped.
+      - run: python scripts/build_portable.py all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-zips
+          path: build/portable/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-arm64, runner: macos-15 }
+          - { platform: macos-x64, runner: macos-15-intel }
+          - { platform: linux-x64, runner: ubuntu-22.04 }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm }
+          - { platform: windows-x64, runner: windows-latest }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4 # the smoke scripts only
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable-zips
+          path: zips
+      - if: runner.os != 'Windows'
+        run: sh scripts/portable_smoke.sh zips/taw-*-${{ matrix.platform }}.zip
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/portable_smoke.ps1 (Get-Item "zips/taw-*-${{ matrix.platform }}.zip").FullName
+
+  windows-tests:
+    # Not a gate yet: TAW's own offline tests on Windows, to find what still assumes macOS
+    # or Linux. CI (ci.yml) gates on Linux and macOS.
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install uv==0.13.7
+      - run: uv sync --frozen --all-extras
+      - run: uv run pytest tests_public -q -p no:cacheprovider
