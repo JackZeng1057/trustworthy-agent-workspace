@@ -159,7 +159,10 @@ def compile_and_check(folder: Path) -> None:
         sys.executable if sys.version_info[:2] == (3, 13) else run(UV, "python", "find", PYTHON)
     )
     run(python, "-I", "-m", "compileall", "-q", "-f", "-j0", "-s", lib, lib)
-    leaks = [str(ROOT).encode(), str(Path.home()).encode()]
+    # This checkout and uv's cache are where a path of this machine would come from. Not
+    # the whole home folder: a CI home such as /home/runner is also named inside wheels
+    # that were themselves built on CI (rpds-py's SBOM, for one).
+    leaks = [str(ROOT).encode(), run(UV, "cache", "dir").encode()]
     for path in folder.rglob("*"):
         if path.is_file() and not path.is_symlink() and any(m in path.read_bytes() for m in leaks):
             sys.exit(f"build_portable: {path} still names this machine's folders")
