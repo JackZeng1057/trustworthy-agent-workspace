@@ -62,6 +62,7 @@ def agents(session: Session, arg: str) -> None:
         workspace=session.workspace,
         budget=DEFAULT_BUDGET,
         workers=workers,
+        check_citations=session.check_citations,  # as the conversation's own answers
     )
     try:
         result = _run(session, given)

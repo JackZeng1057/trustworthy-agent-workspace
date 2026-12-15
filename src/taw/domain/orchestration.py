@@ -53,6 +53,9 @@ class PlanInput(_Frozen):
     workspace: str | None = None
     budget: SharedBudget
     workers: tuple[WorkerSpec, ...] = Field(min_length=1)
+    # Send a worker's answer back once when a citation is certainly wrong, as a conversation
+    # does (design.md 5.11); the worker is then also told how to cite.
+    check_citations: bool = True
 
 
 class Allocation(WorkerSpec):
@@ -65,6 +68,7 @@ class CoordinatorPlan(_Frozen):
     budget: SharedBudget
     workers: tuple[Allocation, ...]
     plan_hash: str
+    check_citations: bool = True
 
 
 class WorkerResult(_Frozen):
@@ -142,6 +146,7 @@ class Coordinator:
                 workspace=plan.workspace,
                 budget=plan.budget,
                 workers=workers,
+                check_citations=plan.check_citations,
             )
         )
         if again != plan:
@@ -168,6 +173,7 @@ def _sealed(given: PlanInput, root: str | None, count: int) -> CoordinatorPlan:
         "workspace": root,
         "budget": given.budget.model_dump(),
         "workers": [w.model_dump() for w in workers],
+        "check_citations": given.check_citations,
     }
     digest = hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
     return CoordinatorPlan(
@@ -176,6 +182,7 @@ def _sealed(given: PlanInput, root: str | None, count: int) -> CoordinatorPlan:
         budget=given.budget,
         workers=workers,
         plan_hash=digest,
+        check_citations=given.check_citations,
     )
 
 

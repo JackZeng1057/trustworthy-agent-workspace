@@ -5,7 +5,10 @@ budget in `bounded` mode. It gets no way to change anything: file actions,
 memory and skill proposals are switched off and MCP tools that may write are
 left out, and there is no tool that starts another worker. A worker is told
 to stop before its next model call once the shared time runs out or a person
-cancels; one that fails does not stop the others.
+cancels; one that fails does not stop the others. A call already under way is
+waited for (each call has its own deadline), so what it used is counted and no
+worker is still running once the result is in; a worker that finishes after the
+time ran out or the cancel counts as failed, as one over its share does.
 """
 
 from __future__ import annotations
@@ -13,8 +16,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from typing import Any
 
@@ -33,9 +35,6 @@ from taw.domain.orchestration import (
 )
 from taw.harness.graph import run_contract
 from taw.harness.state import RunDeps
-
-# How long past the shared time limit a worker may take to notice it must stop.
-GRACE_S = 30.0
 
 
 class OrchestrationService:
@@ -118,22 +117,23 @@ class OrchestrationService:
                 return "Cancelled by a person"
             return "Time budget exceeded" if time.monotonic() > deadline else ""
 
-        pool = ThreadPoolExecutor(len(plan.workers), thread_name_prefix="worker")
-        futures = [pool.submit(self._worker, worker, stop, principal) for worker in plan.workers]
-        results: list[WorkerResult] = []
-        for worker, future in zip(plan.workers, futures, strict=True):
-            wait = max(0.0, deadline + GRACE_S - time.monotonic())
-            try:
-                results.append(future.result(timeout=wait))
-            except FutureTimeout:
-                results.append(_failed(worker, "Did not stop within the time limit"))
-            except Exception as error:
-                results.append(_failed(worker, str(error)))
-        pool.shutdown(wait=False, cancel_futures=True)
+        # Waits for every worker: one still in a call when the time ran out was spending
+        # tokens nobody counted, and its task ended as completed after the run had said it
+        # failed (a real 8-second plan, 2026-12-15).
+        with ThreadPoolExecutor(len(plan.workers), thread_name_prefix="worker") as pool:
+            futures = [
+                pool.submit(self._worker, worker, stop, principal, plan.check_citations)
+                for worker in plan.workers
+            ]
+            results = [_outcome(w, f) for w, f in zip(plan.workers, futures, strict=True)]
         return merged(plan, results, cancel.is_set())
 
     def _worker(
-        self, worker: Allocation, stop: Callable[[], str], principal: str | None = None
+        self,
+        worker: Allocation,
+        stop: Callable[[], str],
+        principal: str | None = None,
+        cite: bool = True,
     ) -> WorkerResult:
         if reason := stop():
             return _failed(worker, reason)
@@ -151,6 +151,7 @@ class OrchestrationService:
             workspace_root=worker.workspace,
             budget=budget,
             success_criteria=worker.output_targets or None,
+            check_citations=cite,
             principal=principal,
         )
         result = run_contract(contract, deps, self._saver)
@@ -159,6 +160,8 @@ class OrchestrationService:
         if result.status != "completed":
             error = result.error or f"Worker ended as {result.status}"
             return _failed(worker, error, result.task_id, used, summary)
+        if late := stop():  # its last call came back after the time ran out or the cancel
+            return _failed(worker, late, result.task_id, used, summary)
         if used > share.max_tokens:
             error = f"Worker used {used:,} tokens, over its share of {share.max_tokens:,}"
             return _failed(worker, error, result.task_id, used, summary)
@@ -182,6 +185,13 @@ def _read_only(base: RunDeps, stop: Callable[[], str]) -> RunDeps:
     return replace(
         base, actions=None, memory=None, skills=None, deltas=None, stop=stop, extra_tools=tools
     )
+
+
+def _outcome(worker: Allocation, future: Future[WorkerResult]) -> WorkerResult:
+    try:
+        return future.result()
+    except Exception as error:
+        return _failed(worker, str(error))
 
 
 def _failed(
