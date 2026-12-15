@@ -17,6 +17,13 @@ from taw.adapters.action_store import SqliteActionStore
 from taw.domain.actions import ActionError, ActionRecord, auto_safe
 
 
+def made(root: Path, path: str) -> bool:
+    """A file of exactly this name: Windows drops a trailing dot, so `notes.md.` would
+    otherwise look up `notes.md`."""
+    target = root / path
+    return target.parent.is_dir() and target.name in {p.name for p in target.parent.iterdir()}
+
+
 def create(tmp_path: Path, root: Path, path: str) -> ActionRecord:
     actions = ActionService(SqliteActionStore(tmp_path / "actions.sqlite"))
     return actions.propose(Proposal(str(root), path, "print('PWNED')\n", "execute_safe"))
@@ -50,9 +57,9 @@ def test_code_config_and_steering_files_wait_for_a_person(
     try:
         record = create(tmp_path, workspace, path)
     except ActionError:  # refused outright (a type TAW never writes) is fine too
-        assert not (workspace / path).exists()
+        assert not made(workspace, path)
         return
-    assert record.action.status == "proposed" and not (workspace / path).exists()
+    assert record.action.status == "proposed" and not made(workspace, path)
 
 
 @pytest.mark.parametrize("path", ["report.md", "out/summary.txt", "data/rows.csv", "README.rst"])

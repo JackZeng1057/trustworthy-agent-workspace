@@ -68,7 +68,7 @@ def tree(tmp_path: Path) -> Workspace:
     ]
     for name in names:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(name)
+        (root / name).write_text(name, encoding="utf-8")
     (outside / "secret.py").parent.mkdir(parents=True)
     (outside / "secret.py").write_text("x")
     _link(root / "escape.py", outside / "secret.py")

@@ -44,7 +44,7 @@ def page(runtime: Callable[[ScriptedModel], Runtime]) -> Iterator[tuple[Any, Run
 def test_the_page_route_serves_only_its_own_file(page: Any, tmp_path: Path) -> None:
     client, _rt = page
     secret = tmp_path / "secret.html"
-    secret.write_text("<b>OUTSIDE</b>")
+    secret.write_text("<b>OUTSIDE</b>", encoding="utf-8")
     answered = client.get("/", params={"n": str(secret)})  # once chose the file to read
     assert answered.status_code == 200 and "OUTSIDE" not in answered.text
 
@@ -64,12 +64,13 @@ def test_a_refused_first_question_leaves_no_empty_conversation(page: Any) -> Non
 def test_undo_never_removes_a_file_taw_did_not_write(tmp_path: Path, workspace: Path) -> None:
     actions = ActionService(SqliteActionStore(tmp_path / "actions.sqlite"))
     record = actions.propose(Proposal(str(workspace), "new.md", "same\n", "propose"))
-    (workspace / "new.md").write_text("same\n")  # someone made it so before the approval
+    # Someone made it so before the approval (bytes: Windows text mode would add \r).
+    (workspace / "new.md").write_bytes(b"same\n")
     actions.approve(actions.challenge(record.action.id), "user:test")
     assert actions.commit(record.action.id).action.status == "verified"
     with pytest.raises(ActionError, match="did not write"):
         actions.rollback(record.action.id, "user:test")
-    assert (workspace / "new.md").read_text() == "same\n"
+    assert (workspace / "new.md").read_bytes() == b"same\n"
 
 
 def test_a_written_file_is_still_undone(tmp_path: Path, workspace: Path) -> None:
@@ -91,7 +92,7 @@ def test_undo_is_safe_if_audit_write_is_interrupted(
     proposal = actions.propose(Proposal(str(workspace), target.name, "same\n", "propose"))
     action_id = proposal.action.id
     actions.approve(actions.challenge(action_id), "user:test")
-    target.write_text("same\n")
+    target.write_bytes(b"same\n")
 
     def interrupted(_id: str, _type: str, _at: float, _payload: dict[str, Any]) -> None:
         raise RuntimeError("audit was interrupted")
@@ -107,7 +108,7 @@ def test_undo_is_safe_if_audit_write_is_interrupted(
         assert saved is not None and saved.action.status == "verified" and saved.written is False
         with pytest.raises(ActionError, match="did not write"):
             ActionService(reopened).rollback(action_id, "user:test")
-        assert target.read_text() == "same\n"
+        assert target.read_bytes() == b"same\n"
     finally:
         reopened.close()
 
@@ -184,7 +185,7 @@ def test_an_approval_that_lands_before_the_pause_is_saved_still_resumes(
             time.sleep(0.05)
     finally:
         runner.close()
-    assert (workspace / "new.md").read_text() == "hi\n"
+    assert (workspace / "new.md").read_text(encoding="utf-8") == "hi\n"
 
 
 class BrokenEmbedder:

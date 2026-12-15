@@ -47,7 +47,7 @@ def notes(tmp_path: Path) -> Callable[[bool], Path]:
 
 
 def sent(path: Path) -> list[str]:
-    return path.read_text().splitlines() if path.exists() else []
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
 
 def test_observe_tasks_are_not_offered_a_tool_that_may_write(
