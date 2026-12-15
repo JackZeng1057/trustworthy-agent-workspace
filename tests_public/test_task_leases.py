@@ -21,11 +21,22 @@ from taw.runtime import open_runtime
 from tests_public.scripted import ScriptedModel, answer, call
 
 
-def test_a_lease_is_held_until_released_or_expired(tmp_path: Path) -> None:
-    leases = TaskLeases(tmp_path / "db.sqlite", ttl_s=0.2)
+def stopped_clock(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """The leases' clock, moved by hand: with the real one a busy CI runner once let a
+    0.2 s lease run out between two lines of a test."""
+    clock = SimpleNamespace(now=time.time())
+    monkeypatch.setattr(task_leases, "time", SimpleNamespace(time=lambda: clock.now))
+    return clock
+
+
+def test_a_lease_is_held_until_released_or_expired(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = stopped_clock(monkeypatch)
+    leases = TaskLeases(tmp_path / "db.sqlite", ttl_s=60)
     assert leases.claim("t", "terminal") is None
     assert leases.claim("t", "page") == "terminal" and leases.holder("t") == "terminal"
-    time.sleep(0.25)  # the terminal stopped renewing (crashed, or asleep)
+    clock.now += 61  # the terminal stopped renewing (crashed, or asleep)
     assert leases.holder("t") is None and leases.claim("t", "page") is None
     assert not leases.renew("t", "terminal")  # the page took it over: the sleeper stops
     leases.release("t", "terminal")  # not its lease any more: nothing happens
@@ -35,10 +46,13 @@ def test_a_lease_is_held_until_released_or_expired(tmp_path: Path) -> None:
     leases.close()
 
 
-def test_a_run_that_slept_carries_on_when_nobody_took_its_task(tmp_path: Path) -> None:
-    leases = TaskLeases(tmp_path / "db.sqlite", ttl_s=0.2)
+def test_a_run_that_slept_carries_on_when_nobody_took_its_task(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = stopped_clock(monkeypatch)
+    leases = TaskLeases(tmp_path / "db.sqlite", ttl_s=60)
     assert leases.claim("t", "terminal") is None
-    time.sleep(0.25)  # the lid was closed: no renewal while the machine slept
+    clock.now += 61  # the lid was closed: no renewal while the machine slept
     assert leases.holder("t") is None  # the page shows it stopped meanwhile
     assert leases.owns("t", "terminal")  # woken, nobody claimed it: still the terminal's
     assert leases.holder("t") == "terminal" and leases.claim("t", "page") == "terminal"
@@ -109,8 +123,7 @@ def test_a_resumed_run_discards_its_model_result_after_another_process_claims_th
     monkeypatch.setenv("TAW_MCP_CONFIG", str(tmp_path / "no-mcp.json"))
     home = tmp_path / "home"
     task_id = _paused(home, workspace)
-    clock = SimpleNamespace(now=time.time())
-    monkeypatch.setattr(task_leases, "time", SimpleNamespace(time=lambda: clock.now))
+    clock = stopped_clock(monkeypatch)
     replacement = TaskLeases(home / "taw.sqlite")
 
     def pause_during_model_call(request: ModelRequest) -> ModelResponse:
@@ -141,8 +154,7 @@ def test_a_resumed_run_discards_its_model_result_after_another_process_claims_th
 def test_a_file_write_cannot_finish_after_the_run_loses_its_lease(
     tmp_path: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clock = SimpleNamespace(now=time.time())
-    monkeypatch.setattr(task_leases, "time", SimpleNamespace(time=lambda: clock.now))
+    clock = stopped_clock(monkeypatch)
     leases = TaskLeases(tmp_path / "taw.sqlite")
     replacement = TaskLeases(tmp_path / "taw.sqlite")
     store = SqliteActionStore(tmp_path / "taw.sqlite")
@@ -197,8 +209,7 @@ def test_a_run_finishes_after_the_machine_slept_when_nobody_took_its_task(
     monkeypatch.setenv("TAW_MCP_CONFIG", str(tmp_path / "no-mcp.json"))
     home = tmp_path / "home"
     task_id = _paused(home, workspace)
-    clock = SimpleNamespace(now=time.time())
-    monkeypatch.setattr(task_leases, "time", SimpleNamespace(time=lambda: clock.now))
+    clock = stopped_clock(monkeypatch)
 
     def lid_closed_during_the_model_call(request: ModelRequest) -> ModelResponse:
         clock.now += task_leases.TTL_S + 60  # asleep a minute: the lease expired meanwhile
