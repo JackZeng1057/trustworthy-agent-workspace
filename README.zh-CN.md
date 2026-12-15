@@ -43,7 +43,7 @@
 
 - 在大型代码库上长时间无人值守地写代码：这种场景下它解决的任务数和普通 LangGraph 智能体差不多，并没有更多（[见下方 SWE-bench](#实测数据)）；
 - DeepSeek、通义千问、Ollama 以外、已经实战验证过的服务商：其他预设目前只有离线测试覆盖；
-- Windows：CI（自动化检查）只在 Linux 和 macOS 上跑，Windows 还没试过。
+- 在 Windows 上日常使用：TAW 能在 Windows 上启动，离线测试在 Windows 的 CI（自动化检查）里也全部通过，但这一项还不拦提交，也还没人在 Windows 上真正用它干过活。
 
 ## 快速上手
 
@@ -74,6 +74,8 @@ uv sync --extra all                         # 终端对话 + 网页 + MCP（推�
 python3 -m venv .venv && .venv/bin/pip install -e ".[all]"
 source .venv/bin/activate
 ```
+
+要给没装 Python 的人用？`uv run python scripts/build_portable.py all` 会在 `build/portable/` 里为每个平台（macOS、Linux、Windows）各打一个自带 Python 的 zip：解压到任意位置，运行 `taw/taw`（Windows 上是 `taw\taw.cmd`）。每个 zip 都在 CI 里到对应平台上实际启动过；目前还没有附在 Release 里。
 
 **2. 连接模型。** 按提示粘贴 API 密钥。TAW 会认出是哪家的密钥（DeepSeek、百炼、Kimi……），挑一个这把密钥能调用的模型，按回车就切换过去：
 
@@ -348,6 +350,7 @@ Ollama 和 LM Studio 不需要密钥：`taw provider add ollama --protocol ollam
 - **任务运行期间电脑不会休眠。** TAW 只在任务运行期间阻止空闲休眠（macOS 上用 `caffeinate -i`，Linux 上用 `systemd-inhibit`，Windows 上用 `SetThreadExecutionState`）；屏幕仍可能关闭。`taw doctor` 显示是否开启；`TAW_KEEP_AWAKE=off` 可关闭。
 - **合上盖子会暂停任务，不会终止。** 用电池时，macOS 合盖就会休眠，不管应用怎么要求。电脑醒来后，任务从原处继续。2026-12-01 实测：一个通义千问上的任务在合盖后又跑了约 28 秒，休眠 2 分 37 秒，开盖后 50 秒完成，没有重试，什么也没丢。
 - **被网络打断的模型调用会重试**，间隔 2、5、15、30 秒。密钥被拒或调用超时不重试。每次重试都记为 `model.retrying`。
+- **原地打转的任务会被叫停。** 一个任务最多调用模型 100 次（大多数约 10 次就完成，解决的 SWE-bench 题里最长的用了 61 次）。第 100 次调用会要求模型拿已有的发现直接作答，并说明哪些没做完；到这时仍没有答案的任务记为超出预算，保留模型最后说的话。`TAW_MAX_MODEL_CALLS=250` 可以放宽，`off` 取消限制。
 - **服务商余额用完，任务会交给另一个已保存的档案。** 当服务商返回余额或配额用完（HTTP 402，或它自己的说法，比如 "Insufficient Balance"、"insufficient_quota"、"Arrearage"、"余额不足"），同一个调用会转到 `~/.taw/providers/` 里另一个有密钥的档案的默认模型，接下来 30 分钟内的新任务也从那里开始。本地档案不参与切换。网页和终端都会提示（比如"deepseek 余额不足，已切换到 qwen…"），切换记为 `model.switched`。`TAW_PROVIDER_FALLBACK=off` 会让任务直接失败。
 - **出错时会告诉你怎么办。** 密钥被拒、服务商没有这个模型、请求不被接受（比如把图片发给看不了图的模型）、网络断开、服务商繁忙，错误下面都有对应的建议。
 - **同一个任务同时只在一个进程里跑。** 终端和网页共用 `~/.taw`。在一边运行的任务，在另一边显示为运行中，在那边续跑会被拒绝，而不会跑两遍。

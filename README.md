@@ -48,7 +48,8 @@ The terminal and the page speak English and Simplified Chinese (`taw lang en|zh`
   LangGraph agent, not more ([SWE-bench below](#measured-not-claimed));
 - a provider other than DeepSeek, Qwen or Ollama that is proven in practice: the other presets are
   covered by offline tests only so far;
-- Windows: CI runs on Linux and macOS; Windows has not been tried.
+- Windows as a daily tool: TAW starts there and its offline checks pass on Windows in CI, but that run
+  does not gate a change yet and nobody has used TAW on Windows for real work.
 
 ## Quick start
 
@@ -80,6 +81,11 @@ No [uv](https://docs.astral.sh/uv/)? Plain pip works too; then drop `uv run` fro
 python3 -m venv .venv && .venv/bin/pip install -e ".[all]"
 source .venv/bin/activate
 ```
+
+Setting TAW up for someone with no Python? `uv run python scripts/build_portable.py all` builds one zip per
+platform (macOS, Linux, Windows) in `build/portable/`, each with its own Python inside: unzip it anywhere and
+run `taw/taw` (`taw\taw.cmd` on Windows). Every zip is started on its own platform in CI; the zips are not
+attached to a release yet.
 
 **2. Connect a model.** Paste your API key when asked. TAW works out whose key it is (DeepSeek, 百炼,
 Kimi, …), picks a model the key can call, and switches to it when you press Enter:
@@ -455,6 +461,10 @@ off.
   50 s after the lid opened, with no retry and nothing lost.
 - **A model call cut by the network is tried again**, after 2, 5, 15 and 30 s. A refused key or a call
   that ran too long is not retried. Each retry is recorded as `model.retrying`.
+- **A task that circles is stopped.** A task may make up to 100 model calls (most finish in about 10; the
+  longest solved SWE-bench task took 61). The 100th call asks the model to answer with what it found and say
+  what is unfinished; a task that still has no answer ends as over budget, keeping what the model last said.
+  `TAW_MAX_MODEL_CALLS=250` allows more, `off` lifts the limit.
 - **A provider out of credit hands the task to another saved profile.** When the provider answers that the
   balance or quota is used up (HTTP 402, or its own wording such as "Insufficient Balance",
   "insufficient_quota", "Arrearage", "余额不足"), the same call goes to the default model of another profile

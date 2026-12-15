@@ -16,9 +16,16 @@ from taw.adapters.provider_errors import (
 from taw.domain.budget import BudgetExceeded, Counters, after_model_call, before_model_call
 from taw.domain.context import calibrate, request_tokens
 from taw.domain.events import ModelAdapter
-from taw.domain.messages import ModelRequest, ModelResponse, assistant, without_provider_blocks
+from taw.domain.messages import (
+    ModelRequest,
+    ModelResponse,
+    assistant,
+    user,
+    without_provider_blocks,
+)
 from taw.domain.models import Requirements
 from taw.harness.attachment_step import with_images
+from taw.harness.call_ceiling import LAST_CALL_NOTE, call_ceiling, over_ceiling
 from taw.harness.state import AgentState, RunDeps, contract_of, model_of, output_limit
 from taw.models.setup import fallback_enabled
 from taw.tools.disclosure import offered_specs
@@ -32,15 +39,18 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         counters = before_model_call(budget, state["counters"], hard=deps.enterprise is not None)
     except BudgetExceeded as error:
         return {"status": "budget_exceeded", "error": str(error)}
+    calls, ceiling = counters["model_calls"], call_ceiling(budget)
+    if ceiling is not None and calls > ceiling:  # circling past the last call (9.81)
+        return {"status": "budget_exceeded", "error": over_ceiling(ceiling), "answer": _said(state)}
 
     model = model_of(deps, state)
-    request = _request(state, deps)
+    request = _request(state, deps, last_call=calls == ceiling)
     requested = {
-        "call": counters["model_calls"],
+        "call": calls,
         "model": model.model_id,
         "provider": _provider(deps, model.model_id),
         "tools": [spec.name for spec in request.tools],
-    }
+    } | ({"last_call": True} if calls == ceiling else {})
     deps.store.append(state["task_id"], "model.requested", requested)
     try:
         response, timing = _call(model, request, deps, state, counters["model_calls"])
@@ -156,10 +166,24 @@ def _scale(state: AgentState, response: ModelResponse) -> int:
     return min(MAX_OUTPUT_SCALE, scale * 2) if response.finish_reason == "length" else scale
 
 
-def _request(state: AgentState, deps: RunDeps) -> ModelRequest:
+def _said(state: AgentState) -> str:
+    """The model's newest text, kept as the answer of a run stopped at the ceiling."""
+    for message in reversed(state["messages"]):
+        if message.get("role") == "assistant" and (text := message.get("content") or ""):
+            return str(text)
+    return ""
+
+
+def _request(state: AgentState, deps: RunDeps, *, last_call: bool = False) -> ModelRequest:
+    """`last_call`: the ceiling's call (9.81). Tools stay offered, so the cached prefix holds
+    and the history's tool calls stay valid for providers that need their definitions; the
+    note travels with this request only."""
     contract = contract_of(state)
+    messages = [with_images(m, deps, contract) for m in state["messages"]]
+    if last_call:
+        messages.append(user(LAST_CALL_NOTE.format(calls=state["counters"]["model_calls"] + 1)))
     return ModelRequest(
-        messages=tuple(with_images(m, deps, contract) for m in state["messages"]),
+        messages=tuple(messages),
         tools=tuple(
             offered_specs(deps.catalog, state["active_tools"], state.get("deferred_tools") or {})
         ),
