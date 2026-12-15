@@ -58,6 +58,7 @@ jobs:
     # or Linux. CI (ci.yml) gates on Linux and macOS.
     runs-on: windows-latest
     continue-on-error: true
+    timeout-minutes: 20 # a test waiting for input once held this job for hours
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -65,4 +66,4 @@ jobs:
           python-version: "3.13"
       - run: pip install uv==0.13.7
       - run: uv sync --frozen --all-extras
-      - run: uv run pytest tests_public -q -p no:cacheprovider
+      - run: uv run pytest tests_public -q -rfE --tb=short -p no:cacheprovider

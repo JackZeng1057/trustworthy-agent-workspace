@@ -65,6 +65,9 @@ def pipe() -> Iterator[tuple[int, int]]:
             os.close(fd)
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="select() cannot wait on a Windows console: no time limit there"
+)
 def test_a_prompt_nobody_answers_gives_up(
     pipe: tuple[int, int], monkeypatch: pytest.MonkeyPatch
 ) -> None:

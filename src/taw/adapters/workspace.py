@@ -215,7 +215,8 @@ class Workspace:
 
 
 def _walk_sorted(base: Path) -> Iterator[os.DirEntry[str]]:
-    """Every entry below `base` in `sorted(base.rglob("*"))` order, without walking into
+    """Every entry below `base` in `sorted(base.rglob("*"))` order (by exact name, so in
+    the same order on Windows, whose paths sort ignoring case), without walking into
     SKIPPED_DIRS or symlinked folders, and lazily, so a caller that stops at its limit
     stops the walk. Listing all of django's .git first cost 0.36 s a search (design.md 9.52)."""
     stack: list[Iterator[os.DirEntry[str]]] = [_entries(base)]

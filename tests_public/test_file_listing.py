@@ -3,6 +3,7 @@ old `sorted(rglob)` walk, without walking skipped or symlinked folders."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,8 @@ def _reference(ws: Workspace, under: str = "", limit: int = 2_000) -> list[dict[
     base = (ws.root / under).resolve()
     if base != ws.root and ws.root not in base.parents:
         return files
-    for path in sorted(base.rglob("*")):
+    # By exact name, as macOS and Linux sort paths: Windows paths compare ignoring case.
+    for path in sorted(base.rglob("*"), key=lambda found: found.parts):
         if any(part in SKIPPED_DIRS for part in path.relative_to(ws.root).parts):
             continue
         if not path.is_file() or path.suffix.lower() not in TEXT_EXTENSIONS:
@@ -27,6 +29,16 @@ def _reference(ws: Workspace, under: str = "", limit: int = 2_000) -> list[dict[
         if len(files) >= limit:
             break
     return files
+
+
+def _link(path: Path, target: Path, folder: bool = False) -> None:
+    """A symbolic link, where this system lets the test make one: Windows asks for
+    Developer Mode or an administrator, so there the tree is built without them."""
+    try:
+        path.symlink_to(target, target_is_directory=folder)
+    except OSError:
+        if sys.platform != "win32":
+            raise
 
 
 @pytest.fixture
@@ -59,11 +71,11 @@ def tree(tmp_path: Path) -> Workspace:
         (root / name).write_text(name)
     (outside / "secret.py").parent.mkdir(parents=True)
     (outside / "secret.py").write_text("x")
-    (root / "escape.py").symlink_to(outside / "secret.py")
-    (root / "linked").symlink_to(outside, target_is_directory=True)
-    (root / "inside.py").symlink_to(root / "a.py")
-    (root / "loop").symlink_to(root, target_is_directory=True)
-    (root / "alias").symlink_to(root / "a", target_is_directory=True)
+    _link(root / "escape.py", outside / "secret.py")
+    _link(root / "linked", outside, folder=True)
+    _link(root / "inside.py", root / "a.py")
+    _link(root / "loop", root, folder=True)
+    _link(root / "alias", root / "a", folder=True)
     return Workspace(root)
 
 
@@ -78,8 +90,9 @@ def test_the_limit_cuts_at_the_same_file(tree: Workspace, limit: int) -> None:
 
 
 def test_skipped_and_escaping_paths_stay_out(tree: Workspace) -> None:
-    paths = {str(f["path"]) for f in tree.list_files()}
-    assert "src/main.py" in paths and "inside.py" in paths
+    paths = {Path(str(f["path"])).as_posix() for f in tree.list_files()}
+    assert "src/main.py" in paths
+    assert "inside.py" in paths or not (tree.root / "inside.py").exists()
     assert not any(p.startswith(("node_modules", ".git", "dist", "linked", "loop")) for p in paths)
     assert "escape.py" not in paths and "pkg/node_modules/deep.js" not in paths
 

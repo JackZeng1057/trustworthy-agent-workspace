@@ -68,3 +68,4 @@ if ($task -match "Traceback") { Fail "a crash instead of a clear error" }
 if (-not ($task -match "Provider error")) { Fail "no provider error" }
 
 Write-Host "`nall checks passed"
+exit 0  # the last program run failed on purpose (no model): that is not this script's result
