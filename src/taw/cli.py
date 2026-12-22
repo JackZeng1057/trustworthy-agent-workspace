@@ -80,6 +80,13 @@ def _task_options(parser: argparse.ArgumentParser) -> None:
         help="With -p: send wrong citations back once (default on)",
     )
     parser.add_argument(
+        "--helpers",
+        default="off",
+        choices=("off", "auto", "on"),
+        help="With -p: read-only helpers for parts of it: off (default), auto = the model "
+        "decides, on = always",
+    )
+    parser.add_argument(
         "--expect",
         action="append",
         default=[],
@@ -161,6 +168,7 @@ def _main(argv: list[str]) -> int:
                 check_citations=args.check_citations,
                 attachments=_attached(runtime, args.attach),
                 principal=runtime.principal,
+                helpers=args.helpers,
             )
             result = run_task(args.prompt, runtime.deps, runtime.saver, contract=contract)
         note = _check_line(result.task_id, runtime)

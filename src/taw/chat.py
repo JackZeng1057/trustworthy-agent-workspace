@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 from taw.chat_actions import autonomy_label, default_autonomy, review
+from taw.chat_agents import default_helpers
 from taw.chat_chats import record
 from taw.chat_commands import command as run_command
 from taw.chat_memory import default_memory, review_memory
@@ -32,7 +33,7 @@ from taw.chat_view import (
 from taw.chat_view import welcome as render_welcome
 from taw.domain.actions import Autonomy
 from taw.domain.attachments import Attachment
-from taw.domain.contract import TaskContract, Turn, make_contract, next_history
+from taw.domain.contract import HelpersMode, TaskContract, Turn, make_contract, next_history
 from taw.domain.events import Event
 from taw.domain.skills import Mode
 from taw.first_run import missing_part
@@ -44,7 +45,14 @@ from taw.runtime_settings import home_dir
 if TYPE_CHECKING:
     from prompt_toolkit.formatted_text import StyleAndTextTuples
 
-COUNTER_KEYS = ("model_calls", "tool_calls", "input_tokens", "cached_input_tokens", "output_tokens")
+COUNTER_KEYS = (
+    "model_calls",
+    "tool_calls",
+    "input_tokens",
+    "cached_input_tokens",
+    "output_tokens",
+    "helper_tokens",
+)
 
 
 @dataclass
@@ -71,6 +79,8 @@ class ChatSession:
     skills: bool = field(default_factory=default_skills)
     # Send answers with certainly wrong citations back once (design.md 5.11).
     check_citations: bool = field(default_factory=default_citation_check)
+    # Whether questions may send read-only helpers, and who decides (design.md 5.27).
+    helpers: HelpersMode = field(default_factory=default_helpers)
     # Files that go with the next question (design.md 5.12).
     files: list[Attachment] = field(default_factory=list)
     # The saved conversation questions go into, shared with the page; and the latest /chats list.
@@ -103,6 +113,7 @@ class ChatSession:
             check_citations=self.check_citations,
             attachments=tuple(self.files),
             principal=self.runtime.principal,
+            helpers=self.helpers,
         )
         self.files.clear()
         task_id = str(uuid.uuid4())

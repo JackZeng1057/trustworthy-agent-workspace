@@ -8,10 +8,10 @@ import EnterpriseCard from "./EnterpriseCard.vue";
 import PageFrame from "./PageFrame.vue";
 
 const info = app.info!;
-const facts = computed((): [string, string][] => [["Model", info.model], ["Provider", info.provider.host || "—"],
-  ["Protocol", t("OpenAI-compatible", "OpenAI 兼容接口")],
-  ["Transport", info.provider.https ? "HTTPS" : t("HTTP (this computer only)", "HTTP（仅限本机）")],
-  ["Context", t(`${tokens(info.context_limit)} tokens`, `${tokens(info.context_limit)} Token`)], ["Search", info.search]]);
+const facts = computed((): [string, string][] => [[t("Model", "模型"), info.model], [t("Provider", "服务商"), info.provider.host || "—"],
+  [t("Protocol", "接口"), t("OpenAI-compatible", "OpenAI 兼容接口")],
+  [t("Transport", "传输"), info.provider.https ? "HTTPS" : t("HTTP (this computer only)", "HTTP（仅限本机）")],
+  [t("Context", "上下文上限"), t(`${tokens(info.context_limit)} tokens`, `${tokens(info.context_limit)} Token`)], [t("Search", "检索"), info.search]]);
 const points = computed((): [string, string][] => {
   const roots = info.workspaces.length;
   return [

@@ -7,15 +7,18 @@ from typing import Any
 
 from taw.adapters.workspace import Workspace
 from taw.domain.budget import BudgetExceeded, Counters, before_tool_call
+from taw.domain.contract import TaskContract
 from taw.domain.messages import Message, ToolCall, tool
 from taw.domain.rendering import tool_text
 from taw.domain.tools import ToolFailure, ToolResult, call_fingerprint
 from taw.enterprise.service import EnterpriseDenied
 from taw.harness.call_step import propose_call, proposed_text
+from taw.harness.delegate_step import run_helpers
 from taw.harness.state import AgentState, RunDeps, contract_of, memory_scopes
 from taw.tools.action_tools import ACTION_TOOLS, summary
 from taw.tools.builtin import READ_ARTIFACT
 from taw.tools.catalog import ToolCatalog, ToolContext
+from taw.tools.delegate_tool import DELEGATE, DelegateInput
 from taw.tools.disclosure import MORE_TOOLS, group_of, unlock
 from taw.tools.memory_tools import PROPOSE_MEMORY
 from taw.tools.skill_tools import PROPOSE_SKILL
@@ -43,7 +46,7 @@ def tools_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         skills=deps.skills if contract.skills else None,
         check_lease=deps.check_lease,
     )
-    turn = _Turn(state, deps, context, contract.principal)
+    turn = _Turn(state, deps, context, contract)
     last = state["messages"][-1]
     for call in last.get("tool_calls", []):
         try:
@@ -60,9 +63,10 @@ class _Turn:
     """Accumulates one tool round so every call gets exactly one tool message."""
 
     def __init__(
-        self, state: AgentState, deps: RunDeps, context: ToolContext, principal: str | None
+        self, state: AgentState, deps: RunDeps, context: ToolContext, contract: TaskContract
     ) -> None:
-        self.deps, self.context, self.principal = deps, context, principal
+        self.deps, self.context, self.contract = deps, context, contract
+        self.principal = contract.principal
         self.task_id = state["task_id"]
         self.messages: list[Message] = list(state["messages"])
         self.active: list[str] = list(state["active_tools"])
@@ -119,6 +123,8 @@ class _Turn:
         self.seen.append(fingerprint)
         if manifest and manifest.requires_approval:  # an external write waits (design.md 5.3)
             return self._propose_call(call, parsed.model_dump())
+        if isinstance(parsed, DelegateInput):  # needs the task's budget and events (5.27)
+            return self._delegate(call, parsed)
         result = catalog.execute(call["name"], parsed, self.context)
         self._record(call, result)
         return tool_text(result.content)
@@ -158,6 +164,15 @@ class _Turn:
         done = {"tool_call_id": call["id"], "name": call["name"], "byte_size": 0, "result": shown}
         self.deps.store.append(self.task_id, "tool.completed", done)
         return proposed_text(record)
+
+    def _delegate(self, call: ToolCall, given: DelegateInput) -> str:
+        result, used = run_helpers(self.deps, self.contract, self.task_id, self.counters, given)
+        spent = self.counters.get("helper_tokens", 0) + used
+        self.counters = {**self.counters, "helper_tokens": spent}
+        text = tool_text(result)
+        done = {"tool_call_id": call["id"], "name": DELEGATE, "byte_size": len(text.encode())}
+        self.deps.store.append(self.task_id, "tool.completed", {**done, "result": result})
+        return text
 
     def _unlock(self, call: ToolCall, group: str) -> str:
         self.deps.store.append(

@@ -5,7 +5,7 @@ import { api, errorText, HttpError, openStream, post, Unauthorized } from "../ap
 import { sleep } from "../format";
 import { t } from "../i18n";
 import type { ConversationDetail, Item, StreamMessage } from "../types";
-import { app, go, refreshConversations } from "./app";
+import { app, go, helpersChoice, refreshConversations } from "./app";
 
 const POLL_MS = 600;
 const ACTIVE = new Set(["running", "awaiting_approval"]); // no new question meanwhile
@@ -55,7 +55,7 @@ export async function ask(question: string, pending: Item[]): Promise<void> {
       ? { objective: question, conversation_id: app.current.id }
       : { objective: question, workspace: app.workspace || null };
     Object.assign(body, { autonomy: app.autonomy, memory: app.memory, model: app.model || null,
-      skills: app.skills, mode: app.mode,
+      skills: app.skills, mode: app.mode, helpers: helpersChoice(),
       attachments: sent.map(({ name, sha256 }) => ({ name, sha256 })) });
     const created = await post<{ conversation_id: string; task_id: string }>("/ui/conversations/ask", body);
     app.files = app.files.filter((file) => !sent.includes(file)); // only those that went
@@ -94,8 +94,9 @@ async function streamed(
         const message = JSON.parse(line.slice(6)) as StreamMessage;
         item.last = message.last;
         item.steps.push(...message.steps);
-        if (message.draft.reset) item.draft = "";
-        if (message.draft.text) item.draft = (item.draft || "") + message.draft.text;
+        if (message.helpers) item.helpers = message.helpers;
+        if (message.draft?.reset) item.draft = "";
+        if (message.draft?.text) item.draft = (item.draft || "") + message.draft.text;
         if (message.task.status !== "running") return message.task;
       }
     }
@@ -126,6 +127,7 @@ export async function follow(item: Item, gen = generation): Promise<void> {
     if (gen !== generation) return;
     item.last = data.last;
     item.steps.push(...data.steps);
+    if (data.helpers) item.helpers = data.helpers;
     if (data.task.status !== "running") { settle(item, data.task, gen); return; }
     await sleep(POLL_MS);
   }
@@ -135,11 +137,27 @@ export async function follow(item: Item, gen = generation): Promise<void> {
 function settle(item: Item, task: Partial<Item>, gen: number): void {
   if (gen !== generation) return;
   const { steps: _ignored, ...rest } = task;
-  Object.assign(item, rest, { draft: "" });
+  Object.assign(item, rest, { draft: "", stopping: false });
   recount();
   void refreshConversations();
   events.lastSettled = item.task_id || "";
   events.settled += 1;
+}
+
+/** The running question of the open conversation, once the server has accepted it. */
+export const runningItem = (): Item | undefined =>
+  app.current?.items.find((item) => item.status === "running" && item.task_id);
+
+/** Stop it, its helpers with it; the followed task then settles as usual. */
+export async function stop(item: Item): Promise<void> {
+  if (item.stopping) return;
+  item.stopping = true;
+  try {
+    await post(`/tasks/${item.task_id}/cancel`);
+  } catch (error) {
+    item.stopping = false;
+    if (!(error instanceof HttpError && error.status === 409)) throw error; // it had just ended
+  }
 }
 
 /** Carry on after an interruption, or after the proposals were decided. */

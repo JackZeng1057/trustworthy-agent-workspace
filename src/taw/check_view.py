@@ -19,6 +19,7 @@ PROBLEMS = {
 FAILURES = {
     "is empty": ("the answer is empty", "回答是空的"),
     "proposed no change": ("no change was proposed", "没提出任何修改"),
+    "sent no helpers": ("helpers were switched on but none was sent", "开了助手却没有派"),
 }
 
 

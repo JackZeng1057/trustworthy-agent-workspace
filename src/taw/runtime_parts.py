@@ -4,6 +4,7 @@ and multi-agent workers (design.md 8.1, 5.22). Split from `runtime.py` to keep e
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -118,7 +119,10 @@ def add_orchestration(runtime: Runtime, home: Path) -> None:
     """Workers run on whatever `runtime.deps` is when they start (models may be reloaded)."""
     ledger = SqliteOrchestrationStore(home / "taw.sqlite")
     runtime._closers.append(ledger.close)
-    enabled = setting("TAW_MULTI_AGENT_ENABLED").strip().lower() == "true"
+    # On unless switched off (design.md 5.27); each question still says whether it wants them.
+    enabled = setting("TAW_MULTI_AGENT_ENABLED").strip().lower() not in {"false", "off", "0", "no"}
     runtime.orchestration = OrchestrationService(
         Coordinator(enabled), ledger, lambda: runtime.deps, runtime.saver
     )
+    if enabled:
+        runtime.deps = replace(runtime.deps, helpers=runtime.orchestration)

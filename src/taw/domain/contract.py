@@ -14,6 +14,9 @@ from taw.domain.checks import OutputChecks
 from taw.domain.skills import Mode
 
 ExecutionMode = Literal["completion", "bounded"]
+# Read-only helpers for parts of the task (design.md 5.27): never, when the model finds the
+# task worth splitting, or always (the person asked for them).
+HelpersMode = Literal["off", "auto", "on"]
 
 
 class Budget(BaseModel):
@@ -79,6 +82,8 @@ class TaskContract(BaseModel):
     attachments: tuple[Attachment, ...] = Field(default=(), max_length=MAX_ATTACHMENTS)
     # Who created the task, as `member:<id>`, when enterprise features are on (design.md 5.22.1).
     principal: str | None = Field(default=None, max_length=200)
+    # Whether the task may hand parts to helpers, and who decides (design.md 5.27).
+    helpers: HelpersMode = "off"
     content_hash: str = ""
 
 
@@ -98,6 +103,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     check_citations: bool = False,
     attachments: tuple[Attachment, ...] = (),
     principal: str | None = None,
+    helpers: HelpersMode = "off",
 ) -> TaskContract:
     """Validate input and seal the contract with a hash of its content."""
     fields: dict[str, object] = {
@@ -114,6 +120,7 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
         "check_citations": check_citations,
         "attachments": attachments,
         "principal": principal,
+        "helpers": helpers,
     }
     if success_criteria:
         fields["success_criteria"] = success_criteria
@@ -121,18 +128,24 @@ def make_contract(  # noqa: PLR0913  (one keyword per contract field)
     return draft.model_copy(update={"content_hash": _digest(draft)})
 
 
+# Later fields and what each holds in a contract from before it existed: file changes (5.6),
+# memory (5.7), a pinned model (5.8), work modes (5.10) and helpers (5.27).
+_UNUSED: dict[str, object] = {
+    "autonomy": "observe",
+    "memory": False,
+    "model": None,
+    "mode": "general",
+    "helpers": "off",
+}
+
+
 def _digest(draft: TaskContract) -> str:
     """Fields left at their defaults hash as they did before they existed, so stored runs
     still verify."""
     payload = draft.model_dump(exclude={"content_hash"})
-    if draft.autonomy == "observe":  # read-only contracts hash as they did before 5.6
-        del payload["autonomy"]
-    if not draft.memory:  # and contracts without memory as they did before 5.7
-        del payload["memory"]
-    if draft.model is None:  # and contracts that leave the model to the router, before 5.8
-        del payload["model"]
-    if payload["mode"] == "general":  # and before 5.10-5.12, when the newer fields are unused
-        del payload["mode"]
+    for name, unused in _UNUSED.items():
+        if payload[name] == unused:
+            del payload[name]
     for name in ("skills", "output_checks", "check_citations", "attachments", "principal"):
         if not payload[name]:
             del payload[name]
@@ -161,6 +174,7 @@ def reseal(contract: TaskContract) -> TaskContract:
         check_citations=contract.check_citations,
         attachments=contract.attachments,
         principal=contract.principal,
+        helpers=contract.helpers,
     )
 
 

@@ -12,13 +12,14 @@ import sys
 import threading
 import time
 import unicodedata
-from collections.abc import Mapping
-from typing import TextIO
+from collections.abc import Callable, Mapping
+from typing import Any, TextIO
 
 from taw.chat_notes import MODEL_NOTES
 from taw.chat_view_text import (
     PHASES,
     context_lines,
+    helpers_done,
     resolved,
     skills_line,
     summary,
@@ -80,6 +81,12 @@ def step(event: Event) -> tuple[str, str] | None:
     return _noted(event)
 
 
+_SAID: dict[str, tuple[str, Callable[[Mapping[str, Any]], str]]] = {
+    "helpers.finished": ("helpers", helpers_done),
+    "skill.selected": ("memory", skills_line),
+}
+
+
 def _noted(event: Event) -> tuple[str, str] | None:
     """What the runtime did on its own: compaction, recalled memory, a settled file change."""
     payload = event.payload
@@ -96,8 +103,9 @@ def _noted(event: Event) -> tuple[str, str] | None:
         )
     if event.type == "answer.checked":
         return checked(payload)
-    if event.type == "skill.selected":
-        return "memory", skills_line(payload)
+    if event.type in _SAID:
+        kind, said = _SAID[event.type]
+        return kind, said(payload)
     if event.type == "action.resolved":
         status = str(payload.get("status", ""))
         kind = "tool" if status == "verified" else "failed"

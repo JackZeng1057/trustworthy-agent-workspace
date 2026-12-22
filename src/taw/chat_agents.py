@@ -1,4 +1,6 @@
-"""`/agents`: multi-agent state, recent runs, and running one from the terminal (5.17).
+"""`/agents`: who may send helpers, recent runs, and running a plan by hand (5.17, 5.27).
+
+`/agents auto|on|off` sets it for the next questions: the model decides, always, never.
 
 Ported from TAW's `agents status|plan`. `/agents TASK | TASK` splits the work
 over up to three workers in the current workspace with a default shared
@@ -12,6 +14,7 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any
 
+from taw.domain.contract import HelpersMode
 from taw.domain.orchestration import (
     OrchestrationRefused,
     OrchestrationResult,
@@ -19,11 +22,17 @@ from taw.domain.orchestration import (
     SharedBudget,
     WorkerSpec,
 )
+from taw.env import env
 from taw.i18n import t
 
 if TYPE_CHECKING:
     from taw.chat_session import Session
 
+MODES: dict[str, tuple[HelpersMode, str, str]] = {
+    "auto": ("auto", "the model decides when a question is worth splitting", "由模型决定要不要派"),
+    "on": ("on", "every question sends helpers", "每个问题都派"),
+    "off": ("off", "no question sends helpers", "都不派"),
+}
 DEFAULT_BUDGET = SharedBudget(max_tokens=300_000, max_tool_calls=60, max_duration_s=600)
 RUNS_SHOWN = 5
 _STATUS = {
@@ -35,15 +44,22 @@ _STATUS = {
 }
 
 
+def default_helpers() -> HelpersMode:
+    """`TAW_HELPERS=on|off`; otherwise the model decides (design.md 5.27)."""
+    return MODES.get(env("HELPERS", "").strip().lower(), MODES["auto"])[0]
+
+
 def _state(status: str) -> str:
     return t(*_STATUS[status]) if status in _STATUS else status
 
 
 def _usage() -> str:
     return t(
-        "Usage: /agents shows the status · /agents task one | task two [| task three]"
+        "Usage: /agents auto|on|off sets who may send helpers"
+        " · /agents task one | task two [| task three]"
         " shares them among helpers working at once",
-        "用法：/agents 看状态 · /agents 子任务一 | 子任务二 [| 子任务三] 分给几个助手同时做",
+        "用法：/agents auto|on|off 定派不派助手"
+        " · /agents 子任务一 | 子任务二 [| 子任务三] 分给几个助手同时做",
     )
 
 
@@ -51,6 +67,9 @@ def agents(session: Session, arg: str) -> None:
     service = session.runtime.orchestration
     if service is None:
         session.say(t("Multi-agent is not set up.", "多 Agent 没有装配。"), "red")
+        return
+    if arg.strip().lower() in MODES:
+        _choose(session, arg.strip().lower(), service.coordinator.enabled)
         return
     parts = [part.strip() for part in arg.split("|") if part.strip()]
     if not parts:
@@ -71,6 +90,21 @@ def agents(session: Session, arg: str) -> None:
         return
     if result is not None:
         _show(session, result)
+
+
+def _choose(session: Session, name: str, enabled: bool) -> None:
+    if not enabled:
+        session.say(_off(), "red")
+        return
+    session.helpers, english, chinese = MODES[name]
+    session.say(t(f"Helpers: {name}, {english}.", f"助手：{name}，{chinese}。"), "dim")
+
+
+def _off() -> str:
+    return t(
+        "Helpers are switched off here (TAW_MULTI_AGENT_ENABLED=false).",
+        "这里关掉了助手（TAW_MULTI_AGENT_ENABLED=false）。",
+    )
 
 
 def _run(session: Session, given: PlanInput) -> OrchestrationResult | None:
@@ -136,15 +170,11 @@ def _show(session: Session, result: OrchestrationResult) -> None:
 
 
 def _status(session: Session, enabled: bool, runs: list[dict[str, Any]]) -> None:
-    state = (
-        t("on", "开启")
-        if enabled
-        else t(
-            "off (set TAW_MULTI_AGENT_ENABLED=true to turn it on)",
-            "关闭（设 TAW_MULTI_AGENT_ENABLED=true 开启）",
-        )
-    )
-    session.say(t(f"Multi-agent: {state}", f"多 Agent：{state}"), "dim")
+    if enabled:
+        mode, english, chinese = MODES[session.helpers]
+        session.say(t(f"Helpers: {mode}, {english}", f"助手：{mode}，{chinese}"), "dim")
+    else:
+        session.say(_off(), "dim")
     session.say(
         t(
             "  At most 3 helpers, one level only; helpers can only read: no file changes,"

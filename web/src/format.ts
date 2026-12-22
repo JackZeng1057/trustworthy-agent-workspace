@@ -38,6 +38,11 @@ export const STATUS: Record<string, string> = {
   get empty() { return t("Not started", "未开始"); },
 };
 
+/** Whether a task ended because the person pressed stop. The server writes the reason, in the
+ *  language of the click (design.md 5.27). */
+export const wasStopped = (error?: string): boolean =>
+  ["Stopped by you.", "已按你的要求停止。"].includes(error || "");
+
 /** sessionStorage / localStorage that never throws (private mode, blocked storage). */
 export function stored(kind: "session" | "local", key: string, value?: string): string | null {
   try {

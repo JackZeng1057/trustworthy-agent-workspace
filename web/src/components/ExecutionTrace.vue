@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The "steps" (执行过程) card above an answer: one line per step, open while the task runs.
 import { computed, ref, watch } from "vue";
-import { clock } from "../format";
+import { clock, wasStopped } from "../format";
 import { t } from "../i18n";
 import type { Item } from "../types";
 import AppIcon from "./AppIcon.vue";
@@ -14,7 +14,7 @@ const headlines = (): Record<string, string> => ({
   awaiting_approval: t("Waiting for your approval · see the steps", "等你批准 · 查看过程"),
 });
 const KIND_ICON: Record<string, string> = {
-  failed: "alert", compacted: "fold", tool: "tools", switched: "refresh", retrying: "history" };
+  failed: "alert", compacted: "fold", tool: "tools", switched: "refresh", retrying: "history", helpers: "team" };
 
 const props = defineProps<{ item: Item }>();
 const open = ref(props.item.status === "running");
@@ -24,6 +24,7 @@ const running = computed(() => props.item.status === "running");
 const headline = computed(() => {
   const latest = props.item.steps.filter((s) => s.kind !== "phase").at(-1);
   if (running.value) return latest ? t(`Working: ${latest.text}`, `正在处理：${latest.text}`) : t("Working…", "正在处理…");
+  if (wasStopped(props.item.error)) return t("Stopped · see the steps", "已停止 · 查看过程");
   return headlines()[props.item.status] || t("See the steps", "查看过程");
 });
 </script>
@@ -31,7 +32,7 @@ const headline = computed(() => {
 <template>
   <section class="trace" :class="{ open }">
     <button type="button" class="trace-head" :aria-label="t('Show or hide the steps', '展开或收起执行过程')" @click="open = !open">
-      <span :class="running ? 'spinner' : `dot ${item.status}`"></span>
+      <span :class="running ? 'spinner' : wasStopped(item.error) ? 'dot' : `dot ${item.status}`"></span>
       <span>{{ headline }}</span>
       <span class="count">{{ t(`${item.steps.length} steps`, `${item.steps.length} 个步骤`) }}</span>
       <AppIcon name="chevron" :size="14" class="chev" />

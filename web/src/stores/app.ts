@@ -18,6 +18,8 @@ export const PAGES: Record<Page, string> = {
   get provider() { return t("Providers", "Provider 配置"); },
 };
 
+export type Helpers = "off" | "auto" | "on";
+
 export const app = reactive({
   info: null as Info | null,
   conversations: [] as Conversation[],
@@ -31,6 +33,7 @@ export const app = reactive({
   skills: null as boolean | null,
   files: [] as AttachmentRef[], // attachments for the next question
   mode: "general",
+  helpers: null as Helpers | null, // who decides about sending helpers
   autonomy: null as string | null, // observe | propose | execute_safe
   expanded: new Set<string>(), // projects showing all their conversations
   problem: "", // the page could not be drawn
@@ -66,6 +69,20 @@ export async function refreshConversations(): Promise<void> {
 
 export async function refreshInfo(): Promise<void> {
   app.info = await api<Info>("/ui/info");
+}
+
+/** Whether the next question may send helpers: never, the model decides, always (5.27). */
+export function helpersChoice(): Helpers {
+  if (app.helpers === null) {
+    const saved = stored("local", "taw-helpers");
+    app.helpers = saved === "off" || saved === "on" ? saved : "auto";
+  }
+  return app.helpers;
+}
+
+export function chooseHelpers(value: Helpers): void {
+  app.helpers = value;
+  stored("local", "taw-helpers", value);
 }
 
 /** A remembered on/off switch for the next question (default on). */

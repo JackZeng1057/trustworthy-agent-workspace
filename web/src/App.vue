@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The shell: sidebar, top bar, the page for the URL, status bar, run drawer, search and
+// The shell: sidebar, top bar, the page for the URL, run drawer, search and
 // the access-token box. State lives in stores/; this file only lays things out and routes.
 import { computed, onMounted, onUnmounted, ref, watch, type Component } from "vue";
 import { api, errorText, link, Offline, Unauthorized } from "./api";
@@ -19,7 +19,6 @@ import ProviderSettingsPanel from "./components/ProviderSettingsPanel.vue";
 import RunInspector from "./components/RunInspector.vue";
 import SearchOverlay from "./components/SearchOverlay.vue";
 import SkillsPanel from "./components/SkillsPanel.vue";
-import StatusNotices from "./components/StatusNotices.vue";
 import WorkbenchPanel from "./components/WorkbenchPanel.vue";
 
 const VIEWS: Record<Page, Component> = { chat: ChatView, tools: WorkbenchPanel, files: ProjectFilesPanel,
@@ -107,7 +106,6 @@ onUnmounted(() => {
         <p v-if="app.problem" class="problem page">{{ app.problem }}</p>
         <component :is="view" v-else-if="app.info" :key="`${app.route.page}-${visits}`" />
       </section>
-      <StatusNotices />
     </div>
     <RunInspector v-if="app.inspecting" />
   </div>

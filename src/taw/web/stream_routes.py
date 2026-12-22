@@ -19,6 +19,7 @@ from fastapi.responses import StreamingResponse
 
 from taw.i18n import t
 from taw.web.conversation_routes import UUID, latest_check, steps_of
+from taw.web.helper_view import HelperWatch
 
 if TYPE_CHECKING:
     from taw.web.runner import TaskRunner
@@ -34,6 +35,7 @@ def feed(runner: TaskRunner, task_id: str, after: int) -> Iterator[str]:
     """Messages until the task stops running (or the time limit; the page then polls)."""
     store, hub = runner.runtime.deps.store, runner.runtime.deps.deltas
     call, sent, first = 0, 0, True
+    watch, shown = HelperWatch(store, store.events(task_id)), None  # its helpers (5.27)
     started = quiet_since = time.monotonic()
     while True:
         view = runner.view(task_id)  # read first: a finished view never misses steps
@@ -45,7 +47,9 @@ def feed(runner: TaskRunner, task_id: str, after: int) -> Iterator[str]:
             call, sent = now_call, 0
         piece, sent = text[sent:], len(text)
         running = view is not None and view.status == "running"
-        if first or events or piece or reset or not running:
+        watch.add(events)
+        helpers = watch.view(running=running)
+        if first or events or piece or reset or not running or helpers != shown:
             task: dict[str, Any] = (
                 view.model_dump() if view else {"task_id": task_id, "status": "missing"}
             )
@@ -56,7 +60,9 @@ def feed(runner: TaskRunner, task_id: str, after: int) -> Iterator[str]:
                 "steps": steps_of(events),
                 "task": task,
                 "draft": {"call": call, "reset": reset, "text": piece},
+                "helpers": helpers,
             }
+            shown = helpers
             yield f"data: {json.dumps(body, ensure_ascii=False)}\n\n"
             first, quiet_since = False, time.monotonic()
         elif time.monotonic() - quiet_since > KEEPALIVE_S:

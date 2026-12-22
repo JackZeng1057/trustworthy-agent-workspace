@@ -26,10 +26,19 @@ class _Screen:
     def __init__(self, session: Session, task_id: str, spinner: Spinner) -> None:
         self.session, self.task_id, self.spinner = session, task_id, spinner
         self.writing = False
+        self.helpers: dict[str, str] = {}  # a helper's task id -> its title (design.md 5.27)
 
     def event(self, event: Event) -> None:
+        if event.task_id in self.helpers:  # its steps, under its own name
+            line = step_line(event)
+            if line:
+                self.spinner.print(f"    [{self.helpers[event.task_id]}] {line.strip()}")
+            return
         if event.task_id != self.task_id:
             return
+        if event.type == "helpers.started":
+            self.helpers |= {h["task_id"]: h["title"] for h in event.payload["helpers"]}
+            self.spinner.set(t("Helpers are working", "助手们正在做"))
         self.session.observe(event)
         if event.type == "model.requested":
             self.session.streamed = ""

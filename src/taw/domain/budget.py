@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from taw.domain.contract import Budget
 from taw.domain.messages import Usage
@@ -14,6 +14,8 @@ class Counters(TypedDict):
     input_tokens: int
     cached_input_tokens: int
     output_tokens: int
+    # Uncached input plus output its helpers used (design.md 5.27); absent when it had none.
+    helper_tokens: NotRequired[int]
 
 
 class BudgetExceeded(Exception):
@@ -42,8 +44,8 @@ def uncached(counters: Counters) -> int:
 
 
 def spent_total(counters: Counters) -> int:
-    """What `max_total_tokens` counts: uncached input plus output."""
-    return uncached(counters) + counters["output_tokens"]
+    """What `max_total_tokens` counts: uncached input plus output, the helpers' included."""
+    return uncached(counters) + counters["output_tokens"] + counters.get("helper_tokens", 0)
 
 
 def total_left(budget: Budget, counters: Counters) -> int | None:

@@ -3,7 +3,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { errorText, Unauthorized } from "../api";
 import { t } from "../i18n";
-import { app } from "../stores/app";
+import { app, chooseHelpers } from "../stores/app";
 import { ask, loadConversation } from "../stores/chat";
 import type { Item } from "../types";
 import AppIcon from "./AppIcon.vue";
@@ -11,13 +11,20 @@ import ChatComposer from "./ChatComposer.vue";
 import ChatTurn from "./ChatTurn.vue";
 import ChatWelcome from "./ChatWelcome.vue";
 
-const starters = computed((): [string, string, string][] => [
-  ["code", t("Explore the project", "了解项目"),
-    t("Summarize this workspace: which files are there, and what is each about?", "概括这个工作区：有哪些文件，各自讲什么？")],
-  ["search", t("Find something", "查找信息"), t("Search the workspace for: ", "在工作区里查找：")],
-  ["check", t("Count lines", "统计数量"),
-    t("Count the lines in a file that contain some text: ", "统计某个文件里含某段文字的行数：")],
+interface Starter { icon: string; name: string; note: string; text: string; helpers?: boolean }
+const starters = computed((): Starter[] => [
+  { icon: "code", name: t("Explore the project", "了解项目"), note: t("What is here and what each part does", "有哪些文件，各自讲什么"),
+    text: t("Summarize this workspace: which files are there, and what is each about?", "概括这个工作区：有哪些文件，各自讲什么？") },
+  { icon: "search", name: t("Find something", "查找信息"), note: t("Answers cite the file and line", "回答会注明文件和行号"),
+    text: t("Search the workspace for: ", "在工作区里查找：") },
+  ...(app.info?.helpers ? [{ icon: "team", name: t("Split it among helpers", "分给几个助手"), helpers: true,
+    note: t("Up to 3 look at different parts at once", "最多 3 个同时看不同的部分"),
+    text: t("Look at three sides of this project and compare them: structure, tests, security", "分三方面看这个项目，再放在一起讲：结构、测试、安全") }] : []),
 ]);
+function start(s: Starter) {
+  if (s.helpers) chooseHelpers("on");
+  composer.value?.fill(s.text);
+}
 const composer = ref<InstanceType<typeof ChatComposer> | null>(null);
 const pending = ref<Item[]>([]); // a first question before its conversation exists
 const problem = ref("");
@@ -35,14 +42,14 @@ watch(() => app.route.id, async (id) => {
 
 const turns = computed(() => app.current?.items || pending.value);
 // Anything that grows the page: new turns, steps, streamed text.
-const growth = computed(() => turns.value.map((t) => `${t.steps.length}:${t.draft?.length || 0}:${t.status}`).join());
+const growth = computed(() => turns.value.map((t) => `${t.steps.length}:${t.draft?.length || 0}:${t.helpers?.length || 0}:${t.status}`).join());
 watch(growth, () => scrollDown());
 
+// Near the end is judged before the page grows: a card of helpers is taller than the margin.
 function scrollDown(force = false) {
-  nextTick(() => {
-    const view = document.querySelector<HTMLElement>(".view");
-    if (view && (force || view.scrollHeight - view.scrollTop - view.clientHeight < 200)) view.scrollTop = view.scrollHeight;
-  });
+  const view = document.querySelector<HTMLElement>(".view");
+  if (!view || !(force || view.scrollHeight - view.scrollTop - view.clientHeight < 200)) return;
+  nextTick(() => { view.scrollTop = view.scrollHeight; });
 }
 
 function send(question: string) {
@@ -55,7 +62,7 @@ function send(question: string) {
   <p v-if="problem" class="problem page">{{ problem }}</p>
   <div v-else class="chat">
     <div class="chat-scroll">
-      <div class="chat-inner">
+      <div class="chat-inner" :class="{ fresh: !app.current && !pending.length }">
         <template v-if="app.current || pending.length">
           <ChatTurn v-for="(item, i) in turns" :key="item.task_id || i" :item="item" />
         </template>
@@ -63,17 +70,14 @@ function send(question: string) {
           <ChatWelcome v-if="!pending.length" />
           <ChatComposer ref="composer" :conversation="null" @send="send" />
           <div class="starters">
-            <button v-for="[icon, label, text] in starters" :key="label" type="button" @click="composer?.fill(text)">
-              <AppIcon :name="icon" :size="14" />{{ label }}</button>
+            <button v-for="s in starters" :key="s.name" type="button" @click="start(s)">
+              <AppIcon :name="s.icon" :size="18" /><b>{{ s.name }}</b><small>{{ s.note }}</small></button>
           </div>
-          <div class="hint">{{ t("Enter to send · Shift+Enter for a new line", "Enter 发送 · Shift+Enter 换行") }}</div>
         </template>
       </div>
     </div>
     <div v-if="app.current" class="composer-dock">
       <ChatComposer :conversation="app.current" @send="send" />
-      <div class="hint">{{ t("Enter to send · Shift+Enter for a new line · earlier questions and answers in this conversation go along",
-        "Enter 发送 · Shift+Enter 换行 · 同一个对话里会带上前面的问答") }}</div>
     </div>
   </div>
 </template>

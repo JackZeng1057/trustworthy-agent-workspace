@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Literal, NotRequired, TypedDict
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 from taw.actions.service import ActionService
 from taw.adapters.attachment_store import AttachmentStore
@@ -22,6 +22,7 @@ from taw.domain.enterprise import recall_scopes
 from taw.domain.events import ModelAdapter
 from taw.domain.messages import Message
 from taw.domain.models import Location
+from taw.domain.orchestration import OrchestrationResult, PlanInput
 from taw.enterprise.service import Enterprise
 from taw.memory.service import MemoryService
 from taw.models.fabric import ModelFabric
@@ -30,6 +31,24 @@ from taw.skills.service import SkillService
 from taw.tools.catalog import ToolCatalog
 
 RunStatus = Literal["running", "completed", "failed", "budget_exceeded"]
+
+
+class RunStopped(Exception):
+    """A person (or a deadline) ended the run while a model call was streaming."""
+
+
+class HelperRunner(Protocol):
+    def delegate(
+        self,
+        given: PlanInput,
+        *,
+        principal: str | None,
+        halted: Callable[[], str] | None,
+        on_start: Callable[[str, dict[str, str]], None],
+    ) -> OrchestrationResult:
+        """Run the plan and wait. `halted` says why the parent must stop, "" to go on;
+        `on_start` gets the execution id and each worker's task id before any starts."""
+        ...
 
 
 class AgentState(TypedDict):
@@ -60,6 +79,8 @@ class AgentState(TypedDict):
     cut_offs: NotRequired[int]
     # A change was asked for and only described, so the answer went back once (unedited.py).
     unedited_sent: NotRequired[bool]
+    # Helpers were switched on and none was sent, so the answer went back once (delegate_step).
+    helpers_reminded: NotRequired[bool]
     # The model a task was routed to, when a failed answer moved it on (escalation.py).
     escalated_from: NotRequired[str]
 
@@ -94,6 +115,9 @@ class RunDeps:
     # Asked before every model call; a non-empty answer ends the run as failed with that
     # reason (a multi-agent worker's time limit or cancellation, design.md 5.17).
     stop: Callable[[], str] | None = None
+    # Runs a plan of read-only helpers (orchestration/service.py); None: no task gets them,
+    # whatever its contract says. Always None for a helper, so it cannot start more (5.27).
+    helpers: HelperRunner | None = None
     # None: enterprise features are off. Otherwise every task and guarded tool call is
     # checked against the creator's roles and the organization policy (design.md 5.22.1).
     enterprise: Enterprise | None = None

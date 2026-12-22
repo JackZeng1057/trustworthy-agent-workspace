@@ -20,6 +20,7 @@ from taw.domain.events import Event
 from taw.domain.tools import ToolFailure
 from taw.i18n import t
 from taw.web.conversation_routes import UUID, latest_check, steps_of
+from taw.web.helper_view import HelperWatch
 
 if TYPE_CHECKING:
     from taw.web.runner import ApiSettings, TaskRunner
@@ -83,7 +84,7 @@ def _tools(runner: TaskRunner) -> list[dict[str, Any]]:
                 "name": name,
                 "description": manifest.description,
                 "source": "mcp" if name.startswith("mcp_") else "builtin",
-                "read_only": manifest.rereadable,
+                "read_only": manifest.side_effect != "local_write",
             }
         )
     return listed
@@ -105,6 +106,7 @@ def _info(runner: TaskRunner, settings: ApiSettings) -> dict[str, Any]:
         "search": deps.retrieval.mode_label if deps.retrieval else t("off", "关闭"),
         "compaction": deps.compaction is not None,
         "mcp_tools": len(deps.extra_tools),
+        "helpers": deps.helpers is not None,
         "workspaces": [str(root) for root in settings.workspaces],
         "token_required": settings.token is not None or runner.runtime.enterprise is not None,
     }
@@ -133,6 +135,9 @@ def mount_workbench(
             "last": events[-1].sequence if events else after,
             "steps": steps_of(events),
             "task": task,
+            "helpers": HelperWatch(store, store.events(task_id)).view(
+                running=view.status == "running"
+            ),
         }
 
     @app.get("/ui/tasks/{task_id}/inspect", dependencies=guarded)

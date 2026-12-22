@@ -1,6 +1,6 @@
 """Bounded multi-agent plans: who works on what, within which share (design.md 5.17).
 
-Ported from TAW's `ControlledCoordinator`. Off unless switched on; at most three
+Ported from TAW's `ControlledCoordinator`. On unless switched off; at most three
 workers, one level deep. A worker's workspace can only be the parent's or a
 folder inside it, two workers never write the same output, and the shared
 budget is split evenly. Workers cannot approve, commit or start more workers:
@@ -40,6 +40,8 @@ class SharedBudget(_Frozen):
 
 class WorkerSpec(_Frozen):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")
+    # What a person reads on the worker's card; the id when empty.
+    title: str = Field(default="", max_length=80)
     objective: str = Field(min_length=1, max_length=8_000)
     # None: the parent's workspace. Otherwise the parent's or a folder inside it.
     workspace: str | None = None
@@ -56,6 +58,8 @@ class PlanInput(_Frozen):
     # Send a worker's answer back once when a citation is certainly wrong, as a conversation
     # does (design.md 5.11); the worker is then also told how to cite.
     check_citations: bool = True
+    # The model the person pinned for the parent task; None: each worker is routed.
+    model: str | None = Field(default=None, max_length=200)
 
 
 class Allocation(WorkerSpec):
@@ -69,6 +73,7 @@ class CoordinatorPlan(_Frozen):
     workers: tuple[Allocation, ...]
     plan_hash: str
     check_citations: bool = True
+    model: str | None = None
 
 
 class WorkerResult(_Frozen):
@@ -118,7 +123,7 @@ class Coordinator:
 
     def plan(self, given: PlanInput) -> CoordinatorPlan:
         if not self.enabled:
-            raise OrchestrationRefused("Multi-agent runs are off (TAW_MULTI_AGENT_ENABLED=true)")
+            raise OrchestrationRefused("Multi-agent runs are off (TAW_MULTI_AGENT_ENABLED=false)")
         if len(given.workers) > self.max_workers:
             raise OrchestrationRefused(f"At most {self.max_workers} workers")
         if not given.objective.strip() or any(not w.objective.strip() for w in given.workers):
@@ -147,6 +152,7 @@ class Coordinator:
                 budget=plan.budget,
                 workers=workers,
                 check_citations=plan.check_citations,
+                model=plan.model,
             )
         )
         if again != plan:
@@ -174,6 +180,7 @@ def _sealed(given: PlanInput, root: str | None, count: int) -> CoordinatorPlan:
         "budget": given.budget.model_dump(),
         "workers": [w.model_dump() for w in workers],
         "check_citations": given.check_citations,
+        "model": given.model,
     }
     digest = hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
     return CoordinatorPlan(
@@ -183,6 +190,7 @@ def _sealed(given: PlanInput, root: str | None, count: int) -> CoordinatorPlan:
         workers=workers,
         plan_hash=digest,
         check_citations=given.check_citations,
+        model=given.model,
     )
 
 

@@ -1,13 +1,17 @@
 <script setup lang="ts">
-// The message box: text, attachments, model, send; options for the next question below.
+// The message box: text, attachments, rules, helpers, model, send or stop; the workspace below.
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { errorText, post } from "../api";
 import { stored } from "../format";
 import { t } from "../i18n";
 import { app } from "../stores/app";
+import { runningItem, stop } from "../stores/chat";
 import type { AttachmentRef, ConversationDetail } from "../types";
 import AppIcon from "./AppIcon.vue";
 import ComposerOptions from "./ComposerOptions.vue";
+import ComposerRules from "./ComposerRules.vue";
+import HelperSwitch from "./HelperSwitch.vue";
+import MenuPicker, { type Choice } from "./MenuPicker.vue";
 
 const MAX_HEIGHT = 240;
 const MAX_FILES = 4;
@@ -21,6 +25,12 @@ const picker = ref<HTMLInputElement | null>(null);
 const problem = ref("");
 const canSend = computed(() => !app.busy && Boolean(text.value.trim()));
 const models = computed(() => app.info?.models || []);
+const choices = computed((): Choice[] => [
+  { value: "", label: t("Auto-pick model", "自动选模型"),
+    note: t("Filters by hard requirements, then scores by rules and measured results", "先按硬条件筛选，再按规则和实测战绩打分") },
+  ...models.value.map((name) => ({ value: name, label: name })),
+]);
+const live = computed(() => (app.waiting ? undefined : runningItem())); // what the stop button stops
 if (app.model === null) {
   const saved = stored("local", "taw-model");
   app.model = saved && models.value.includes(saved) ? saved : "";
@@ -40,6 +50,15 @@ function submit() {
   if (!question || app.busy) return;
   text.value = "";
   emit("send", question);
+}
+
+async function halt() {
+  problem.value = "";
+  try {
+    if (live.value) await stop(live.value);
+  } catch (error) {
+    problem.value = t(`Could not stop it: ${errorText(error)}`, `没能停下：${errorText(error)}`);
+  }
 }
 
 function onKey(event: KeyboardEvent) {
@@ -89,38 +108,36 @@ defineExpose({ fill, focus });
 
 <template>
   <form class="composer" @submit.prevent="submit">
-    <textarea ref="area" v-model="text" rows="1" maxlength="20000" :aria-label="t('Question', '问题')"
-              :placeholder="props.conversation ? t('Follow up, or ask something new…', '继续追问，或提出新的问题…')
-                : t('Describe a task, or ask anything…', '描述一个任务，或提出任何问题…')"
-              @keydown="onKey"></textarea>
-    <div class="composer-bar">
-      <div class="attachments">
-        <input ref="picker" type="file" multiple :accept="ACCEPT" hidden @change="attach">
-        <button type="button" class="ghost icon-only" :disabled="app.files.length >= MAX_FILES"
-                :title="t('Attach files (text, PDF, or PNG / JPEG / WebP images; up to 4)', '附加文件（文本或 PNG / JPEG / WebP 图片，最多 4 个）')"
-                :aria-label="t('Attach files (text, PDF, or PNG / JPEG / WebP images; up to 4)', '附加文件（文本或 PNG / JPEG / WebP 图片，最多 4 个）')" @click="picker?.click()">
-          <AppIcon name="clip" :size="15" /></button>
-        <span class="chips">
-          <span v-for="(file, index) in app.files" :key="file.sha256" class="chip">
-            {{ { image: "🖼", document: "📕" }[file.kind || ""] || "📄" }} {{ file.name }}
-            <button type="button" class="chip-x" :title="t(`Remove ${file.name}`, `不附 ${file.name}`)" :aria-label="t(`Remove ${file.name}`, `不附 ${file.name}`)"
-                    @click="app.files.splice(index, 1)">×</button>
-          </span>
+    <div class="composer-box">
+      <div v-if="app.files.length" class="attachments">
+        <span v-for="(file, index) in app.files" :key="file.sha256" class="chip">
+          {{ { image: "🖼", document: "📕" }[file.kind || ""] || "📄" }} {{ file.name }}
+          <button type="button" class="chip-x" :title="t(`Remove ${file.name}`, `不附 ${file.name}`)" :aria-label="t(`Remove ${file.name}`, `不附 ${file.name}`)"
+                  @click="app.files.splice(index, 1)">×</button>
         </span>
-        <span class="problem">{{ problem }}</span>
       </div>
-      <label class="model">
-        <AppIcon name="spark" :size="14" />
-        <span v-if="models.length < 2" :title="t('Set the model under Providers', '模型在 Provider 配置里设定')">{{ app.info?.model || t("Model", "模型") }}</span>
-        <select v-else :aria-label="t('Model', '模型')" :value="app.model"
-                :title="t('Auto: filter by hard requirements, then score by rules and measured results; or pin one', '自动：先按硬条件筛选，再按规则和实测战绩打分；也可以固定一个')"
-                @change="pickModel(($event.target as HTMLSelectElement).value)">
-          <option value="">{{ t("Auto-pick model", "自动选模型") }}</option>
-          <option v-for="name in models" :key="name" :value="name">{{ name }}</option>
-        </select>
-      </label>
-      <button type="submit" class="send" :disabled="!canSend" :title="t('Send', '发送')" :aria-label="t('Send', '发送')">
-        <AppIcon name="arrow" :size="16" /></button>
+      <textarea ref="area" v-model="text" rows="1" maxlength="20000" :aria-label="t('Question', '问题')"
+                :placeholder="props.conversation ? t('Follow up, or ask something new…', '继续追问，或提出新的问题…')
+                  : t('Describe a task, or ask anything…', '描述一个任务，或提出任何问题…')"
+                @keydown="onKey"></textarea>
+      <p v-if="problem" class="composer-problem" role="alert">{{ problem }}</p>
+      <div class="composer-bar">
+        <input ref="picker" type="file" multiple :accept="ACCEPT" hidden @change="attach">
+        <button type="button" class="icon-btn" :disabled="app.files.length >= MAX_FILES"
+                :title="t('Attach files (text, PDF, or PNG / JPEG / WebP images; up to 4)', '附加文件（文本、PDF 或 PNG / JPEG / WebP 图片，最多 4 个）')"
+                :aria-label="t('Attach files (text, PDF, or PNG / JPEG / WebP images; up to 4)', '附加文件（文本、PDF 或 PNG / JPEG / WebP 图片，最多 4 个）')" @click="picker?.click()">
+          <AppIcon name="clip" /></button>
+        <ComposerRules :conversation="props.conversation" />
+        <HelperSwitch />
+        <div class="composer-go">
+          <span v-if="models.length < 2" class="only-model" :title="t('Set the model under Models', '模型在「模型」页里设定')">{{ app.info?.model || t("Model", "模型") }}</span>
+          <MenuPicker v-else end :label="t('Model', '模型')" icon="spark" :choices="choices" :model-value="app.model" @update:model-value="pickModel" />
+          <button v-if="live" type="button" class="send halt" :disabled="live.stopping" :title="live.stopping ? t('Stopping…', '正在停…') : t('Stop', '停止')"
+                  :aria-label="live.stopping ? t('Stopping…', '正在停…') : t('Stop', '停止')" @click="halt"><AppIcon name="stop" /></button>
+          <button v-else type="submit" class="send" :disabled="!canSend" :title="t('Send', '发送')" :aria-label="t('Send', '发送')">
+            <AppIcon name="arrow" /></button>
+        </div>
+      </div>
     </div>
     <ComposerOptions :conversation="props.conversation" />
   </form>

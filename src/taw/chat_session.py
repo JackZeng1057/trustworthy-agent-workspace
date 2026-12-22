@@ -10,7 +10,7 @@ from typing import Protocol, TextIO
 
 from taw.domain.actions import Autonomy
 from taw.domain.attachments import Attachment
-from taw.domain.contract import TaskContract, Turn
+from taw.domain.contract import HelpersMode, TaskContract, Turn
 from taw.domain.events import Event
 from taw.domain.skills import Mode
 from taw.runtime import Runtime
@@ -30,6 +30,7 @@ class Session(Protocol):
     model: str | None
     skills: bool
     check_citations: bool
+    helpers: HelpersMode
     files: list[Attachment]
     conversation_id: str | None
     listed: list[str]

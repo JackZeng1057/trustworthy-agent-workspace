@@ -8,6 +8,7 @@ export interface Info {
   search: string;
   compaction: boolean;
   mcp_tools: number;
+  helpers: boolean; // false: switched off for everyone
   workspaces: string[];
   token_required: boolean;
   provider: { host?: string; https?: boolean };
@@ -27,12 +28,28 @@ export interface Step {
   at: number;
 }
 
+/** One read-only helper a task sent (design.md 5.27). */
+export interface HelperRun {
+  task_id: string;
+  round: number;
+  title: string;
+  task: string;
+  status: string;
+  step: string; // what it is doing now
+  steps: number;
+  tokens: number;
+  error: string;
+  began: number;
+  seconds: number;
+}
+
 export interface Counters {
   model_calls?: number;
   tool_calls?: number;
   input_tokens?: number;
   cached_input_tokens?: number;
   output_tokens?: number;
+  helper_tokens?: number;
 }
 
 export interface AttachmentRef {
@@ -54,6 +71,8 @@ export interface Item {
   attachments?: AttachmentRef[];
   counters?: Counters;
   check?: { kind: string; text: string };
+  helpers?: HelperRun[];
+  stopping?: boolean; // the person pressed stop; it ends at the next safe point
   draft?: string; // streamed answer text so far
 }
 
@@ -64,7 +83,8 @@ export interface ConversationDetail extends Conversation {
 export interface StreamMessage {
   last: number;
   steps: Step[];
-  draft: { reset?: boolean; text?: string };
+  draft?: { reset?: boolean; text?: string }; // the stream only
+  helpers?: HelperRun[];
   task: Partial<Item> & { status: string };
 }
 

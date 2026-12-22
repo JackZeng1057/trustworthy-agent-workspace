@@ -12,6 +12,7 @@ from taw.tools.action_tools import register_action_tools
 from taw.tools.browser_tool import register_browser_tool
 from taw.tools.builtin import register_builtin_tools
 from taw.tools.catalog import ToolCatalog
+from taw.tools.delegate_tool import register_delegate_tool
 from taw.tools.disclosure import register_more_tools
 from taw.tools.memory_tools import register_memory_tools
 from taw.tools.shell_tool import register_shell_tool
@@ -30,6 +31,7 @@ def build_catalog(
     register_memory_tools(catalog)
     register_skill_tools(catalog)
     register_table_tool(catalog)
+    register_delegate_tool(catalog)
     sandbox = register_shell_tool(catalog, choose_sandbox(setting))
     tests = register_test_tool(catalog, choose_test_runner(setting))
     register_more_tools(catalog)  # after every grouped tool, so it names only what exists

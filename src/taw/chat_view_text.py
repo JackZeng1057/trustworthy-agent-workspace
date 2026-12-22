@@ -37,7 +37,8 @@ HELP_EN = """/new              start a new conversation (forget the earlier ques
 /files [WORD]     workspace files; /tools the tool list; /mcp show or change MCP servers;
                   /doctor environment check
 /computer         the controlled browser's status and latest runs
-/agents [A | B]   multi-agent status; with subtasks, up to 3 read-only helpers work at once
+/agents MODE      helpers for the next questions: auto the model decides / on always / off
+/agents [A | B]   status and latest runs; with subtasks, up to 3 read-only helpers at once
 /capsule [PATH]   pack the last question into a work capsule (no keys, with a checksum)
 /rerun MODEL [C]  rerun the last question or a capsule on another model and compare
 /context          how much of the context is used
@@ -69,7 +70,8 @@ HELP_ZH = """/new              开始新对话（忘掉前面的问答）
 /provider [use 名] 看服务商档案；save 名 存当前设置；use 名 切换；remove 名 --yes 删除
 /files [关键字]   看工作区文件；/tools 工具目录；/mcp 看或增删 MCP 服务；/doctor 环境诊断
 /computer         看受控浏览器的状态和最近执行
-/agents [甲 | 乙]  看多 Agent 状态；带子任务时分给最多 3 个只读助手同时做
+/agents 档位       之后的问题派不派助手：auto 模型自己决定 / on 一定派 / off 不派
+/agents [甲 | 乙]  看状态和最近几次；带子任务时分给最多 3 个只读助手同时做
 /capsule [路径]   把上一个问题打包成工作胶囊（不含密钥，带校验码）
 /rerun 模型 [胶囊] 用另一个模型重跑上一个问题或胶囊，并对比结果和花费
 /context          看上下文用了多少
@@ -100,6 +102,25 @@ def _aggregate(a: Mapping[str, Any]) -> str:
     return t(f"Total {column} of {path} ({op})", f"汇总 {path} 的 {column}（{op}）")
 
 
+def _helpers_sent(tasks: list[Mapping[str, Any]]) -> str:
+    names = [str(task.get("title", "")) for task in tasks]
+    return t(
+        f"Send {len(names)} helper(s): {'; '.join(names)}",
+        f"派出 {len(names)} 个助手：{'；'.join(names)}",
+    )
+
+
+def helpers_done(payload: Mapping[str, Any]) -> str:
+    """How a round of helpers ended (design.md 5.27)."""
+    each = payload.get("helpers") or []
+    done = sum(h.get("status") == "completed" for h in each)
+    used = tokens(int(payload.get("tokens_used", 0)))
+    return t(
+        f"Helpers reported back: {done} of {len(each)} finished · {used} tokens",
+        f"助手都回来了：{len(each)} 个里完成 {done} 个 · 用了 {used} Token",
+    )
+
+
 _LABELS: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "list_workspace_files": lambda _a: t("List the workspace files", "查看工作区有哪些文件"),
     "read_workspace_file": _read_label,
@@ -127,6 +148,7 @@ _LABELS: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "recall_memory": lambda a: t(
         f"Look up memory “{a.get('query', '')}”", f"查找记忆「{a.get('query', '')}」"
     ),
+    "delegate": lambda a: _helpers_sent(a.get("tasks") or []),
     "propose_skill": lambda a: t(
         f"Propose skill “{a.get('name', '')}”: {str(a.get('title', ''))[:40]}",
         f"提议技能「{a.get('name', '')}」：{str(a.get('title', ''))[:40]}",
@@ -213,11 +235,13 @@ def summary(status: str, counters: Mapping[str, int], seconds: float) -> str:
     )
     models, tools = counters.get("model_calls", 0), counters.get("tool_calls", 0)
     out = tokens(counters.get("output_tokens", 0))
+    lent = tokens(counters.get("helper_tokens", 0))  # apart: the rest is the task's own
+    helped = "" if lent == "0" else t(f" · helpers {lent} tokens", f" · 助手 {lent} Token")
     return t(
         f"{head} · model {models} calls · tools {tools} calls"
-        f" · input {tokens(used)} tokens{share} · output {out} · {seconds:.1f} s",
+        f" · input {tokens(used)} tokens{share} · output {out}{helped} · {seconds:.1f} s",
         f"{head} · 模型 {models} 次 · 工具 {tools} 次"
-        f" · 输入 {tokens(used)} Token{share} · 输出 {out} · {seconds:.1f} 秒",
+        f" · 输入 {tokens(used)} Token{share} · 输出 {out}{helped} · {seconds:.1f} 秒",
     )
 
 

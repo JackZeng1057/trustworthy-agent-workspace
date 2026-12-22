@@ -30,6 +30,7 @@ The terminal and the page speak English and Simplified Chinese (`taw lang en|zh`
 | **Answers you can check** | Every `path:start-end` citation is checked against the file and against what the task actually read. A wrong citation, or one to a file it never opened, goes back to the model once before you see the answer. |
 | **Any model, including Chinese providers** | OpenAI-compatible endpoints and Anthropic's native protocol. Presets for DeepSeek, Qwen (百炼), Kimi, GLM, 硅基流动, OpenAI, Anthropic, OpenRouter, Ollama and LM Studio. Paste a key and TAW works out whose it is. |
 | **Fewer tokens on everyday work** | About 20× fewer input tokens than plain LangGraph on everyday workspace tasks, same model. On a large repository the cost is about the same ([numbers](#measured-not-claimed)). |
+| **Helpers when a question is big** | The model can hand separate parts of a question to up to three read-only helpers that work at once, or you switch them on or off yourself. You watch each one and can open its report ([how it works](#guide)). |
 | **Does not lose your work** | Every step is stored. A task stopped for approval, cut off by the network, the laptop lid or an empty provider balance resumes where it was, or moves to another saved provider. |
 | **Yours to extend** | Drop a `SKILL.md` or `AGENTS.md` into a project, connect MCP servers, or script it with `taw -p --json` and the HTTP task API. |
 
@@ -155,6 +156,7 @@ the shell as `taw …`. `/help` in the chat and `taw --help` list everything, an
 | `/permissions observe\|propose\|execute-safe` | Read only · every change needs approval (default) · new plain documents are written directly, everything else still waits |
 | `/actions` · `/rollback ID` | List the file changes · undo one |
 | `/model` · `/model NAME` · `/model auto` | Show models and their results · pin one · let TAW choose again |
+| `/agents auto\|on\|off` | Helpers: the model decides (default) · every question sends them · never |
 | `/provider` · `/provider use NAME` | Show saved providers · switch provider |
 | `/attach PATH` | Send a file (text or image) with the next question |
 | `/memory` · `/remember TEXT` · `/forget ID` | What TAW remembers · add a note · drop one |
@@ -321,7 +323,35 @@ A citation of a file the conversation never opened counts as failed: the model h
 answer again, so a guess about a file's contents does not reach you as fact. Lines it did not read in a
 file it did open are only noted, since an earlier turn may have shown them.
 
-![The finished answer: each path:line it cites was checked against the file ("Citations: all 7 match"), with the run's model calls, tokens and cache hits underneath.](https://raw.githubusercontent.com/JackZeng1057/trustworthy-agent-workspace/master/media/answer.png)
+![The finished answer: each path:line it cites was checked against the file ("Citations: all 3 match"), with the run's model calls, tokens and cache hits underneath.](https://raw.githubusercontent.com/JackZeng1057/trustworthy-agent-workspace/master/media/answer.png)
+
+</details>
+
+<details>
+<summary><b>Helpers: several agents on one question</b></summary>
+
+A question with separate parts ("how do approvals, memory and routing each work?") can be shared among up
+to three helpers. Each is a task of its own with a fresh context; the main agent reads their short reports
+and writes the answer. Citations are checked in that answer as usual.
+
+| Setting | What happens |
+|---|---|
+| **Auto** (default in the chat and on the page) | The model decides. It is told to send helpers only when two or three parts each need several files read |
+| **On** | Every question sends helpers; an answer given without them goes back to the model once |
+| **Off** | One agent does all of it (default for `taw -p` and the task API, so scripts cost what they did) |
+
+Set it with the switch in the message box, `/agents auto|on|off` in the terminal (`TAW_HELPERS` sets the
+default there), `taw -p --helpers auto`, or `"helpers"` in `POST /tasks`. `TAW_MULTI_AGENT_ENABLED=false`
+removes helpers for everyone.
+
+Helpers can only read: they cannot propose changes, remember things or send helpers themselves. One task
+gives them at most 300,000 tokens and three rounds. Stopping the task (the stop button, Ctrl+C) stops them too.
+
+**Helpers are not faster or cheaper.** On one three-part security question about this repository
+(qwen3.6-plus, one run each), one agent took 66 s and about 30k uncached and output tokens; with helpers it
+took 124-138 s and about 91k-129k. What you get is a closer reading of each part and a main context that stays small.
+
+![A real run with helpers on Auto: the model split the question into three, one helper is done and two are still reading.](https://raw.githubusercontent.com/JackZeng1057/trustworthy-agent-workspace/master/media/helpers.png)
 
 </details>
 

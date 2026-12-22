@@ -12,11 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from taw.chat_view import step
 from taw.check_view import checked
 from taw.domain.actions import Autonomy
-from taw.domain.contract import Turn, make_contract
+from taw.domain.contract import HelpersMode, Turn, make_contract
 from taw.domain.events import Event
 from taw.domain.skills import Mode
 from taw.i18n import t
 from taw.web.attachment_routes import AttachmentRef, resolve
+from taw.web.helper_view import HelperWatch
 from taw.web.identity import Actor
 from taw.web.model_routes import known_model
 
@@ -49,6 +50,8 @@ class AskRequest(BaseModel):
     # Files uploaded with POST /attachments (design.md 5.12).
     attachments: list[AttachmentRef] = Field(default=[], max_length=4)
     mode: Mode = "general"
+    # Read-only helpers: the model decides, always, or never (design.md 5.27).
+    helpers: HelpersMode = "auto"
 
 
 class RenameRequest(BaseModel):
@@ -89,6 +92,9 @@ def _turn(runner: TaskRunner, task_id: str) -> dict[str, Any]:
         "steps": steps_of(events),
         "last": events[-1].sequence if events else 0,
         "check": latest_check(events),
+        "helpers": HelperWatch(runner.runtime.deps.store, events).view(
+            running=view is not None and view.status == "running"
+        ),
         **(view.model_dump() if view else {"task_id": task_id, "status": "missing"}),
     }
 
@@ -180,6 +186,7 @@ def _ask(
         check_citations=request.check_citations,
         attachments=resolve(runner.runtime.deps.attachments, request.attachments),
         model=known_model(runner, request.model),
+        helpers=request.helpers,
     )
     created = conversation is None
     if conversation is None:

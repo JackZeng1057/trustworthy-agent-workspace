@@ -26,7 +26,14 @@ from taw.domain.messages import (
 from taw.domain.models import Requirements
 from taw.harness.attachment_step import with_images
 from taw.harness.call_ceiling import LAST_CALL_NOTE, call_ceiling, over_ceiling
-from taw.harness.state import AgentState, RunDeps, contract_of, model_of, output_limit
+from taw.harness.state import (
+    AgentState,
+    RunDeps,
+    RunStopped,
+    contract_of,
+    model_of,
+    output_limit,
+)
 from taw.models.setup import fallback_enabled
 from taw.tools.disclosure import offered_specs
 
@@ -54,10 +61,10 @@ def model_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
     deps.store.append(state["task_id"], "model.requested", requested)
     try:
         response, timing = _call(model, request, deps, state, counters["model_calls"])
+    except RunStopped as stopped:  # what this call had used is unknown: it was cut off
+        return {"counters": counters, "status": "failed", "error": str(stopped)}
     except Exception as error:  # provider failures end the run; they are not the model's to fix
-        moved = _switched(
-            state, deps, model_id=model.model_id, request=request, counters=counters, error=error
-        )
+        moved = _switched(state, deps, request=request, counters=counters, error=error)
         return moved if moved is not None else _failed(state, deps, model.model_id, counters, error)
 
     deps.check_lease()
@@ -88,18 +95,17 @@ def _provider(deps: RunDeps, model_id: str) -> str:
     return standby or deps.provider
 
 
-def _switched(  # noqa: PLR0913  (the failed call's facts)
+def _switched(
     state: AgentState,
     deps: RunDeps,
     *,
-    model_id: str,
     request: ModelRequest,
     counters: Counters,
     error: Exception,
 ) -> dict[str, Any] | None:
     """The provider cannot be paid for: the same call goes to another saved provider that can,
     and the task carries on there (design.md 9.64). None when there is no such provider."""
-    fabric = deps.fabric
+    fabric, model_id = deps.fabric, model_of(deps, state).model_id
     if fabric is None or not fallback_enabled() or not out_of_credit(error):
         return None
     fabric.out_of_credit(model_id)  # the next tasks start elsewhere too
@@ -241,6 +247,8 @@ def _call_once(
 
     def on_text(text: str) -> None:
         deps.check_lease()
+        if deps.stop and (reason := deps.stop()):  # do not wait for the rest of a long answer
+            raise RunStopped(reason)
         timing.setdefault("first_token_ms", (time.monotonic() - started) * 1000)
         hub.push(task_id, text)
 

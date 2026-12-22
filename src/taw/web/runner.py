@@ -7,7 +7,7 @@ import os
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,7 @@ from taw.domain.contract import TaskContract, Turn, next_history, on_behalf_of
 from taw.domain.events import Event, EventType
 from taw.env import env
 from taw.harness.graph import resume_task, run_contract
+from taw.harness.state import RunDeps
 from taw.i18n import t
 from taw.runtime import Runtime
 
@@ -81,6 +82,8 @@ class TaskRunner:
     runtime: Runtime
     workers: int
     _running: set[str] = field(default_factory=set)
+    # Tasks a person asked to stop -> what to say; read before each call and while it streams.
+    _stopping: dict[str, str] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def __post_init__(self) -> None:
@@ -113,6 +116,7 @@ class TaskRunner:
         finally:
             with self._lock:
                 self._running.discard(task_id)
+                self._stopping.pop(task_id, None)
         try:  # approved while it was still saving its pause: nobody else would resume it
             self.resume_if_decided(task_id)
         except Exception:  # the run itself is over and recorded; only the follow-up failed
@@ -137,9 +141,20 @@ class TaskRunner:
         if self.runtime.enterprise is not None:
             contract = on_behalf_of(contract, actor)
         task_id = str(uuid.uuid4())
-        deps, saver = self.runtime.deps, self.runtime.saver
+        deps, saver = self._stoppable(task_id), self.runtime.saver
         self.submit(task_id, lambda: run_contract(contract, deps, saver, task_id))
         return task_id
+
+    def _stoppable(self, task_id: str) -> RunDeps:
+        return replace(self.runtime.deps, stop=lambda: self._stopping.get(task_id, ""))
+
+    def cancel(self, task_id: str, reason: str) -> bool:
+        """Stop a task running here, its helpers with it; False when it is not running here."""
+        with self._lock:
+            if task_id not in self._running:
+                return False
+            self._stopping[task_id] = reason
+        return True
 
     def resume(self, task_id: str) -> None:
         with self._lock:
@@ -148,7 +163,7 @@ class TaskRunner:
             raise HTTPException(
                 409, t("Task is running in another TAW process", "任务正在另一个 TAW 进程里运行")
             )
-        deps, saver = self.runtime.deps, self.runtime.saver
+        deps, saver = self._stoppable(task_id), self.runtime.saver
         self.submit(task_id, lambda: resume_task(task_id, deps, saver))
 
     def workspace_of(self, task_id: str) -> str | None:

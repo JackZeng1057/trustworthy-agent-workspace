@@ -61,15 +61,16 @@ def _status(session: Session) -> None:
     calls, tools = n["model_calls"], n["tool_calls"]
     used, cached = tokens(n["input_tokens"]), tokens(n["cached_input_tokens"])
     out = tokens(n["output_tokens"])
+    lent = tokens(n["helper_tokens"])
     session.say(
         t(
             f"This session: {session.tasks} questions · the conversation keeps {turns} turns"
             f" · model {calls} calls · tools {tools} calls"
-            f" · input {used} (cached {cached}) · output {out}",
+            f" · input {used} (cached {cached}) · output {out} · helpers {lent}",
             f"本次会话：{session.tasks} 个问题 · 对话里记着 {turns} 轮问答"
             f" · 模型 {calls} 次 · 工具 {tools} 次"
             f" · 输入 {used}（缓存 {cached}）"
-            f" · 输出 {out}",
+            f" · 输出 {out} · 助手 {lent}",
         ),
         "dim",
     )

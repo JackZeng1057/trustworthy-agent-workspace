@@ -90,7 +90,7 @@ class Runtime:
     # The controlled browser and its run ledger; `inspect_web_page` only when ready (5.16).
     browser: Browser = field(default_factory=lambda: Browser(None, None, "not configured"))
     browser_ledger: SqliteBrowserStore | None = None
-    # Bounded multi-agent runs; refused unless TAW_MULTI_AGENT_ENABLED=true (5.17).
+    # Bounded multi-agent runs; refused when TAW_MULTI_AGENT_ENABLED=false (5.17).
     orchestration: OrchestrationService | None = None
     # Roles, per-person tokens and the organization policy; None when off (5.22.1).
     enterprise: Enterprise | None = None

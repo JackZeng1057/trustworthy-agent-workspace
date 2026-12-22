@@ -4,6 +4,8 @@ import App from "./App.vue";
 import "./styles/base.css";
 import "./styles/sidebar.css";
 import "./styles/chat.css";
+import "./styles/composer.css";
+import "./styles/helpers.css";
 import "./styles/pages.css";
 import "./styles/providers.css";
 

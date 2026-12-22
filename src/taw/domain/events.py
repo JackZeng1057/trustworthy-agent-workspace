@@ -28,6 +28,8 @@ EventType = Literal[
     "request.notes",  # written 2026-11-11..12 only; kept so those logs still load
     "skill.proposed",
     "answer.checked",
+    "helpers.started",
+    "helpers.finished",
     "model.routed",
     "model.escalated",
     "run.completed",

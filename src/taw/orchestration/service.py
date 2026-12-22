@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from taw.adapters.orchestration_store import SqliteOrchestrationStore
@@ -35,6 +36,17 @@ from taw.domain.orchestration import (
 )
 from taw.harness.graph import run_contract
 from taw.harness.state import RunDeps
+
+
+@dataclass(frozen=True)
+class _Parent:
+    """The task that sent the workers: why it must stop, and the ids it gave them."""
+
+    halted: Callable[[], str] | None = None
+    tasks: dict[str, str] = field(default_factory=dict)
+
+
+_ALONE = _Parent()  # started by a person, not by a task
 
 
 class OrchestrationService:
@@ -73,6 +85,21 @@ class OrchestrationService:
         execution_id, _ = self._opened(plan, cancel)
         return execution_id, self._finish(execution_id, plan, cancel, principal)
 
+    def delegate(
+        self,
+        given: PlanInput,
+        *,
+        principal: str | None,
+        halted: Callable[[], str] | None,
+        on_start: Callable[[str, dict[str, str]], None],
+    ) -> OrchestrationResult:
+        """A task's own helpers (design.md 5.27): run in its thread, stopped when it is."""
+        plan = self.coordinator.plan(given)
+        execution_id, cancel = self._opened(plan)
+        tasks = {worker.id: str(uuid.uuid4()) for worker in plan.workers}
+        on_start(execution_id, tasks)
+        return self._finish(execution_id, plan, cancel, principal, _Parent(halted, tasks))
+
     def cancel(self, execution_id: str) -> bool:
         with self._lock:
             found = self._cancels.get(execution_id)
@@ -94,11 +121,15 @@ class OrchestrationService:
         plan: CoordinatorPlan,
         cancel: threading.Event,
         principal: str | None = None,
+        parent: _Parent = _ALONE,
     ) -> OrchestrationResult:
         try:
-            result = self.execute(plan, cancel, principal)
+            result = self.execute(plan, cancel, principal, parent)
         except Exception as error:
             self.ledger.finished(execution_id, "failed", None, str(error))
+            raise
+        except BaseException:  # Ctrl+C in the terminal: the ledger must not say "running"
+            self.ledger.finished(execution_id, "cancelled", None, "Interrupted")
             raise
         finally:
             with self._lock:
@@ -107,7 +138,11 @@ class OrchestrationService:
         return result
 
     def execute(
-        self, plan: CoordinatorPlan, cancel: threading.Event, principal: str | None = None
+        self,
+        plan: CoordinatorPlan,
+        cancel: threading.Event,
+        principal: str | None = None,
+        parent: _Parent = _ALONE,
     ) -> OrchestrationResult:
         plan = self.coordinator.verify(plan)
         deadline = time.monotonic() + plan.budget.max_duration_s
@@ -115,6 +150,8 @@ class OrchestrationService:
         def stop() -> str:
             if cancel.is_set():
                 return "Cancelled by a person"
+            if parent.halted and (reason := parent.halted()):
+                return reason
             return "Time budget exceeded" if time.monotonic() > deadline else ""
 
         # Waits for every worker: one still in a call when the time ran out was spending
@@ -122,18 +159,25 @@ class OrchestrationService:
         # failed (a real 8-second plan, 2026-12-15).
         with ThreadPoolExecutor(len(plan.workers), thread_name_prefix="worker") as pool:
             futures = [
-                pool.submit(self._worker, worker, stop, principal, plan.check_citations)
+                pool.submit(
+                    self._worker, worker, stop, principal, plan, parent.tasks.get(worker.id)
+                )
                 for worker in plan.workers
             ]
-            results = [_outcome(w, f) for w, f in zip(plan.workers, futures, strict=True)]
+            try:
+                results = [_outcome(w, f) for w, f in zip(plan.workers, futures, strict=True)]
+            except BaseException:  # Ctrl+C: no worker starts another call
+                cancel.set()
+                raise
         return merged(plan, results, cancel.is_set())
 
     def _worker(
         self,
         worker: Allocation,
         stop: Callable[[], str],
-        principal: str | None = None,
-        cite: bool = True,
+        principal: str | None,
+        plan: CoordinatorPlan,
+        task_id: str | None,
     ) -> WorkerResult:
         if reason := stop():
             return _failed(worker, reason)
@@ -151,10 +195,11 @@ class OrchestrationService:
             workspace_root=worker.workspace,
             budget=budget,
             success_criteria=worker.output_targets or None,
-            check_citations=cite,
+            check_citations=plan.check_citations,
             principal=principal,
+            model=plan.model,
         )
-        result = run_contract(contract, deps, self._saver)
+        result = run_contract(contract, deps, self._saver, task_id)
         used = uncached(result.counters) + result.counters["output_tokens"]  # type: ignore[arg-type]
         summary = result.answer[:SUMMARY_CHARS]
         if result.status != "completed":
@@ -183,7 +228,14 @@ def _read_only(base: RunDeps, stop: Callable[[], str]) -> RunDeps:
 
     tools = tuple(name for name in base.extra_tools if reads(name))
     return replace(
-        base, actions=None, memory=None, skills=None, deltas=None, stop=stop, extra_tools=tools
+        base,
+        actions=None,
+        memory=None,
+        skills=None,
+        deltas=None,
+        helpers=None,
+        stop=stop,
+        extra_tools=tools,
     )
 
 

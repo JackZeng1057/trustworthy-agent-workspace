@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from taw.domain.actions import Autonomy
 from taw.domain.checks import OutputChecks
-from taw.domain.contract import make_contract
+from taw.domain.contract import HelpersMode, make_contract
 from taw.domain.enterprise import MEMBER_PREFIX
 from taw.domain.skills import Mode
 from taw.enterprise.service import EnterpriseDenied
@@ -71,6 +71,8 @@ class TaskRequest(BaseModel):
     # Start with the skills that fit, allow proposing new ones (design.md 5.10); off unless asked.
     skills: bool = False
     mode: Mode = "general"
+    # Read-only helpers for parts of the task (design.md 5.27); off unless asked.
+    helpers: HelpersMode = "off"
     # Exact conditions the answer must meet, and whether wrong citations are sent back (5.11).
     output_checks: OutputChecks | None = None
     check_citations: bool = False
@@ -147,6 +149,7 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
             check_citations=request.check_citations,
             attachments=resolve(runner.runtime.deps.attachments, request.attachments),
             model=known_model(runner, request.model),
+            helpers=request.helpers,
         )
         task_id = runner.start(contract, who)
         return TaskView(task_id=task_id, status="running")
@@ -164,6 +167,21 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
         if not found and runner.view(task_id) is None:
             raise HTTPException(404, t("Unknown task", "找不到这个任务"))
         return [e.model_dump() for e in found]
+
+    _mount_control(app, runner, settings, guarded)
+
+
+def _mount_control(
+    app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: list[Any]
+) -> None:
+    """Stopping a running task and carrying on with one that was cut off."""
+    stopping = [*guarded, requiring(runner, "task:create", "task:cancel")]
+
+    @app.post("/tasks/{task_id}/cancel", status_code=202, dependencies=stopping)
+    def cancel(task_id: str = TASK_ID) -> TaskView:
+        if not runner.cancel(task_id, t("Stopped by you.", "已按你的要求停止。")):
+            raise HTTPException(409, t("Task is not running here", "这个任务没有在这里运行"))
+        return TaskView(task_id=task_id, status="running")
 
     resuming = [*guarded, requiring(runner, "task:create", "task:resume")]
 

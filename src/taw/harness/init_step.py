@@ -9,8 +9,10 @@ from taw.domain.attachments import AttachmentRefused
 from taw.domain.budget import empty_counters
 from taw.domain.contract import TaskContract
 from taw.domain.memory import Recall, render
+from taw.domain.messages import Message
 from taw.enterprise.service import EnterpriseDenied
 from taw.harness.attachment_step import Attached, attached
+from taw.harness.delegate_step import asked_note, offered_helpers
 from taw.harness.guidance_step import guidance
 from taw.harness.policy import first_messages, workspace_map
 from taw.harness.state import AgentState, RunDeps, memory_scopes
@@ -52,7 +54,6 @@ def first_state(
     found = Workspace(root).list_files() if root and has_workspace else []
     listed = workspace_map(found)
     notes = "\n\n".join(p for p in (listed, render(recalled), guide.skills, files.text) if p)
-    messages = _initial_messages(contract, has_workspace, notes, guide.rules, files)
     shown = _shown(
         deps,
         contract,
@@ -63,8 +64,12 @@ def first_state(
             *([READ_ARTIFACT] if files.needs_reader else []),
             *([INSPECT_PAGE] if INSPECT_PAGE in deps.catalog.names() else []),
             *deps.extra_tools,
+            *offered_helpers(deps, contract, has_workspace or bool(deps.extra_tools)),
         ],
     )
+    messages = _initial_messages(contract, has_workspace, notes, guide.rules, files)
+    if asked := asked_note(contract, shown.active):
+        messages[-1] = {**messages[-1], "content": f"{messages[-1]['content']}\n\n{asked}"}
     state: AgentState = {
         "task_id": task_id,
         "contract": contract.model_dump(),
@@ -99,7 +104,7 @@ def _initial_messages(
     notes: str,
     rules: str,
     files: Attached,
-) -> list[Any]:
+) -> list[Message]:
     messages = first_messages(contract, has_workspace, notes, rules)
     if files.images:
         messages[-1] = {**messages[-1], "images": files.images}

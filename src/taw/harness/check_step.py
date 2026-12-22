@@ -25,6 +25,7 @@ from taw.domain.checks import (
 from taw.domain.contract import TaskContract
 from taw.domain.messages import user
 from taw.domain.tools import ToolFailure
+from taw.harness.delegate_step import UNDELEGATED, remind, switched_on_but_unused
 from taw.harness.escalation import escalate
 from taw.harness.state import AgentState, RunDeps, contract_of
 from taw.harness.unedited import UNEDITED, asked_but_unedited, send_back
@@ -51,9 +52,8 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         return _empty(state, deps)
     if _last_finish(deps, state["task_id"]) == "length":  # text, but not all of it
         return _cut_off(state, deps)
-    if asked_but_unedited(state, deps, contract):  # a change asked for, only described (9.79)
-        deps.store.append(state["task_id"], "answer.checked", _payload([UNEDITED], [], True, 0))
-        return send_back(state, deps)
+    if (skipped := _skipped(state, deps, contract)) is not None:
+        return skipped
     failures = check_output(answer, contract.output_checks) if contract.output_checks else []
     results = _citations(state, deps, contract, answer)
     hard = [r for r in results if r.problem in HARD_PROBLEMS]
@@ -78,6 +78,18 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
             "error": "The answer failed its output checks: " + "; ".join(failures),
         }
     return {"check_retry": False}
+
+
+def _skipped(state: AgentState, deps: RunDeps, contract: TaskContract) -> dict[str, Any] | None:
+    """What the person asked for and the task never did, sent back once each; None if nothing."""
+    if switched_on_but_unused(state, deps, contract):  # helpers switched on, none sent (5.27)
+        missing, update = UNDELEGATED, remind(state)
+    elif asked_but_unedited(state, deps, contract):  # a change asked for, only described (9.79)
+        missing, update = UNEDITED, send_back(state, deps)
+    else:
+        return None
+    deps.store.append(state["task_id"], "answer.checked", _payload([missing], [], True, 0))
+    return update
 
 
 def _empty(state: AgentState, deps: RunDeps) -> dict[str, Any]:
@@ -188,6 +200,10 @@ def seen_lines(deps: RunDeps, task_id: str) -> Seen:
         elif event.type == "action.resolved" and payload.get("shown"):  # the applied lines
             start, end = payload["shown"]
             seen.add(str(payload["path"]), int(start), int(end))
+        elif event.type == "helpers.finished":  # lines its helpers read back it too (5.27)
+            for helper in filter(None, (h.get("task_id") for h in payload["helpers"])):
+                for path, spans in seen_lines(deps, helper).ranges.items():
+                    seen.ranges.setdefault(path, []).extend(spans)
     return seen
 
 

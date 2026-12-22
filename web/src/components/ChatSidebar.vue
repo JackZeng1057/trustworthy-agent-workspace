@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Left sidebar: new task, search, navigation, conversations, settings, version.
+// Left sidebar: new task, search, conversations, the management pages, version.
+import { computed } from "vue";
 import { t } from "../i18n";
 import { app, go, newTask, PAGES, toggleSidebar } from "../stores/app";
 import type { Page } from "../types";
@@ -7,11 +8,13 @@ import AppIcon from "./AppIcon.vue";
 import ConversationList from "./ConversationList.vue";
 import LanguageSwitch from "./LanguageSwitch.vue";
 
-// Labels come from PAGES, so they follow the page's language.
-const NAV: [Page, string][] = [["chat", "chat"], ["tools", "tools"], ["files", "folder"], ["actions", "file"],
-  ["memory", "history"], ["skills", "spark"]];
-const SETTINGS: [Page, string][] = [["mcp", "plug"], ["safety", "shield"], ["provider", "settings"]];
-const active = (page: Page) => app.route.page === page && !(page === "chat" && app.route.id);
+// Short names, two to a row; the page's full name is in the tooltip and on the page.
+const manage = computed((): [Page, string, string][] => [
+  ["files", "folder", t("Files", "文件")], ["actions", "file", t("Changes", "改动")],
+  ["memory", "history", t("Memory", "记忆")], ["skills", "bulb", t("Skills", "技能")],
+  ["tools", "tools", t("Tools", "工具")], ["mcp", "plug", "MCP"],
+  ["safety", "shield", t("Safety", "安全")], ["provider", "settings", t("Models", "模型")],
+]);
 
 function open(page: Page) {
   app.sideOpen = false;
@@ -22,31 +25,22 @@ function open(page: Page) {
 <template>
   <aside class="sidebar" :aria-label="t('Navigation', '导航')">
     <div class="brand">
-      <div class="brand-mark"><AppIcon name="chat" :size="15" /></div>
-      <div><div class="brand-name">TAW</div><div class="brand-sub">Workspace</div></div>
+      <div class="brand-mark"><AppIcon name="team" :size="18" /></div>
+      <div class="brand-name">TAW</div>
+      <button type="button" class="icon-btn" :title="t('Search tasks', '搜索任务')" :aria-label="t('Search tasks', '搜索任务')" @click="app.searchOpen = true">
+        <AppIcon name="search" /></button>
       <button type="button" class="icon-btn" :title="t('Collapse sidebar', '收起侧边栏')" :aria-label="t('Collapse sidebar', '收起侧边栏')" @click="toggleSidebar">
         <AppIcon name="sidebar" /></button>
     </div>
-    <div class="side-group">
-      <button type="button" class="nav-item primary-nav" @click="newTask">
-        <AppIcon name="compose" /><span class="label">{{ t("New task", "新任务") }}</span></button>
-      <button type="button" class="nav-item" @click="app.searchOpen = true">
-        <AppIcon name="search" /><span class="label">{{ t("Search tasks", "搜索任务") }}</span><span class="kbd">⌘ K</span></button>
-    </div>
-    <div v-for="group in [NAV]" :key="'nav'" class="side-group">
-      <button v-for="[page, icon] in group" :key="page" type="button" class="nav-item"
-              :class="{ active: active(page) }" @click="open(page)">
-        <AppIcon :name="icon" /><span class="label">{{ PAGES[page] }}</span></button>
-    </div>
+    <button type="button" class="new-task" @click="newTask"><AppIcon name="plus" />{{ t("New task", "新任务") }}</button>
     <ConversationList />
-    <div class="side-group">
-      <button v-for="[page, icon] in SETTINGS" :key="page" type="button" class="nav-item"
-              :class="{ active: active(page) }" @click="open(page)">
-        <AppIcon :name="icon" /><span class="label">{{ PAGES[page] }}</span></button>
-    </div>
+    <nav class="manage" :aria-label="t('Manage', '管理')">
+      <button v-for="[page, icon, name] in manage" :key="page" type="button" :title="PAGES[page]"
+              :class="{ active: app.route.page === page }" :aria-current="app.route.page === page ? 'page' : undefined" @click="open(page)">
+        <AppIcon :name="icon" :size="15" /><span>{{ name }}</span></button>
+    </nav>
     <div class="side-foot">
-      <div class="avatar"><AppIcon name="monitor" /></div>
-      <div class="foot-text"><div>{{ t("Local workspace", "本地工作空间") }}</div><small>TAW {{ app.info?.version || "" }}</small></div>
+      <span>{{ t("On this computer", "本机运行") }} · {{ app.info?.version || "" }}</span>
       <LanguageSwitch />
     </div>
   </aside>
