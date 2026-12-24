@@ -7,7 +7,7 @@ Bring any model.**
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/JackZeng1057/trustworthy-agent-workspace/blob/master/LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
-![Status: alpha](https://img.shields.io/badge/status-alpha%200.1.0-orange.svg)
+![Status: alpha](https://img.shields.io/badge/status-alpha%200.2.0-orange.svg)
 
 Point TAW at a folder. It reads, searches and answers questions about what is there, and proposes
 changes you approve one by one, from the terminal or a web page. It runs on your machine with your own
@@ -83,10 +83,10 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[all]"
 source .venv/bin/activate
 ```
 
-Setting TAW up for someone with no Python? `uv run python scripts/build_portable.py all` builds one zip per
-platform (macOS, Linux, Windows) in `build/portable/`, each with its own Python inside: unzip it anywhere and
-run `taw/taw` (`taw\taw.cmd` on Windows). Every zip is started on its own platform in CI; the zips are not
-attached to a release yet.
+No Python at all? Take the zip for your platform (macOS, Linux, Windows) from the
+[releases](https://github.com/JackZeng1057/trustworthy-agent-workspace/releases): it has its own Python inside.
+Unzip it anywhere and run `taw/taw` (`taw\taw.cmd` on Windows); its `README.txt` says what to do when macOS
+refuses to open it. To build the zips yourself: `uv run python scripts/build_portable.py all`.
 
 **2. Connect a model.** Paste your API key when asked. TAW works out whose key it is (DeepSeek, 百炼,
 Kimi, …), picks a model the key can call, and switches to it when you press Enter:
@@ -216,8 +216,8 @@ TAW and plain LangGraph can only read the code; mini-swe-agent, Hermes and pi al
 <summary>What the comparison does and does not show</summary>
 
 - With `qwen-plus`, TAW solved the fewest tasks. In 9 of the 17 the model only described a fix and never
-  proposed one, and TAW accepted that answer as done. TAW now sends such an answer back once (after
-  0.1.0). Rerunning those 9 tasks with that change: 8 changed files and 5 were solved, against 0 before.
+  proposed one, and TAW accepted that answer as done. TAW now sends such an answer back once (since
+  0.2.0). Rerunning those 9 tasks with that change: 8 changed files and 5 were solved, against 0 before.
   The full 17 have not been rerun. If the other 8 stay as they were, TAW would be at about 9/17, still behind.
 - TAW sent the least uncached input with Qwen, 55–83% less than the others, because it marks
   百炼's explicit prompt cache. But it made more model calls (median 12 against 7–10), so its total

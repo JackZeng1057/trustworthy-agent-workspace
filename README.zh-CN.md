@@ -6,7 +6,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
-![Status: alpha](https://img.shields.io/badge/status-alpha%200.1.0-orange.svg)
+![Status: alpha](https://img.shields.io/badge/status-alpha%200.2.0-orange.svg)
 
 把 TAW 指向一个文件夹，它就能阅读、搜索里面的内容并回答问题，还会提出修改建议，由你逐条批准。终端和网页都能用。
 它在你的电脑上运行，用你自己的 API 密钥：不用注册账号，没有云端服务，它保存的所有东西都在 `~/.taw` 里。
@@ -76,7 +76,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[all]"
 source .venv/bin/activate
 ```
 
-要给没装 Python 的人用？`uv run python scripts/build_portable.py all` 会在 `build/portable/` 里为每个平台（macOS、Linux、Windows）各打一个自带 Python 的 zip：解压到任意位置，运行 `taw/taw`（Windows 上是 `taw\taw.cmd`）。每个 zip 都在 CI 里到对应平台上实际启动过；目前还没有附在 Release 里。
+电脑上没装 Python？到 [Releases 页面](https://github.com/JackZeng1057/trustworthy-agent-workspace/releases)下载对应平台（macOS、Linux、Windows）的 zip，里面自带 Python：解压到任意位置，运行 `taw/taw`（Windows 上是 `taw\taw.cmd`）。macOS 不让打开时，看包里的 `README.txt`。想自己打包：`uv run python scripts/build_portable.py all`。
 
 **2. 连接模型。** 按提示粘贴 API 密钥。TAW 会认出是哪家的密钥（DeepSeek、百炼、Kimi……），挑一个这把密钥能调用的模型，按回车就切换过去：
 
@@ -188,7 +188,7 @@ TAW 和普通 LangGraph 只能读代码；mini-swe-agent、Hermes 和 pi 还能�
 <summary>这次对比说明了什么，没说明什么</summary>
 
 - 用 `qwen-plus` 时 TAW 解决得最少。17 题里有 9 题，模型只描述了怎么修，没有提出修改，TAW 也把这当成完成。
-  现在 TAW 会把这种回答退回一次（0.1.0 之后的改动）。带着这个改动重跑这 9 题：8 题动手改了文件，5 题解决，之前是 0 题。
+  现在 TAW 会把这种回答退回一次（0.2.0 起）。带着这个改动重跑这 9 题：8 题动手改了文件，5 题解决，之前是 0 题。
   完整 17 题还没重跑；如果另外 8 题结果不变，TAW 大约是 9/17，仍然落后。
 - 用通义千问时，TAW 没命中缓存的输入最少，比其他几家少 55–83%，因为它会标记百炼的显式缓存。
   但它调用模型的次数更多（中位数 12 次，其他几家 7–10 次），所以总输入比普通 LangGraph 和 pi 多。

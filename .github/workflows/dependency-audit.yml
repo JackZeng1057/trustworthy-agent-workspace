@@ -20,4 +20,7 @@ jobs:
       - run: pip install uv==0.13.7
       # Audit everything that can be installed: the optional `models` extra and the `eval` group too.
       - run: uv sync --frozen --all-extras --all-groups
-      - run: uv run --all-extras --all-groups pip-audit
+      # CVE-2026-137940 (pillow, no fixed release as of 2026-12-24): a crash in ImageMath division.
+      # Only fastembed (the `models` extra) brings pillow in, and neither it nor TAW calls ImageMath.
+      # Drop the exception once a fixed pillow is out.
+      - run: uv run --all-extras --all-groups pip-audit --ignore-vuln CVE-2026-137940
