@@ -15,9 +15,7 @@ _SETUP_EN = """\
 The quickest way (the key is not shown as you type; TAW works out whose key it is, picks a
 model and switches to it when you press Enter):
   taw provider add
-Or set environment variables:
-  export TAW_PROVIDER_BASE_URL=https://api.deepseek.com \\
-         TAW_API_KEY=your-key TAW_MODEL=deepseek-flash
+{variables}
 Local models (Ollama, LM Studio) need no key: set TAW_MODEL_PROTOCOL=ollama
 (or lmstudio) and TAW_MODEL.
 Then: taw doctor checks the setup · taw probe checks that the provider works."""
@@ -26,11 +24,40 @@ _SETUP = """\
 {problem}
 最快的方式（输入密钥时不显示，自动认出是哪家、选好模型，回车就切换过去）：
   taw provider add
-也可以设环境变量：
-  export TAW_PROVIDER_BASE_URL=https://api.deepseek.com \\
-         TAW_API_KEY=你的密钥 TAW_MODEL=deepseek-flash
+{variables}
 本机模型（Ollama、LM Studio）不需要密钥：设 TAW_MODEL_PROTOCOL=ollama（或 lmstudio）和 TAW_MODEL。
 配好后：taw doctor 看环境 · taw probe 检查这家服务能不能用。"""
+
+_VARIABLES_EN = """\
+Or set environment variables:
+  export TAW_PROVIDER_BASE_URL=https://api.deepseek.com \\
+         TAW_API_KEY=your-key TAW_MODEL=deepseek-flash"""
+
+_VARIABLES = """\
+也可以设环境变量：
+  export TAW_PROVIDER_BASE_URL=https://api.deepseek.com \\
+         TAW_API_KEY=你的密钥 TAW_MODEL=deepseek-flash"""
+
+# Both Windows shells: a program cannot reliably tell which of the two started it.
+_VARIABLES_WINDOWS_EN = """\
+Or set environment variables, in PowerShell:
+  $env:TAW_PROVIDER_BASE_URL="https://api.deepseek.com"
+  $env:TAW_API_KEY="your-key"
+  $env:TAW_MODEL="deepseek-flash"
+or in Command Prompt:
+  set TAW_PROVIDER_BASE_URL=https://api.deepseek.com
+  set TAW_API_KEY=your-key
+  set TAW_MODEL=deepseek-flash"""
+
+_VARIABLES_WINDOWS = """\
+也可以设环境变量。在 PowerShell 里：
+  $env:TAW_PROVIDER_BASE_URL="https://api.deepseek.com"
+  $env:TAW_API_KEY="你的密钥"
+  $env:TAW_MODEL="deepseek-flash"
+在命令提示符（cmd）里：
+  set TAW_PROVIDER_BASE_URL=https://api.deepseek.com
+  set TAW_API_KEY=你的密钥
+  set TAW_MODEL=deepseek-flash"""
 
 _MISSING = "Missing provider setting: "
 
@@ -40,7 +67,11 @@ def explain(error: ProviderConfigError) -> str:
     problem = t(f"The model is not set up yet: {error}", f"还没配置好模型：{error}")
     if str(error).startswith(_MISSING):  # nothing set yet: the usual first run
         problem = t("No model is set up yet.", "还没配置模型。")
-    return t(_SETUP_EN, _SETUP).format(problem=problem)
+    if platform.system() == "Windows":
+        variables = t(_VARIABLES_WINDOWS_EN, _VARIABLES_WINDOWS)
+    else:
+        variables = t(_VARIABLES_EN, _VARIABLES)
+    return t(_SETUP_EN, _SETUP).format(problem=problem, variables=variables)
 
 
 def unconfigured_doctor(error: ProviderConfigError) -> str:
