@@ -84,8 +84,10 @@ def system(name: str) -> str:
 
 def stdlib(home: Path) -> Path:
     """The standard library: `Lib` on Windows, `lib/python3.x` elsewhere."""
-    found = home / "Lib"
-    return found if found.is_dir() else next(home.glob("lib/python3.*"))
+    # By its exact name: a macOS disk ignores case and would take `lib` for `Lib`.
+    if "Lib" in {path.name for path in home.iterdir()}:
+        return home / "Lib"
+    return next(home.glob("lib/python3.*"))
 
 
 def python_exe(home: Path) -> Path:
