@@ -3,7 +3,7 @@
 # version, the environment check, the heavy parts, HTTPS, the web page and one task run
 # end to end against a model that cannot be reached. No API key, no cost.
 #
-#   pwsh scripts/portable_smoke.ps1 build/portable/taw-0.2.0-windows-x64.zip
+#   pwsh scripts/portable_smoke.ps1 build/portable/taw-0.2.1-windows-x64.zip
 param([Parameter(Mandatory)] [string] $Zip)
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false  # exit codes are checked by hand below

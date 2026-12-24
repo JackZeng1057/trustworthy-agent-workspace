@@ -1,6 +1,6 @@
 [project]
 name = "taw"
-version = "0.2.0"
+version = "0.2.1"
 description = "A local AI agent for your code and documents: fewer tokens, nothing changed without your OK, any model"
 readme = "README.md"
 license = "Apache-2.0"

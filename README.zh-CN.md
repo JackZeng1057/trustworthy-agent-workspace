@@ -6,7 +6,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
-![Status: alpha](https://img.shields.io/badge/status-alpha%200.2.0-orange.svg)
+![Status: alpha](https://img.shields.io/badge/status-alpha%200.2.1-orange.svg)
 
 把 TAW 指向一个文件夹，它就能阅读、搜索里面的内容并回答问题，还会提出修改建议，由你逐条批准。终端和网页都能用。
 它在你的电脑上运行，用你自己的 API 密钥：不用注册账号，没有云端服务，它保存的所有东西都在 `~/.taw` 里。
