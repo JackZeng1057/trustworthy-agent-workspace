@@ -19,6 +19,7 @@ export interface Conversation {
   title: string;
   workspace: string | null;
   status: string;
+  error?: string; // of its last question
   turns: number;
 }
 
@@ -52,6 +53,15 @@ export interface Counters {
   helper_tokens?: number;
 }
 
+/** Of one task's own model calls, helpers apart: the newest call's input against the model's
+ *  window, and how much of all input the provider's cache served. */
+export interface Usage {
+  context: number;
+  limit: number;
+  input: number;
+  cached: number;
+}
+
 export interface AttachmentRef {
   name: string;
   kind?: string;
@@ -72,6 +82,8 @@ export interface Item {
   counters?: Counters;
   check?: { kind: string; text: string };
   helpers?: HelperRun[];
+  usage?: Usage | null; // null until the first model call is back
+  resumable?: boolean; // failed only because the provider could not be used
   stopping?: boolean; // the person pressed stop; it ends at the next safe point
   draft?: string; // streamed answer text so far
 }
@@ -85,6 +97,7 @@ export interface StreamMessage {
   steps: Step[];
   draft?: { reset?: boolean; text?: string }; // the stream only
   helpers?: HelperRun[];
+  usage?: Usage | null;
   task: Partial<Item> & { status: string };
 }
 

@@ -79,6 +79,8 @@ class AgentState(TypedDict):
     cut_offs: NotRequired[int]
     # A change was asked for and only described, so the answer went back once (unedited.py).
     unedited_sent: NotRequired[bool]
+    # That answer, kept until the next one says whether a change was needed at all (9.84).
+    unedited_answer: NotRequired[str]
     # Helpers were switched on and none was sent, so the answer went back once (delegate_step).
     helpers_reminded: NotRequired[bool]
     # The model a task was routed to, when a failed answer moved it on (escalation.py).

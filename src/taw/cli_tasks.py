@@ -22,6 +22,7 @@ from taw.cli_info import Handler, shell_session, split_workspace
 from taw.domain.attachments import AttachmentRefused, inspect
 from taw.domain.browser import BrowserPlan, BrowserRefused
 from taw.domain.capsule import CapsuleRefused, changed_files
+from taw.domain.events import latest_end
 from taw.domain.execution import Command, ExecutionDenied
 from taw.i18n import t
 
@@ -61,8 +62,7 @@ def _list(limit: int) -> int:
             when = time.strftime("%m-%d %H:%M", time.localtime(events[0].at)) if events else ""
             started = next((e for e in events if e.type == "run.started"), None)
             goal = str(started.payload.get("contract", {}).get("objective", "")) if started else ""
-            ends = ("run.completed", "run.failed", "budget.exceeded")
-            last = next((e for e in reversed(events) if e.type in ends), None)
+            last = latest_end(events)
             status = str(last.payload.get("status", "failed")) if last else "unfinished"
             print(f"{found[:8]}  {when}  {status:<10}  {goal.splitlines()[0][:60] if goal else ''}")
     return 0

@@ -21,7 +21,7 @@ from taw.chat_chats import record
 from taw.chat_commands import command as run_command
 from taw.chat_memory import default_memory, review_memory
 from taw.chat_models import auto_label
-from taw.chat_run import watched
+from taw.chat_run import paused_by_provider, watched
 from taw.chat_skills import default_citation_check, default_skills, review_skills
 from taw.chat_view import (
     Spinner,
@@ -34,9 +34,10 @@ from taw.chat_view import welcome as render_welcome
 from taw.domain.actions import Autonomy
 from taw.domain.attachments import Attachment
 from taw.domain.contract import HelpersMode, TaskContract, Turn, make_contract, next_history
-from taw.domain.events import Event
+from taw.domain.events import Event, tools_called
 from taw.domain.skills import Mode
 from taw.first_run import missing_part
+from taw.harness.carry_on import can_carry_on
 from taw.harness.graph import RunResult, resume_task, run_contract
 from taw.i18n import t
 from taw.runtime import Runtime
@@ -161,6 +162,9 @@ class ChatSession:
                 )
                 return
             work = again
+        if result.status == "failed" and can_carry_on(deps.store, task_id):
+            paused_by_provider(self, result, seconds)  # stays pending, for /resume
+            return
         self._finish(contract, result, seconds)
         review_memory(self, task_id)
         review_skills(self, task_id)
@@ -171,8 +175,10 @@ class ChatSession:
         for key in COUNTER_KEYS:
             self.totals[key] += result.counters.get(key, 0)
         if result.status == "completed":
-            self.history = next_history(contract, result.answer)
-            if self.streamed.strip() != result.answer.strip():  # else it is already on screen
+            called = tools_called(self.runtime.deps.store.events(result.task_id))
+            self.history = next_history(contract, result.answer, called)
+            shown = self.streamed.strip()  # its end: an answer kept from before was shown too
+            if not shown or not result.answer.strip().endswith(shown):
                 self.say(f"\n{result.answer}\n")
         else:
             self.say(f"\n{result.error or result.answer}\n", "red")

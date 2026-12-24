@@ -22,7 +22,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from taw.domain.contract import TaskContract, reseal
-from taw.domain.events import Event
+from taw.domain.events import Event, latest_end
 
 # Kept from when the project was called TAW-Py, so capsules written then still verify.
 FORMAT = "taw-py.work-capsule/1"
@@ -102,8 +102,7 @@ def verified(raw: str | bytes | dict[str, Any]) -> WorkCapsule:
 
 def outcome_of(events: list[Event], answer: str | None) -> Outcome:
     started = next((e for e in events if e.type == "run.started"), None)
-    ends = {"run.completed", "run.failed", "budget.exceeded"}
-    last = next((e for e in reversed(events) if e.type in ends), None)
+    last = latest_end(events)
     model = next(
         (str(e.payload.get("model", "")) for e in reversed(events) if e.type == "model.requested"),
         "",

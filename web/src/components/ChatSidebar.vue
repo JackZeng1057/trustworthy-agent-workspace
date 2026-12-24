@@ -25,7 +25,7 @@ function open(page: Page) {
 <template>
   <aside class="sidebar" :aria-label="t('Navigation', '导航')">
     <div class="brand">
-      <div class="brand-mark"><AppIcon name="team" :size="18" /></div>
+      <div class="brand-mark"><AppIcon name="brand" :size="19" /></div>
       <div class="brand-name">TAW</div>
       <button type="button" class="icon-btn" :title="t('Search tasks', '搜索任务')" :aria-label="t('Search tasks', '搜索任务')" @click="app.searchOpen = true">
         <AppIcon name="search" /></button>

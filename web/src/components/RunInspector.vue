@@ -2,7 +2,7 @@
 // Right-hand drawer: details of one run, read from its events; refreshed when it settles.
 import { ref, watch } from "vue";
 import { api, errorText } from "../api";
-import { percent, STATUS, tokens } from "../format";
+import { percent, statusText, tokens } from "../format";
 import { t } from "../i18n";
 import { app } from "../stores/app";
 import { events } from "../stores/chat";
@@ -11,6 +11,7 @@ import AppIcon from "./AppIcon.vue";
 interface Inspect {
   task_id: string;
   status: string;
+  error?: string;
   model?: string;
   routing?: { candidates: number; adaptive: boolean; shadow_model: string; explanation: string };
   counters?: Record<string, number>;
@@ -82,7 +83,7 @@ function metrics(d: Inspect): [string, string, string?][] {
   <aside class="drawer" :aria-label="t('Run details', '运行详情')">
     <div class="drawer-head">
       <div><h2>{{ t("Run details", "运行详情") }}</h2>
-        <small>{{ problem ? t("Cannot open", "打不开") : data ? STATUS[data.status] || data.status : t("Loading…", "加载中…") }}</small></div>
+        <small>{{ problem ? t("Cannot open", "打不开") : data ? statusText(data.status, data.error) : t("Loading…", "加载中…") }}</small></div>
       <button type="button" class="icon-btn" :title="t('Close run details', '关闭运行详情')"
               :aria-label="t('Close run details', '关闭运行详情')" @click="app.inspecting = null">
         <AppIcon name="close" /></button>

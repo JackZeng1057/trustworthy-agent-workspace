@@ -38,7 +38,16 @@ from taw.web.memory_routes import mount_memory
 from taw.web.model_routes import known_model, mount_models
 from taw.web.orchestration_routes import mount_orchestration
 from taw.web.routes import mount_ui
-from taw.web.runner import LOOPBACK, TASK_ID, TERMINAL, UUID, ApiSettings, TaskRunner, TaskView
+from taw.web.runner import (
+    LOOPBACK,
+    OVER,
+    TASK_ID,
+    TERMINAL,
+    UUID,
+    ApiSettings,
+    TaskRunner,
+    TaskView,
+)
 from taw.web.skill_routes import mount_skills
 
 __all__ = [
@@ -187,8 +196,14 @@ def _mount_control(
 
     @app.post("/tasks/{task_id}/resume", status_code=202, dependencies=resuming)
     def resume(task_id: str = TASK_ID) -> TaskView:
-        if runner.view(task_id) is None:
+        view = runner.view(task_id)
+        if view is None:
             raise HTTPException(404, t("Unknown task", "找不到这个任务"))
+        if view.status in OVER and not view.resumable:
+            raise HTTPException(
+                409,
+                t("Task is over; nothing is left to continue", "任务已经结束，没有可以继续的部分"),
+            )
         if root := runner.workspace_of(task_id):  # the allowed roots may have shrunk since
             settings.workspace(root)
         runner.resume(task_id)

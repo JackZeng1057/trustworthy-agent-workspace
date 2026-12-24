@@ -95,6 +95,7 @@ async function streamed(
         item.last = message.last;
         item.steps.push(...message.steps);
         if (message.helpers) item.helpers = message.helpers;
+        if (message.usage) item.usage = message.usage;
         if (message.draft?.reset) item.draft = "";
         if (message.draft?.text) item.draft = (item.draft || "") + message.draft.text;
         if (message.task.status !== "running") return message.task;
@@ -128,6 +129,7 @@ export async function follow(item: Item, gen = generation): Promise<void> {
     item.last = data.last;
     item.steps.push(...data.steps);
     if (data.helpers) item.helpers = data.helpers;
+    if (data.usage) item.usage = data.usage;
     if (data.task.status !== "running") { settle(item, data.task, gen); return; }
     await sleep(POLL_MS);
   }
@@ -168,6 +170,7 @@ export async function resume(item: Item, call = true): Promise<void> {
     await post(`/tasks/${item.task_id}/resume`);
   }
   item.status = "running";
+  item.error = "";
   app.waiting = false;
   recount();
   void follow(item);

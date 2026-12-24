@@ -21,6 +21,7 @@ from taw.domain.tools import ToolFailure
 from taw.i18n import t
 from taw.web.conversation_routes import UUID, latest_check, steps_of
 from taw.web.helper_view import HelperWatch
+from taw.web.usage_view import UsageWatch
 
 if TYPE_CHECKING:
     from taw.web.runner import ApiSettings, TaskRunner
@@ -127,17 +128,16 @@ def mount_workbench(
         view = runner.view(task_id)  # read first: a finished view never misses steps
         if view is None:
             raise HTTPException(404, t("Unknown task", "找不到这个任务"))
-        events = store.events(task_id, after)
+        events, everything = store.events(task_id, after), store.events(task_id)
         task = view.model_dump()
         if view.status != "running":  # the finished answer's check line (design.md 5.11)
-            task["check"] = latest_check(store.events(task_id))
+            task["check"] = latest_check(everything)
         return {
             "last": events[-1].sequence if events else after,
             "steps": steps_of(events),
             "task": task,
-            "helpers": HelperWatch(store, store.events(task_id)).view(
-                running=view.status == "running"
-            ),
+            "helpers": HelperWatch(store, everything).view(running=view.status == "running"),
+            "usage": UsageWatch(runner.runtime.fabric, everything).view(),
         }
 
     @app.get("/ui/tasks/{task_id}/inspect", dependencies=guarded)
@@ -145,8 +145,9 @@ def mount_workbench(
         view = runner.view(task_id)
         if view is None:
             raise HTTPException(404, t("Unknown task", "找不到这个任务"))
-        limit = runner.runtime.deps.model.context_limit_tokens
-        return {**view.model_dump(), **inspect(store.events(task_id), limit)}
+        events = store.events(task_id)
+        limit = UsageWatch(runner.runtime.fabric, events).limit
+        return {**view.model_dump(), **inspect(events, limit)}
 
     @app.get("/ui/tools", dependencies=guarded)
     def tools() -> list[dict[str, Any]]:

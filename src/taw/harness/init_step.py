@@ -128,7 +128,9 @@ def _shown(deps: RunDeps, contract: TaskContract, names: list[str]) -> Disclosur
     offered = _offered(deps, contract, names)
     if MORE_TOOLS not in deps.catalog.names():  # a catalog built without it shows everything
         return Disclosure(offered)
-    return disclose(offered, contract.objective, deps.extra_groups)
+    changes = contract.autonomy != "observe"  # a read-only task keeps the shortest list
+    used = {name for turn in contract.history for name in turn.tools} if changes else set()
+    return disclose(offered, contract.objective, deps.extra_groups, used)
 
 
 def _workspace_tools(deps: RunDeps, contract: TaskContract, listed: str, tables: bool) -> list[str]:

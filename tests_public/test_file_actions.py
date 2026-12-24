@@ -9,10 +9,13 @@ import pytest
 
 from taw.actions.service import ActionService, Challenge, Proposal
 from taw.adapters.action_store import SqliteActionStore
+from taw.domain import testing
 from taw.domain.actions import ActionError, ActionRecord, Autonomy
 from taw.domain.contract import make_contract
+from taw.domain.execution import Capabilities
 from taw.harness.graph import resume_task, run_contract
 from taw.runtime import Runtime
+from taw.tools.test_tool import register_test_tool
 from tests_public.scripted import ScriptedModel, answer, call, last_tool_result
 
 
@@ -165,23 +168,40 @@ def test_the_terminal_approves_only_what_it_showed_in_full(tmp_path: Path, works
     assert actions.get(record.action.id).action.status == "rejected"  # type: ignore[union-attr]
 
 
+class _Runner:
+    """Says tests can run here; none is run."""
+
+    def capabilities(self) -> Capabilities:
+        return Capabilities(backend="oci-container", available=True, reason="test")
+
+    def run(self, workspace_root: Path, request: testing.TestRequest) -> testing.TestRun:
+        raise AssertionError("no test may run here")
+
+
 @pytest.mark.parametrize(
-    ("path", "hinted"),
+    ("path", "tests", "hinted"),
     [
-        ("test_repro.py", True),
-        ("tests/reproduce_bug.py", True),
-        ("check_repro.py", True),
-        ("notes.md", False),
-        ("tests/test_views.py", False),
+        ("test_repro.py", True, True),
+        ("tests/reproduce_bug.py", True, True),
+        ("check_repro.py", True, True),
+        ("notes.md", True, False),
+        ("tests/test_views.py", True, False),
+        ("test_repro.py", False, False),  # no run_tests here, so nowhere to point
     ],
 )
 def test_a_one_off_test_file_is_pointed_at_scratch_files(
-    runtime: Callable[[ScriptedModel], Runtime], workspace: Path, path: str, hinted: bool
+    runtime: Callable[[ScriptedModel], Runtime],
+    workspace: Path,
+    path: str,
+    tests: bool,
+    hinted: bool,
 ) -> None:
     """design.md 9.52: 3 of 25 SWE-bench tasks left test_repro.py in the repository."""
     (workspace / "tests").mkdir(exist_ok=True)
     model = ScriptedModel([call("propose_file_write", path=path, content="x = 1\n"), answer("ok")])
     rt = runtime(model)
+    if tests:
+        register_test_tool(rt.deps.catalog, _Runner())
     contract = make_contract("fix it", workspace_root=str(workspace), autonomy="propose")
     paused = run_contract(contract, rt.deps, rt.saver)
     (record,) = rt.actions.listing(task_id=paused.task_id)

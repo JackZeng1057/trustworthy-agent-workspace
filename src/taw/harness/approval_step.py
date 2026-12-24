@@ -25,9 +25,11 @@ from taw.domain.actions import ActionError
 from taw.domain.messages import Message
 from taw.domain.rendering import tool_text
 from taw.harness.call_step import settle_call
+from taw.harness.reread import forget_changed
 from taw.harness.state import AgentState, RunDeps
 from taw.tools.action_tools import SCRATCH_NOTE, changed_span, summary, throwaway
 from taw.tools.builtin import READ_ARTIFACT
+from taw.tools.test_tool import RUN_TESTS
 
 _NOTES = {
     "verified": "Applied and read back exactly as proposed; `now` gives the lines your new text "
@@ -49,6 +51,7 @@ def approval_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         _request(state, deps, waiting)
         interrupt({"action_ids": waiting})
     outcomes: dict[str, str] = {}
+    changed: list[str] = []  # files whose earlier reads are out of date
     active, spilled = list(state["active_tools"]), False
     for item in pending:
         deps.check_lease()
@@ -60,6 +63,9 @@ def approval_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
             outcomes[item["tool_call_id"]] = _settle(
                 state["task_id"], deps, deps.actions, item["action_id"]
             )
+            after = deps.actions.get(item["action_id"])
+            if after is not None and after.action.status not in ("rejected", "proposed"):
+                changed.append(after.action.path)
     if spilled and READ_ARTIFACT not in active:
         active.append(READ_ARTIFACT)  # a large call result points to it (TAW 5.7.3)
     messages: list[Message] = [
@@ -68,7 +74,12 @@ def approval_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         else message
         for message in state["messages"]
     ]
-    return {"messages": messages, "pending_actions": [], "active_tools": active}
+    return {
+        "messages": messages,
+        "pending_actions": [],
+        "active_tools": active,
+        "seen_calls": forget_changed(state, deps, changed),
+    }
 
 
 def _request(state: AgentState, deps: RunDeps, waiting: list[str]) -> None:
@@ -116,6 +127,8 @@ def _settle(task_id: str, deps: RunDeps, actions: ActionService, action_id: str)
     if record.written is False:
         note = "The file already matches the proposal. This run did not write it."
     told = {**summary(record), "note": note, **({"now": now} if now else {})}
-    if throwaway(record):  # design.md 9.52: one-off tests belong in scratch_files
+    if RUN_TESTS in deps.catalog.names() and throwaway(
+        record
+    ):  # design.md 9.52: one-off tests belong in scratch_files
         told["scratch"] = SCRATCH_NOTE
     return tool_text(told)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // ⌘K: find a conversation by title.
 import { computed, nextTick, ref, watch } from "vue";
+import { statusDot } from "../format";
 import { app, go } from "../stores/app";
 import { t } from "../i18n";
 
@@ -28,7 +29,7 @@ function first(event: KeyboardEvent) {
              @keydown.enter="first">
       <ul>
         <li v-for="c in found" :key="c.id">
-          <button type="button" @click="pick(c.id)"><span :class="`dot ${c.status}`"></span><span>{{ c.title }}</span></button>
+          <button type="button" @click="pick(c.id)"><span :class="statusDot(c.status, c.error)"></span><span>{{ c.title }}</span></button>
         </li>
         <li v-if="!found.length" class="empty-hint">{{ query.trim() ? t("No matching tasks", "没有匹配的任务") : t("No tasks yet", "还没有任务") }}</li>
       </ul>

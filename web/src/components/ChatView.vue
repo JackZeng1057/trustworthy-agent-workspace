@@ -64,7 +64,7 @@ function send(question: string) {
     <div class="chat-scroll">
       <div class="chat-inner" :class="{ fresh: !app.current && !pending.length }">
         <template v-if="app.current || pending.length">
-          <ChatTurn v-for="(item, i) in turns" :key="item.task_id || i" :item="item" />
+          <ChatTurn v-for="(item, i) in turns" :key="item.task_id || i" :item="item" :latest="i === turns.length - 1" />
         </template>
         <template v-if="!app.current">
           <ChatWelcome v-if="!pending.length" />

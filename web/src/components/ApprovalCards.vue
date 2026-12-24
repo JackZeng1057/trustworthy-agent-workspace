@@ -2,7 +2,7 @@
 // What a waiting task proposed (file changes, external tool calls): what each does, yes or no.
 // Once nothing waits any more the task carries on (`resumed`).
 import { onMounted, ref } from "vue";
-import { api, errorText, post } from "../api";
+import { api, errorText, HttpError, post } from "../api";
 import { t } from "../i18n";
 import { type Action, actionTitle, decideAction, statusOf } from "../stores/decisions";
 import AppIcon from "./AppIcon.vue";
@@ -19,7 +19,9 @@ onMounted(async () => {
     const actions = await api<Action[]>(`/actions?task_id=${props.taskId}`);
     const waiting = actions.filter((a) => a.status === "proposed").reverse();
     if (!waiting.length) { // decided elsewhere (the terminal, another tab): just carry on
-      await post(`/tasks/${props.taskId}/resume`);
+      await post(`/tasks/${props.taskId}/resume`).catch((error) => {
+        if (!(error instanceof HttpError && error.status === 409)) throw error; // it already went on
+      });
       emit("resumed");
       return;
     }

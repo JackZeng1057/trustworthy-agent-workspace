@@ -28,7 +28,7 @@ from taw.domain.tools import ToolFailure
 from taw.harness.delegate_step import UNDELEGATED, remind, switched_on_but_unused
 from taw.harness.escalation import escalate
 from taw.harness.state import AgentState, RunDeps, contract_of
-from taw.harness.unedited import UNEDITED, asked_but_unedited, send_back
+from taw.harness.unedited import UNEDITED, asked_but_unedited, keep_answer, send_back
 from taw.tools.table_tool import AGGREGATE_TABLE
 
 MAX_CORRECTIONS = 1
@@ -54,6 +54,12 @@ def check_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         return _cut_off(state, deps)
     if (skipped := _skipped(state, deps, contract)) is not None:
         return skipped
+    kept = keep_answer(state, deps, contract)
+    return {**kept, **_checked({**state, **kept}, deps, contract)}  # type: ignore[typeddict-item]
+
+
+def _checked(state: AgentState, deps: RunDeps, contract: TaskContract) -> dict[str, Any]:
+    answer = state["messages"][-1].get("content") or ""
     failures = check_output(answer, contract.output_checks) if contract.output_checks else []
     results = _citations(state, deps, contract, answer)
     hard = [r for r in results if r.problem in HARD_PROBLEMS]

@@ -20,6 +20,7 @@ from taw.web.attachment_routes import AttachmentRef, resolve
 from taw.web.helper_view import HelperWatch
 from taw.web.identity import Actor
 from taw.web.model_routes import known_model
+from taw.web.usage_view import UsageWatch
 
 if TYPE_CHECKING:
     from taw.adapters.conversations import Conversation, ConversationStore
@@ -76,6 +77,7 @@ def _summary(runner: TaskRunner, conversation: Conversation) -> dict[str, Any]:
         **conversation.model_dump(exclude={"task_ids"}),
         "turns": len(conversation.task_ids),
         "status": last.status if last else "empty",
+        "error": last.error if last else "",  # tells a stop by the person from a failure
     }
 
 
@@ -92,6 +94,7 @@ def _turn(runner: TaskRunner, task_id: str) -> dict[str, Any]:
         "steps": steps_of(events),
         "last": events[-1].sequence if events else 0,
         "check": latest_check(events),
+        "usage": UsageWatch(runner.runtime.fabric, events).view(),
         "helpers": HelperWatch(runner.runtime.deps.store, events).view(
             running=view is not None and view.status == "running"
         ),

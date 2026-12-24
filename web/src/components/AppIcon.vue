@@ -24,7 +24,8 @@ const PATHS: Record<string, string> = {
   spark: "m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z",
   history: "M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v6l4 2",
   alert: "M12 8v5M12 16h.01M10.3 4 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z",
-  team: "M2 12h4c4 0 2-7 7-7h2c4 0 3 7 7 7M6 12h16M6 12c4 0 2 7 7 7h2c4 0 3-7 7-7",
+  team: "M12.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M15.5 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5a5 5 0 0 1 3.5 4.7v.8",
+  brand: "M5.5 6.5h13M12 6.5V18", // the T of TAW, drawn heavier in the sidebar
   stop: "M7 7h10v10H7z",
   sliders: "M4 8h9m5 0h2M4 16h2m5 0h9M15.5 5.5v5M8.5 13.5v5",
   bulb: "M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.8.7-1 1.2-1 2H9c0-.8-.2-1.3-1-2",

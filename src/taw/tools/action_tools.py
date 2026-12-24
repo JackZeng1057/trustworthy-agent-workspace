@@ -123,18 +123,21 @@ def _edit(args: EditInput, context: ToolContext) -> Any:
 _WRITE = (
     "Propose creating a text file or replacing a whole one. Only a new plain document may "
     "apply at once (execute_safe); anything else waits for the user. An applied write can "
-    "be rolled back; the result gives the outcome. A test you only need for one run goes "
-    "to run_tests' scratch_files, not here."
+    "be rolled back; the result gives the outcome."
 )
+# Only where run_tests exists: named without it, models called a tool they did not have.
+_WRITE_WITH_TESTS = " A test you only need for one run goes to run_tests' scratch_files, not here."
 _EDIT = (
     "Propose replacing one exact passage of an existing file (cheaper than rewriting it). "
     "Same approval as propose_file_write."
 )
 
 
-def register_action_tools(catalog: ToolCatalog) -> None:
+def register_action_tools(catalog: ToolCatalog, *, tests: bool = False) -> None:
+    """`tests`: whether `run_tests` is offered too, for one-off test files."""
+    write = _WRITE + (_WRITE_WITH_TESTS if tests else "")
     for name, description, input_model, handler in (
-        (PROPOSE_WRITE, _WRITE, WriteInput, _write),
+        (PROPOSE_WRITE, write, WriteInput, _write),
         (PROPOSE_EDIT, _EDIT, EditInput, _edit),
     ):
         manifest = ToolManifest(

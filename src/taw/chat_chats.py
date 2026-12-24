@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 
 from taw.adapters.conversations import Conversation
 from taw.domain.contract import TaskContract, next_history
+from taw.domain.events import latest_end, tools_called
+from taw.harness.carry_on import can_carry_on
 from taw.i18n import t
 
 if TYPE_CHECKING:
@@ -42,8 +44,8 @@ def record(session: Session, task_id: str, question: str) -> None:
 def _status(session: Session, task_id: str) -> str:
     """done, failed, over_budget, unfinished or none."""
     events = session.runtime.deps.store.events(task_id)
-    finished = [FINISHED[e.type] for e in events if e.type in FINISHED]
-    return finished[-1] if finished else ("unfinished" if events else "none")
+    end = latest_end(events)
+    return FINISHED[end.type] if end else ("unfinished" if events else "none")
 
 
 def _line(session: Session, index: int, item: Conversation) -> str:
@@ -138,10 +140,10 @@ def _load(session: Session, item: Conversation, show_last: bool) -> None:
         contract = TaskContract.model_validate(events[0].payload["contract"])
         answer = deps.store.answer(task_id)
         if answer is not None and _status(session, task_id) == "done":
-            session.history = next_history(contract, answer)
+            session.history = next_history(contract, answer, tools_called(events))
             session.pending = None
             last_question, last_answer = contract.objective, answer
-        elif _status(session, task_id) == "unfinished":
+        elif _status(session, task_id) == "unfinished" or can_carry_on(deps.store, task_id):
             session.pending = (task_id, contract)
     turns = len(session.history)
     session.say(

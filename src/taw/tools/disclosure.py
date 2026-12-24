@@ -11,12 +11,18 @@ MCP servers are grouped the same way, one group per server: a server with many t
 (dozens of definitions, thousands of tokens) rode on every call of every task before.
 A server is shown from the start when the request names it, or when its tools are so
 few that the extra `more_tools` call would cost more than showing them.
+
+The definitions sit at the very start of a request, so showing a group midway makes a
+provider's prefix cache miss everything after them: in a six-question project five
+requests were sent again almost whole at full price (design.md 9.85). So groups that go
+together come together: commands with file changes, since a change is usually run or
+tested next, and whatever earlier questions of the conversation used.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -88,21 +94,32 @@ class Disclosure:
 
 
 def disclose(
-    offered: list[str], request: str, servers: Mapping[str, tuple[str, ...]] | None = None
+    offered: list[str],
+    request: str,
+    servers: Mapping[str, tuple[str, ...]] | None = None,
+    used: Collection[str] = (),
 ) -> Disclosure:
     """Split the tools a task may use into those shown now and groups held back.
 
-    `servers`: MCP server -> its tools, only servers big enough to hold back (`mcp_groups`)."""
+    `servers`: MCP server -> its tools, only servers big enough to hold back (`mcp_groups`).
+    `used`: tools earlier questions of the conversation called; their groups are shown."""
     shown, held = list(offered), {}
     wanted = {group: INTENT[group].search(request) is not None for group in GROUPS}
     wanted |= {server_group(s): named(s, request) for s in servers or {}}
     groups = {**GROUPS, **{server_group(s): names for s, names in (servers or {}).items()}}
+    wanted = {group: wanted[group] or _any(names, used) for group, names in groups.items()}
+    if wanted["edit"] and _any(GROUPS["edit"], offered):  # not in a read-only task
+        wanted["shell"] = True
     for group, names in groups.items():
         present = [name for name in names if name in shown]
         if present and not wanted[group]:
             held[group] = present
             shown = [name for name in shown if name not in present]
     return Disclosure([*shown, MORE_TOOLS] if held else shown, held)
+
+
+def _any(names: Collection[str], among: Collection[str]) -> bool:
+    return any(name in among for name in names)
 
 
 # Below this many estimated tokens a server's tools are cheaper shown than asked for.
@@ -134,11 +151,14 @@ def mcp_groups(catalog: ToolCatalog, owners: Mapping[str, str]) -> dict[str, tup
 
 
 def unlock(group: str, active: list[str], deferred: dict[str, list[str]]) -> dict[str, Any]:
-    """Move `group` into the shown tools (in place); what to tell the model."""
+    """Move `group` into the shown tools (in place); what to tell the model. Commands come
+    with file changes, so the list changes once, not twice."""
     names = deferred.pop(group, None)
     if names is None:
         available = sorted(deferred) or "none"
         raise ToolFailure(f"No hidden '{group}' tools in this task (still hidden: {available})")
+    if group == "edit":
+        names = [*names, *deferred.pop("shell", [])]
     active.extend(name for name in names if name not in active)
     if not deferred and MORE_TOOLS in active:
         active.remove(MORE_TOOLS)

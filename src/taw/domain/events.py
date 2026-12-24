@@ -50,6 +50,20 @@ class Event(BaseModel):
     at: float = 0.0
 
 
+ENDS: frozenset[EventType] = frozenset({"run.completed", "run.failed", "budget.exceeded"})
+
+
+def latest_end(events: list[Event]) -> Event | None:
+    """How the task ended; None while it has not, or once it was started again after that."""
+    last = next((e for e in reversed(events) if e.type in ENDS or e.type == "run.started"), None)
+    return last if last is not None and last.type in ENDS else None
+
+
+def tools_called(events: list[Event]) -> tuple[str, ...]:
+    """The names of the tools a task called, each once, in a fixed order."""
+    return tuple(sorted({str(e.payload["name"]) for e in events if e.type == "tool.called"}))
+
+
 class Artifact(BaseModel):
     model_config = ConfigDict(frozen=True)
 

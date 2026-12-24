@@ -49,6 +49,12 @@ class RegisteredTool:
     parameters: dict[str, Any] | None = None
 
 
+def _problems(error: ValidationError) -> str:
+    """Where and what, without repeating the input: that can be a whole file, sent twice."""
+    found = error.errors(include_url=False, include_input=False, include_context=False)
+    return "; ".join(f"{'.'.join(map(str, e['loc'])) or 'input'}: {e['msg']}" for e in found)
+
+
 class ToolCatalog:
     def __init__(self) -> None:
         self._tools: dict[str, RegisteredTool] = {}
@@ -89,10 +95,15 @@ class ToolCatalog:
         tool = self._tools.get(name)
         if tool is None:
             raise ToolFailure(f"Tool not found: {name}")
+        if "_unparsed" in arguments:  # set by the adapters; never a tool's own field
+            raise ToolFailure(
+                f"Invalid arguments for {name}: not valid JSON, so nothing ran. Send them again "
+                "as one JSON object, with quotes and line breaks inside texts escaped"
+            )
         try:
             return tool.input_model.model_validate(arguments)
         except ValidationError as error:
-            raise ToolFailure(f"Invalid arguments for {name}: {error.errors()}") from error
+            raise ToolFailure(f"Invalid arguments for {name}: {_problems(error)}") from error
 
     def execute(self, name: str, parsed: BaseModel, context: ToolContext) -> ToolResult:
         tool = self._tools[name]

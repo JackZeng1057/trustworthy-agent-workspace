@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 
 from taw.tools.action_tools import ACTION_TOOLS
-from taw.tools.disclosure import MORE_TOOLS, disclose
+from taw.tools.disclosure import MORE_TOOLS, disclose, unlock
+from taw.tools.shell_tool import RUN_SHELL
+from taw.tools.test_tool import RUN_TESTS
 
 OFFERED = ["read_workspace_file", *ACTION_TOOLS]
 
@@ -66,3 +68,27 @@ def test_more_tools_names_only_what_this_task_holds_back() -> None:
     assert "mcp_github = MCP server github (2 tools: create_issue, list_prs)" in spec.description
     assert "edit =" not in spec.description  # not held in this task, so not offered
     assert spec.parameters["properties"]["group"]["enum"] == ["mcp_github"]
+
+
+COMMANDS = {RUN_SHELL, RUN_TESTS}
+WITH_COMMANDS = [*OFFERED, RUN_SHELL, RUN_TESTS]
+
+
+def test_commands_come_with_file_changes_so_the_list_does_not_change_midway() -> None:
+    assert set(disclose(WITH_COMMANDS, "修改 README").active) >= COMMANDS
+    held = disclose(WITH_COMMANDS, "解释一下这个函数")
+    assert not COMMANDS & set(held.active)  # a question still starts with the short list
+    assert set(unlock("edit", held.active, held.deferred)["tools"]) == {*ACTION_TOOLS, *COMMANDS}
+    assert held.deferred == {} and MORE_TOOLS not in held.active  # one change, not two
+
+
+def test_a_read_only_task_is_not_shown_commands_for_an_edit_word() -> None:
+    shown = disclose(["read_workspace_file", RUN_SHELL], "修改 README 要注意什么").active
+    assert RUN_SHELL not in shown and MORE_TOOLS in shown
+
+
+def test_tools_the_conversation_used_are_shown_from_the_start() -> None:
+    shown = disclose(WITH_COMMANDS, "解释一下这个函数", used=[RUN_SHELL])
+    assert set(shown.active) >= COMMANDS and set(shown.deferred) == {"edit"}
+    server = disclose(WITH_MCP, "还有别的吗", SERVERS, used=["mcp_github_list_prs"])
+    assert set(SERVERS["github"]) <= set(server.active)

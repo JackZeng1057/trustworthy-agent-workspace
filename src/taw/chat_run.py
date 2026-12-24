@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from taw.adapters.task_leases import TaskBusy, TaskLeaseLost
 from taw.chat_models import routed_line
-from taw.chat_view import Spinner, status_label, step_line
+from taw.chat_view import Spinner, status_label, step_line, summary
 from taw.domain.events import Event
 from taw.harness.graph import RunResult
 from taw.i18n import t
@@ -93,6 +93,20 @@ def busy_text() -> str:
 
 def lease_lost_text() -> str:
     return t(*_LEASE_LOST)
+
+
+def paused_by_provider(session: Session, result: RunResult, seconds: float) -> None:
+    """The provider could not be used: the task waits for /resume, like one stopped with
+    Ctrl+C, and joins the session's totals once it is over (design.md 9.84)."""
+    session.say(f"\n{result.error}\n", "red")
+    session.say(
+        t(
+            "Progress is saved; type /resume to continue from there.",
+            "进度已保存，输入 /resume 从断点继续。",
+        ),
+        "amber",
+    )
+    session.say(summary(result.status, result.counters, seconds), "dim")
 
 
 def watched(

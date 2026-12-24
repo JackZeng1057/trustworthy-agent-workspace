@@ -15,7 +15,7 @@ const value = computed(helpersChoice);
 
 <template>
   <fieldset v-if="app.info?.helpers" class="helper-switch">
-    <legend><AppIcon name="team" :size="15" />{{ t("Helpers", "助手") }}</legend>
+    <legend :title="t('Helpers are extra read-only agents: each looks into one part of a big question, then the main one writes the answer', '助手就是子 Agent：大问题拆成几块，每个助手只读文件、看一块，最后由主 Agent 汇总成答案')"><AppIcon name="team" :size="15" />{{ t("Helpers", "助手") }}</legend>
     <label v-for="[key, name, note] in choices" :key="key" :class="{ chosen: value === key, always: key === 'on' }" :title="note">
       <input type="radio" name="helpers" :value="key" :checked="value === key" @change="chooseHelpers(key)">{{ name }}
     </label>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// Under the message box: the workspace, and the two switches that rarely change.
+// Under the message box: the workspace, the two switches that rarely change, and usage.
 import { computed } from "vue";
 import { folderName, stored } from "../format";
 import { t } from "../i18n";
 import { app, remember, remembered } from "../stores/app";
 import type { ConversationDetail } from "../types";
 import AppIcon from "./AppIcon.vue";
+import ContextMeter from "./ContextMeter.vue";
 import MenuPicker, { type Choice } from "./MenuPicker.vue";
 
 const props = defineProps<{ conversation: ConversationDetail | null }>();
@@ -18,6 +19,8 @@ const places = computed((): Choice[] => [
   ...roots.value.map((root) => ({ value: root, label: folderName(root), note: root })),
   { value: "", label: t("No workspace", "不使用工作区"), note: t("Just talk; no files are read", "只聊天，不读文件") },
 ]);
+// The newest question that has called a model: a follow-up shows the last one until its own is in.
+const usage = computed(() => [...(props.conversation?.items || [])].reverse().find((item) => item.usage)?.usage);
 const memory = computed({ get: () => remembered("memory"), set: (on) => remember("memory", on) });
 const skills = computed({ get: () => remembered("skills"), set: (on) => remember("skills", on) });
 
@@ -39,6 +42,7 @@ function pickWorkspace(value: string) {
     <label class="toggle"
            :title="t('Bring the best-fitting skills for the question (up to 3), and let the agent propose new ones (they take effect only with your OK)', '按问题带上最合适的技能（最多 3 个），并允许 Agent 提议新技能（要你同意才生效）')">
       <input v-model="skills" type="checkbox"><span class="knob"></span>{{ t("Skills", "技能") }}</label>
-    <span class="keys">{{ t("Enter to send · Shift+Enter for a new line", "Enter 发送 · Shift+Enter 换行") }}</span>
+    <ContextMeter v-if="usage" :usage="usage" />
+    <span v-else class="keys">{{ t("Enter to send · Shift+Enter for a new line", "Enter 发送 · Shift+Enter 换行") }}</span>
   </div>
 </template>

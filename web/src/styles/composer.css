@@ -72,6 +72,13 @@
 .composer-foot { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; padding: 6px 10px 0; font-size: 12.5px; color: var(--muted); }
 .composer-foot .place { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; min-width: 0; }
 .composer-foot .keys { margin-left: auto; font-size: 12px; color: var(--faint); }
+.usage { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; margin-left: auto; padding: 5px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.usage > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.usage b { font-weight: 600; color: var(--ink); }
+.usage small { font-size: 12px; color: var(--faint); }
+.usage-bar { width: 54px; height: 5px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.usage-bar span { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--accent); }
+.usage-bar.high span { background: var(--orange); }
 .toggle { position: relative; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
 .toggle input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .toggle .knob { width: 24px; height: 14px; border-radius: 7px; background: var(--faint); transition: background 0.15s; }
@@ -89,6 +96,7 @@
   .composer-foot .keys { display: none; }
   .helper-switch label { padding: 5px 10px; }
   .only-model { display: none; }
+  .usage { margin-left: 0; }
   .composer-go .chip-btn { max-width: 104px; }
   .picker { position: static; }
   .composer-box, .composer-foot { position: relative; }

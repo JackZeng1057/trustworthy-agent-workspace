@@ -11,8 +11,9 @@ from typing import Any
 
 from taw.domain.budget import input_limit
 from taw.domain.context import Compaction, compact_tool_history, tool_tokens, window_tokens
-from taw.domain.messages import ToolCall, without_provider_blocks
-from taw.domain.tools import ToolFailure, call_fingerprint
+from taw.domain.messages import without_provider_blocks
+from taw.domain.tools import call_fingerprint
+from taw.harness.reread import ran_with
 from taw.harness.state import AgentState, RunDeps, contract_of, model_of, output_limit
 from taw.tools.disclosure import offered_specs
 
@@ -37,7 +38,7 @@ def context_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
         settings,
         window,
         is_clearable=lambda name: _rereadable(deps, name),
-        reread_arguments=lambda call: _ran_with(deps, call),
+        reread_arguments=lambda call: ran_with(deps, call),
     )
     if not result.cleared and not result.over_window:
         return {}
@@ -55,14 +56,6 @@ def context_node(state: AgentState, deps: RunDeps) -> dict[str, Any]:
 def _rereadable(deps: RunDeps, name: str) -> bool:
     manifest = deps.catalog.manifest(name)
     return manifest is not None and manifest.rereadable
-
-
-def _ran_with(deps: RunDeps, call: ToolCall) -> dict[str, Any]:
-    """The arguments as executed (defaults filled in), so the fingerprint matches."""
-    try:
-        return deps.catalog.validate(call["name"], call["arguments"]).model_dump()
-    except ToolFailure:
-        return dict(call["arguments"])
 
 
 def _payload(result: Compaction, window: int, scale: float) -> dict[str, Any]:

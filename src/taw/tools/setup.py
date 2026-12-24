@@ -27,13 +27,13 @@ def build_catalog(
     """The built-in tools; shell, tests and browser only where they can run (5.15, 5.16, 5.25)."""
     catalog = ToolCatalog()
     register_builtin_tools(catalog)
-    register_action_tools(catalog)
+    tests = register_test_tool(catalog, choose_test_runner(setting))
+    register_action_tools(catalog, tests=tests.available)
     register_memory_tools(catalog)
     register_skill_tools(catalog)
     register_table_tool(catalog)
     register_delegate_tool(catalog)
-    sandbox = register_shell_tool(catalog, choose_sandbox(setting))
-    tests = register_test_tool(catalog, choose_test_runner(setting))
+    sandbox = register_shell_tool(catalog, choose_sandbox(setting), tests=tests.available)
     register_more_tools(catalog)  # after every grouped tool, so it names only what exists
     browser = choose_browser(setting)
     register_browser_tool(catalog, browser)

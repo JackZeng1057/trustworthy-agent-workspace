@@ -3,7 +3,7 @@
 // remove from the "more" menu.
 import { computed, nextTick, ref } from "vue";
 import { api } from "../api";
-import { folderName, STATUS } from "../format";
+import { folderName, statusDot, statusText } from "../format";
 import { t } from "../i18n";
 import { app, go, refreshConversations } from "../stores/app";
 import type { Conversation } from "../types";
@@ -85,9 +85,9 @@ document.addEventListener("click", () => { menu.value = null; });
                @keydown.enter="!$event.isComposing && finish(c, true)" @keydown.esc="finish(c, false)"
                @blur="finish(c, true)">
         <template v-else>
-          <button type="button" class="open" :title="t(`${c.title} (${STATUS[c.status] || c.status} · ${c.turns} questions)`, `${c.title}（${STATUS[c.status] || c.status} · ${c.turns} 问）`)"
+          <button type="button" class="open" :title="t(`${c.title} (${statusText(c.status, c.error)} · ${c.turns} questions)`, `${c.title}（${statusText(c.status, c.error)} · ${c.turns} 问）`)"
                   @click="open(c)">{{ c.title }}</button>
-          <span :class="`dot ${c.status}`" :title="STATUS[c.status] || c.status"></span>
+          <span :class="statusDot(c.status, c.error)" :title="statusText(c.status, c.error)"></span>
           <button type="button" class="icon-btn more" :title="t('More', '更多操作')" :aria-label="t('More', '更多操作')"
                   @click.stop="menu = menu === c.id ? null : c.id"><AppIcon name="more" /></button>
           <div v-if="menu === c.id" class="menu" @click.stop>

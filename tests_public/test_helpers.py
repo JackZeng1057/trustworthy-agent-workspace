@@ -240,6 +240,8 @@ def test_the_page_asks_with_helpers_and_can_stop_them(
         asked = client.post("/ui/conversations/ask", json=body).json()
         item = _settled(client, asked["conversation_id"])
         assert (item["status"], item["answer"]) == ("completed", "done")
+        # Its own two calls, 100 tokens each; what the helper used is not mixed in.
+        assert item["usage"] == {"context": 100, "limit": 128_000, "input": 200, "cached": 0}
         assert [(h["title"], h["status"]) for h in item["helpers"]] == [("alpha", "completed")]
         report = client.get(f"/tasks/{item['helpers'][0]['task_id']}").json()
         assert report["answer"] == "report"
@@ -252,6 +254,9 @@ def test_the_page_asks_with_helpers_and_can_stop_them(
         assert client.post(f"/tasks/{again['task_id']}/cancel").status_code == 202
         go_on.set()
         item = _settled(client, again["conversation_id"])
+        listed = {c["id"]: c for c in client.get("/ui/conversations").json()}
+        assert listed[again["conversation_id"]]["error"] == "已按你的要求停止。"
+        assert listed[asked["conversation_id"]]["error"] == ""
     assert (item["status"], item["error"]) == ("failed", "已按你的要求停止。")
     assert item["helpers"][0]["status"] == "failed"
 

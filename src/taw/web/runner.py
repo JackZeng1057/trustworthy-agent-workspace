@@ -18,8 +18,9 @@ from pydantic import BaseModel, Field
 from taw.adapters.task_leases import TaskBusy, TaskLeaseLost
 from taw.domain.actions import UNDECIDED
 from taw.domain.contract import TaskContract, Turn, next_history, on_behalf_of
-from taw.domain.events import Event, EventType
+from taw.domain.events import ENDS, Event, tools_called
 from taw.env import env
+from taw.harness.carry_on import can_carry_on
 from taw.harness.graph import resume_task, run_contract
 from taw.harness.state import RunDeps
 from taw.i18n import t
@@ -27,7 +28,8 @@ from taw.runtime import Runtime
 
 _log = logging.getLogger(__name__)
 
-TERMINAL: frozenset[EventType] = frozenset({"run.completed", "run.failed", "budget.exceeded"})
+TERMINAL = ENDS
+OVER = frozenset({"completed", "failed", "budget_exceeded"})
 UUID = r"^[0-9a-f-]{36}$"
 TASK_ID = PathParam(pattern=UUID)
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -39,6 +41,8 @@ class TaskView(BaseModel):
     answer: str | None = None
     error: str = ""
     counters: dict[str, int] = Field(default_factory=dict)
+    # Failed only because the provider could not be used: a resume makes that call again (9.84).
+    resumable: bool = False
 
 
 @dataclass(frozen=True)
@@ -180,8 +184,9 @@ class TaskRunner:
         if self._is_running(previous):
             raise HTTPException(409, t("Previous task is still running", "上一个任务还在运行"))
         contract = TaskContract.model_validate(first.payload["contract"])
-        answer = self.runtime.deps.store.answer(previous) or ""
-        return next_history(contract, answer)
+        store = self.runtime.deps.store
+        answer = store.answer(previous) or ""
+        return next_history(contract, answer, tools_called(store.events(previous)))
 
     def view(self, task_id: str) -> TaskView | None:
         store = self.runtime.deps.store
@@ -189,12 +194,9 @@ class TaskRunner:
         running = self._is_running(task_id)
         if latest is None and not running:
             return None
-        terminal = (
-            latest
-            if latest is not None and latest.type in TERMINAL
-            else store.last_event(task_id, TERMINAL)
-        )
-        if running or terminal is None:
+        # An end before the latest start is not one: the task was resumed after it failed.
+        terminal = store.last_event(task_id, TERMINAL | {"run.started"})
+        if running or terminal is None or terminal.type not in TERMINAL:
             return TaskView(task_id=task_id, status="running" if running else _stopped(latest))
         return TaskView(
             task_id=task_id,
@@ -202,6 +204,7 @@ class TaskRunner:
             answer=store.answer(task_id),
             error=str(terminal.payload.get("error", "")),
             counters=dict(terminal.payload.get("counters", {})),
+            resumable=terminal.type == "run.failed" and can_carry_on(store, task_id),
         )
 
     def _is_running(self, task_id: str) -> bool:

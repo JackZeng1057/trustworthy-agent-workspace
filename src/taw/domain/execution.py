@@ -40,6 +40,8 @@ class Capabilities(BaseModel):
     backend: Backend
     available: bool
     reason: str
+    # Allowlisted commands present there; empty when it cannot be told (a container's image).
+    commands: tuple[str, ...] = ()
 
 
 class ExecutionResult(BaseModel):

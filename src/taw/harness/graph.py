@@ -23,6 +23,7 @@ from taw.domain.budget import empty_counters
 from taw.domain.contract import TaskContract, make_contract, reseal
 from taw.domain.models import RoutingError
 from taw.harness.approval_step import approval_node
+from taw.harness.carry_on import can_carry_on
 from taw.harness.check_step import check_node, route_after_check
 from taw.harness.context_step import context_node
 from taw.harness.init_step import (
@@ -214,7 +215,8 @@ def _resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[
         raise ValueError("Task Contract changed after the checkpoint")
     if denied := denied_reason(contract, deps):  # the policy may have changed since (5.22.1)
         raise ValueError(denied)
-    if not snapshot.next:
+    over = not snapshot.next
+    if over and not can_carry_on(deps.store, task_id):
         return _result(snapshot.values)
     routed = snapshot.values.get("model_id")
     if deps.fabric and routed and not deps.fabric.knows(routed):
@@ -223,6 +225,9 @@ def _resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[
     if waiting and _undecided(deps, snapshot.values):
         return _result({**snapshot.values, "__interrupt__": snapshot.interrupts})
     deps.check_lease()
+    if over:  # a provider failure ended it: the same model call is made again (9.84)
+        again = {"status": "running", "error": ""}
+        graph.update_state(_config(task_id, contract), again, as_node="context")
     deps.store.append(task_id, "run.started", {"resumed": True})
     # A paused approval restarts only with a resume command; its value carries no decision.
     return _result(

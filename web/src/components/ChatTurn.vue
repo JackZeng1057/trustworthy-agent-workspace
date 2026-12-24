@@ -3,7 +3,7 @@
 // what waits for the person, checks, and the usage line.
 import { computed, ref } from "vue";
 import { errorText } from "../api";
-import { percent, STATUS, tokens, wasStopped } from "../format";
+import { percent, statusText, tokens, wasStopped } from "../format";
 import { t } from "../i18n";
 import { app } from "../stores/app";
 import { feedback, resume } from "../stores/chat";
@@ -15,7 +15,7 @@ import HelperLanes from "./HelperLanes.vue";
 import MarkdownContent from "./MarkdownContent.vue";
 import ProposalCards from "./ProposalCards.vue";
 
-const props = defineProps<{ item: Item }>();
+const props = defineProps<{ item: Item; latest?: boolean }>();
 const verdict = ref("");
 
 // Step lines come from the server in its language at the time (design.md 9.74): match either.
@@ -23,20 +23,24 @@ const proposed = (...prefixes: string[]) =>
   props.item.steps.some((s) => prefixes.some((prefix) => s.text.startsWith(prefix)));
 // A provider out of credit handed the task to another profile: said under the answer too (9.64).
 const switches = computed(() => props.item.steps.filter((s) => s.kind === "switched"));
+// An older question is not taken up again: later ones have moved on from what it left.
+const continuable = computed(() => props.item.status === "interrupted" || (props.item.resumable && props.latest));
 const stopped = computed(() => wasStopped(props.item.error));
 const usage = computed(() => {
   const c = props.item.counters || {};
   if (!c.model_calls) return "";
   const steps = props.item.steps;
   const span = steps.length > 1 ? steps[steps.length - 1].at - steps[0].at : 0;
-  const status = stopped.value ? t("Stopped", "已停止") : STATUS[props.item.status] || props.item.status;
+  const status = statusText(props.item.status, props.item.error);
   const given = tokens(c.input_tokens);
   const hit = percent(c.cached_input_tokens, c.input_tokens);
+  const now = props.item.usage;
+  const full = now ? t(` · context ${percent(now.context, now.limit)}`, ` · 上下文 ${percent(now.context, now.limit)}`) : "";
   const lent = c.helper_tokens ? t(` · helpers ${tokens(c.helper_tokens)}`, ` · 助手 ${tokens(c.helper_tokens)}`) : "";
   const seconds = span > 0 ? t(` · ${span.toFixed(1)} s`, ` · ${span.toFixed(1)} 秒`) : "";
   return t(
-    `${status} · ${c.model_calls} model calls · ${c.tool_calls} tool calls · input ${given} · ${hit} cached${lent}${seconds}`,
-    `${status} · 模型 ${c.model_calls} 次 · 工具 ${c.tool_calls} 次 · 输入 ${given} · 缓存命中 ${hit}${lent}${seconds}`,
+    `${status} · ${c.model_calls} model calls · ${c.tool_calls} tool calls · input ${given} · ${hit} cached${full}${lent}${seconds}`,
+    `${status} · 模型 ${c.model_calls} 次 · 工具 ${c.tool_calls} 次 · 输入 ${given} · 缓存命中 ${hit}${full}${lent}${seconds}`,
   );
 });
 
@@ -92,7 +96,7 @@ async function carryOn() {
                        kind="skills" :task-id="item.task_id" />
       </div>
       <div v-if="item.status !== 'running'" class="turn-foot">
-        <button v-if="item.status === 'interrupted'" type="button" class="ghost warn" @click="carryOn">
+        <button v-if="continuable" type="button" class="ghost warn" @click="carryOn">
           <AppIcon name="history" :size="13" />{{ t("Continue", "从断点继续") }}</button>
         <button v-if="item.task_id" type="button" class="ghost" @click="app.inspecting = item.task_id">
           {{ t("Run details", "查看运行详情") }}<AppIcon name="chevron" :size="13" /></button>

@@ -43,6 +43,7 @@ MAX_ANSWER_CHARS = 6_000
 # Turns saved 2026-11-11..12 may carry the notes sent with their question (a replay that
 # was tried and withdrawn, design.md 9.19). They still load and seal; they are not sent.
 MAX_REPLAYED_NOTES = 6_000
+MAX_TURN_TOOLS = 200
 
 
 class Turn(BaseModel):
@@ -51,6 +52,8 @@ class Turn(BaseModel):
     question: str = Field(min_length=1, max_length=32_768)
     answer: str = Field(max_length=MAX_ANSWER_CHARS + 100)
     notes: str = Field(default="", max_length=MAX_REPLAYED_NOTES)
+    # Tools this turn called: the next one is shown them from the start (design.md 9.85).
+    tools: tuple[str, ...] = Field(default=(), max_length=MAX_TURN_TOOLS)
 
 
 class TaskContract(BaseModel):
@@ -154,6 +157,8 @@ def _digest(draft: TaskContract) -> str:
     for turn in payload["history"]:  # turns without replayed notes hash as before 5.14
         if not turn["notes"]:
             del turn["notes"]
+        if not turn["tools"]:  # and turns from before 9.85
+            del turn["tools"]
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
@@ -185,10 +190,14 @@ def on_behalf_of(contract: TaskContract, principal: str | None) -> TaskContract:
     return reseal(contract.model_copy(update={"principal": principal}))
 
 
-def next_history(contract: TaskContract, answer: str) -> tuple[Turn, ...]:
-    """The history a follow-up to `contract` carries: its turns plus this one."""
+def next_history(
+    contract: TaskContract, answer: str, tools: tuple[str, ...] = ()
+) -> tuple[Turn, ...]:
+    """The history a follow-up to `contract` carries: its turns plus this one, with the
+    tools it called."""
     if len(answer) > MAX_ANSWER_CHARS:
         answer = answer[:MAX_ANSWER_CHARS] + "\n[... answer shortened]"
-    turn = Turn(question=contract.objective, answer=answer or "(no answer)")
+    called = tools[:MAX_TURN_TOOLS]
+    turn = Turn(question=contract.objective, answer=answer or "(no answer)", tools=called)
     turns = (*contract.history, turn)
     return turns if len(turns) <= MAX_TURNS else turns[-TURNS_AFTER_TRIM:]

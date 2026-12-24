@@ -43,6 +43,11 @@ export const STATUS: Record<string, string> = {
 export const wasStopped = (error?: string): boolean =>
   ["Stopped by you.", "已按你的要求停止。"].includes(error || "");
 
+/** A task's status in words and as the dot's class: a stop by the person is not a failure. */
+export const statusText = (status: string, error?: string): string =>
+  wasStopped(error) ? t("Stopped", "已停止") : STATUS[status] || status;
+export const statusDot = (status: string, error?: string): string => (wasStopped(error) ? "dot" : `dot ${status}`);
+
 /** sessionStorage / localStorage that never throws (private mode, blocked storage). */
 export function stored(kind: "session" | "local", key: string, value?: string): string | null {
   try {

@@ -21,11 +21,13 @@ from typing import Protocol
 from taw.adapters.bounded_process import Outcome, run_bounded
 from taw.domain.execution import (
     MAX_OUTPUT_BYTES,
+    RULES,
     TIMEOUT_S,
     Capabilities,
     Command,
     ExecutionDenied,
     ExecutionResult,
+    Rule,
     checked,
 )
 
@@ -105,6 +107,10 @@ def mac_profile(workspace: Path, tmp: str, executable: str) -> str:
     )
 
 
+def _installed(rule: Rule) -> str | None:
+    return next((path for path in rule.paths if os.access(path, os.X_OK)), None)
+
+
 class MacSandbox:
     """`sandbox-exec`: deprecated by Apple, so used only when the person opts in, as in TAW."""
 
@@ -126,11 +132,14 @@ class MacSandbox:
             "macOS sandbox-exec: no network, no writes, home and temp folders hidden "
             "except the workspace (deprecated by Apple)"
         )
-        return Capabilities(backend="macos-sandbox-exec", available=True, reason=reason)
+        found = tuple(name for name in sorted(RULES) if _installed(RULES[name]))
+        return Capabilities(
+            backend="macos-sandbox-exec", available=True, reason=reason, commands=found
+        )
 
     def run(self, workspace_root: Path, command: Command) -> ExecutionResult:
         rule = checked(command)
-        executable = next((p for p in rule.paths if os.access(p, os.X_OK)), None)
+        executable = _installed(rule)
         if executable is None:
             raise ExecutionDenied(f"{command.executable} is not installed on this machine")
         root = workspace_root.resolve()

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bytes, folderName, percent, tokens } from "../src/format.ts";
+import { bytes, folderName, percent, statusDot, statusText, tokens } from "../src/format.ts";
 import { setLang } from "../src/i18n.ts";
 
 setLang("zh"); // these checks read the Chinese side; test/i18n.test.ts covers English
@@ -22,6 +22,16 @@ test("format helpers handle tokens, percent, bytes, and paths", () => {
   assert.equal(folderName(null), "不使用工作区");
   assert.equal(folderName("/Users/demo/project/"), "project");
   assert.equal(folderName("C:\\work\\repo"), "repo");
+});
+
+test("a task the person stopped is not shown as a failure", () => {
+  for (const reason of ["已按你的要求停止。", "Stopped by you."]) {
+    assert.equal(statusText("failed", reason), "已停止");
+    assert.equal(statusDot("failed", reason), "dot");
+  }
+  assert.equal(statusText("failed", "连不上服务"), "失败");
+  assert.equal(statusDot("failed", ""), "dot failed");
+  assert.equal(statusText("completed"), "已完成");
 });
 
 test("renderMarkdown builds safe VNodes for headings, lists, tables, and code fences", () => {
