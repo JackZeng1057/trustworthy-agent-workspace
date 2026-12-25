@@ -15,7 +15,10 @@ API key: no account, no hosted service, and everything it keeps stays in `~/.taw
 
 The terminal and the page speak English and Simplified Chinese (`taw lang en|zh`).
 
-![A real run on the web page: the agent proposes a change to invoice/totals.py and waits; nothing is written until "Approve and write" is clicked.](https://raw.githubusercontent.com/JackZeng1057/trustworthy-agent-workspace/master/media/approval.png)
+![The web page fixing a bug: the agent reads the project, explains the cause, proposes a one-line change to invoice/totals.py and waits; after "Approve and write" is clicked it writes the file and answers with four line citations, all checked.](https://raw.githubusercontent.com/JackZeng1057/trustworthy-agent-workspace/master/media/demo.gif)
+
+*A real run with qwen3.6-plus, replayed from its log for the recording. The run took 23 seconds; the waits are
+shortened here.*
 
 **Contents:** [Why TAW](#why-taw) · [Is it for you?](#is-it-for-you) · [Quick start](#quick-start) ·
 [First five minutes](#your-first-five-minutes) · [Common commands](#common-commands) ·
