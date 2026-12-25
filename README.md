@@ -328,7 +328,7 @@ A citation of a file the conversation never opened counts as failed: the model h
 answer again, so a guess about a file's contents does not reach you as fact. Lines it did not read in a
 file it did open are only noted, since an earlier turn may have shown them.
 
-![The finished answer: each path:line it cites was checked against the file ("Citations: all 3 match"), with the run's model calls, tokens and cache hits underneath.](https://raw.githubusercontent.com/JackZeng1057/trustworthy-agent-workspace/master/media/answer.png)
+![The finished answer: each path:line it cites was checked against the file ("Citations: all 4 match"), with the run's model calls, tokens and cache hits underneath.](https://raw.githubusercontent.com/JackZeng1057/trustworthy-agent-workspace/master/media/answer.png)
 
 </details>
 
