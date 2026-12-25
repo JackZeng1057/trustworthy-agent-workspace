@@ -6,7 +6,9 @@ import { clock, folderName } from "../format";
 import { t } from "../i18n";
 import { app } from "../stores/app";
 import type { Proposal } from "../stores/decisions";
+import AppIcon from "./AppIcon.vue";
 import PageFrame from "./PageFrame.vue";
+import PageSection from "./PageSection.vue";
 import ProposalCards from "./ProposalCards.vue";
 import SkillForm from "./SkillForm.vue";
 
@@ -26,6 +28,7 @@ const waiting = ref<Proposal[] | null>(null);
 const found = ref<Found | null>(null);
 const armed = ref<string | null>(null);
 const visits = ref(0);
+const writing = ref(false);
 
 async function load() {
   const query = workspace ? `?workspace=${encodeURIComponent(workspace)}` : "";
@@ -34,9 +37,10 @@ async function load() {
 }
 onMounted(load);
 
-function packName(pack: Pack): string {
-  const industry = pack.industry ? t(` · industry pack ${pack.industry} v${pack.version}`, ` · 行业包 ${pack.industry} v${pack.version}`) : "";
-  return t(`${pack.title} (${pack.id}${industry})`, `${pack.title}（${pack.id}${industry}）`);
+function packNote(pack: Pack): string {
+  const industry = pack.industry ? t(` Industry pack ${pack.industry} v${pack.version}.`, ` 行业包 ${pack.industry} v${pack.version}。`) : "";
+  const names = pack.skills.map((s) => s.title).join(t(", ", "、"));
+  return `${pack.description}${industry} ${t(`Skills: ${names}`, `技能：${names}`)}`;
 }
 
 async function flip(pack: Pack) {
@@ -51,51 +55,56 @@ async function revoke(skill: Version) { // the second click confirms
 </script>
 
 <template>
-  <PageFrame eyebrow="Capability packs · Skill review" :title="t('Skills', '技能')"
-             :lead="t('Each task picks the best-fitting skills for its question (up to 3, 3,000 characters in all). The agent can only propose new skills; they take effect once you adopt them, and a changed skill can be undone to its previous version.',
-                      '每个任务按问题挑最合适的技能（最多 3 个，合计不超过 3000 字）。Agent 只能提议新技能，你采用了才生效；改过的技能可以撤销回上一版。')">
-    <h2 class="section-title">{{ t("Waiting for you", "等你决定") }}</h2>
-    <p v-if="waiting && !waiting.length" class="decided">{{ t("No skills waiting for you.", "没有等你决定的技能。") }}</p>
-    <ProposalCards v-if="waiting?.length" :key="visits" kind="skills" :proposals="waiting" @decided="load" />
-    <h2 class="section-title">{{ t("Built-in capability packs", "内置能力包") }}</h2>
-    <ul class="action-list">
-      <li v-for="pack in found?.packs || []" :key="pack.id" class="action-row">
-        <div class="action-head">
-          <div class="what"><b>{{ packName(pack) }}</b>
-            <small>{{ pack.description }} {{ t("Skills:", "技能：") }}{{ t(" ", "") }}{{ pack.skills.map((s) => s.title).join(t(", ", "、")) }}</small></div>
-          <span :class="`badge ${pack.enabled ? 'green' : ''}`">{{ pack.enabled ? t("On", "启用") : t("Off", "停用") }}</span>
-          <button type="button" class="ghost"
-                  :title="pack.enabled ? t('Later tasks no longer pick skills from this pack', '以后的任务不再从这个包里挑技能')
-                    : t('Later tasks may pick skills from this pack', '以后的任务可以从这个包里挑技能')"
-                  @click="flip(pack)">{{ pack.enabled ? t("Turn off", "停用") : t("Turn on", "启用") }}</button>
-        </div>
-      </li>
-    </ul>
-    <h2 class="section-title">{{ t("Skills you adopted", "你采用的技能") }}</h2>
-    <ul class="action-list">
-      <li v-if="found && !found.versions.length" class="empty-hint">{{ t("None yet. Write one below, or let the agent propose one in a conversation.",
-        "还没有。下面可以自己写一个，或者在对话里让 Agent 提议。") }}</li>
-      <li v-for="skill in found?.versions || []" :key="`${skill.name}-${skill.version}`" class="action-row">
-        <div class="action-head">
-          <div class="what"><b>{{ skill.name }} · {{ skill.title }}</b>
-            <small>{{ t(`Version ${skill.version}`, `第 ${skill.version} 版`) }} · {{ skill.description }} · {{ clock(skill.created) }}</small></div>
-          <span :class="`badge ${STATUS[skill.status]?.[1] || ''}`">{{ STATUS[skill.status]?.[0] || skill.status }}</span>
-          <button v-if="skill.status === 'active'" type="button" class="ghost warn" :title="t('Turn off this version; the previous one, if any, comes back', '停用当前版本；有上一版时自动回到上一版')"
-                  @click="revoke(skill)">{{ armed === skill.name ? t("Confirm undo?", "确认撤销？") : t("Undo this version", "撤销这一版") }}</button>
-        </div>
-        <pre class="skill-text">{{ skill.instructions }}</pre>
-      </li>
-    </ul>
-    <SkillForm @saved="load" />
-    <h2 class="section-title">{{ workspace ? t(`From the project (${folderName(workspace)})`, `项目自带（${folderName(workspace)}）`)
-      : t("From the project", "项目自带") }}</h2>
-    <ul class="action-list">
-      <li v-if="!workspace" class="empty-hint">{{ t("Pick a workspace to see the project's own skills and rules.", "选了工作区才会显示项目自带的技能和规则。") }}</li>
-      <li v-else-if="found && !found.project.length && !found.rules.sources.length" class="empty-hint">
-        {{ t(`${folderName(workspace)} has no SKILL.md, AGENT.md or .agent/rules/*.md.`, `${folderName(workspace)} 里没有 SKILL.md、AGENT.md 或 .agent/rules/*.md。`) }}</li>
-      <li v-for="source in found?.rules.sources || []" :key="source" class="action-row">
-        {{ t(`Project rules · ${source} (every task in this workspace carries them)`, `项目规则 · ${source}（这个工作区的每个任务都会带上）`) }}</li>
-      <li v-for="skill in found?.project || []" :key="skill.name" class="action-row">{{ skill.name }} · {{ skill.origin }} · {{ skill.description }}</li>
-    </ul>
+  <PageFrame :title="t('Skills', '技能')"
+             :lead="t('Each task picks the best-fitting skills for its question (up to 3, 3,000 characters in all). The agent can only propose new skills; they take effect once you adopt them.',
+                      '每个任务按问题挑最合适的技能（最多 3 个，合计不超过 3000 字）。Agent 只能提议新技能，你采用了才生效。')">
+    <template #actions>
+      <button v-if="!writing" type="button" class="primary" @click="writing = true"><AppIcon name="plus" :size="14" />{{ t("Write a skill", "写一个技能") }}</button>
+    </template>
+
+    <PageSection v-if="writing" :title="t('New skill', '新技能')">
+      <SkillForm @saved="writing = false; load()" @close="writing = false" />
+    </PageSection>
+    <PageSection v-if="waiting?.length" :title="t('Waiting for you', '等你决定')">
+      <ProposalCards :key="visits" kind="skills" :proposals="waiting" @decided="load" />
+    </PageSection>
+
+    <PageSection :title="t('Skills you adopted', '你采用的技能')" :note="t('A changed skill can be undone to its previous version.', '改过的技能可以撤销回上一版。')">
+      <ul class="group">
+        <li v-if="found && !found.versions.length" class="empty">{{ t("None yet. Write one, or let the agent propose one in a conversation.",
+          "还没有。可以自己写一个，或者在对话里让 Agent 提议。") }}</li>
+        <li v-for="skill in found?.versions || []" :key="`${skill.name}-${skill.version}`" class="row">
+          <div class="row-main">
+            <div class="what"><b>{{ skill.title }}</b>
+              <small>{{ skill.name }} · {{ t(`Version ${skill.version}`, `第 ${skill.version} 版`) }} · {{ skill.description }} · {{ clock(skill.created) }}</small></div>
+            <span :class="`badge ${STATUS[skill.status]?.[1] || ''}`">{{ STATUS[skill.status]?.[0] || skill.status }}</span>
+            <div v-if="skill.status === 'active'" class="acts"><button type="button" class="bare" :class="{ danger: armed === skill.name }" :title="t('Turn off this version; the previous one, if any, comes back', '停用当前版本；有上一版时自动回到上一版')"
+                    @click="revoke(skill)">{{ armed === skill.name ? t("Confirm undo?", "确认撤销？") : t("Undo this version", "撤销这一版") }}</button></div>
+          </div>
+          <pre class="recipe">{{ skill.instructions }}</pre>
+        </li>
+      </ul>
+    </PageSection>
+
+    <PageSection :title="t('Built-in capability packs', '内置能力包')" :note="t('Tasks pick skills only from the packs that are on.', '任务只从打开的能力包里挑技能。')">
+      <ul class="group">
+        <li v-for="pack in found?.packs || []" :key="pack.id" class="row row-main">
+          <div class="what"><b>{{ pack.title }}</b><small>{{ packNote(pack) }}</small></div>
+          <!-- The switch follows the server's answer, not the click. -->
+          <label class="toggle"><input type="checkbox" :checked="pack.enabled" :aria-label="pack.title" @click.prevent="flip(pack)"><span class="knob"></span></label>
+        </li>
+      </ul>
+    </PageSection>
+
+    <PageSection :title="workspace ? t(`From the project (${folderName(workspace)})`, `项目自带（${folderName(workspace)}）`) : t('From the project', '项目自带')">
+      <ul class="group">
+        <li v-if="!workspace" class="empty">{{ t("Pick a workspace to see the project's own skills and rules.", "选了工作区才会显示项目自带的技能和规则。") }}</li>
+        <li v-else-if="found && !found.project.length && !found.rules.sources.length" class="empty">
+          {{ t(`${folderName(workspace)} has no SKILL.md, AGENT.md or .agent/rules/*.md.`, `${folderName(workspace)} 里没有 SKILL.md、AGENT.md 或 .agent/rules/*.md。`) }}</li>
+        <li v-for="source in found?.rules.sources || []" :key="source" class="row row-main"><div class="what"><b>{{ source }}</b>
+          <small>{{ t("Project rules: every task in this workspace carries them", "项目规则：这个工作区的每个任务都会带上") }}</small></div></li>
+        <li v-for="skill in found?.project || []" :key="skill.name" class="row row-main"><div class="what"><b>{{ skill.name }}</b><small>{{ skill.description }} · {{ skill.origin }}</small></div></li>
+      </ul>
+    </PageSection>
   </PageFrame>
 </template>

@@ -67,7 +67,7 @@ async function act(card: (typeof cards.value)[number], approve: boolean) {
         </div>
         <div class="approval-body">
           <DiffBlock v-if="card.diff" :text="card.diff.diff" :truncated="card.diff.diff_truncated" />
-          <template v-else>{{ card.loadError || t("Reading the change…", "正在读取改动…") }}</template>
+          <p v-else class="loading">{{ card.loadError || t("Reading the change…", "正在读取改动…") }}</p>
         </div>
         <div class="approval-actions">
           <!-- Only a change shown in full may be approved here; rejecting needs no diff. -->

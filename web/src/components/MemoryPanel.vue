@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { app } from "../stores/app";
 import { CLASSES, KINDS, noteWhere, type Proposal } from "../stores/decisions";
 import PageFrame from "./PageFrame.vue";
+import PageSection from "./PageSection.vue";
 import ProposalCards from "./ProposalCards.vue";
 
 interface Note { id: string; content: string; kind: string; scope: string; classification?: string; source: string;
@@ -60,45 +61,44 @@ async function forget(note: Note) { // the second click confirms
 </script>
 
 <template>
-  <PageFrame eyebrow="Governed memory" :title="t('Memory', '记忆')"
+  <PageFrame :title="t('Memory', '记忆')"
              :lead="t('The agent can only propose what to remember; a note takes effect once you agree. How-tos go with every task; knowledge and experience only when they fit the question.',
                       'Agent 只能提议记住什么，你同意了才生效。做法每次任务都带上；知识和经历只在和问题相关时带上。')">
-    <form class="memory-form" @submit.prevent="save">
-      <textarea v-model="form.text" rows="2" maxlength="500" :placeholder="t('For example: answer in English; run the tests with uv run pytest', '比如：回答用中文；测试用 uv run pytest 跑')"
+    <form class="group note-box" @submit.prevent="save">
+      <textarea v-model="form.text" rows="2" maxlength="500" :placeholder="t('Write something to remember, for example: answer in English; run the tests with uv run pytest', '写一条要记住的，比如：回答用中文；测试用 uv run pytest 跑')"
                 :aria-label="t('What to remember', '要记住的话')"></textarea>
-      <div class="memory-form-bar">
-        <select v-model="form.kind" :aria-label="t('Kind', '类别')"><option v-for="(label, value) in KINDS" :key="value" :value="value">{{ label }}</option></select>
-        <select v-model="form.place" :aria-label="t('Scope', '范围')">
+      <div class="form-bar">
+        <select v-model="form.kind" class="select short" :aria-label="t('Kind', '类别')"><option v-for="(label, value) in KINDS" :key="value" :value="value">{{ label }}</option></select>
+        <select v-model="form.place" class="select short" :aria-label="t('Scope', '范围')">
           <option value="">{{ t("Everywhere (all workspaces)", "全局（所有工作区）") }}</option>
           <option v-for="root in app.info?.workspaces || []" :key="root" :value="root">
             {{ t(`Only in ${folderName(root)}`, `只在 ${folderName(root)}`) }}</option>
           <option v-for="name in teams" :key="name" :value="`team:${name}`">
             {{ t(`Team ${name} (members can see it)`, `团队 ${name}（成员可见）`) }}</option>
         </select>
-        <select v-show="team" v-model="form.level" :aria-label="t('Classification', '密级')">
+        <select v-show="team" v-model="form.level" class="select short" :aria-label="t('Classification', '密级')">
           <option v-for="(label, value) in CLASSES" :key="value" :value="value">{{ t(`Classification: ${label}`, `密级：${label}`) }}</option></select>
-        <button type="submit" class="primary">{{ t("Remember", "记住") }}</button>
+        <button type="submit" class="primary" :disabled="!form.text.trim()">{{ t("Remember", "记住") }}</button>
       </div>
       <p class="problem">{{ problem }}</p>
     </form>
-    <h2 class="section-title">{{ t("Waiting for you", "等你决定") }}</h2>
-    <p v-if="waiting && !waiting.length" class="decided">{{ t("No notes waiting for you.", "没有等你决定的记忆。") }}</p>
-    <ProposalCards v-if="waiting?.length" :key="visits" kind="memory" :proposals="waiting" @decided="load" />
-    <h2 class="section-title">{{ t("Remembered", "已经记住的") }}</h2>
-    <ul class="action-list">
-      <li v-if="notes && !notes.length" class="empty-hint">{{ t("Nothing remembered yet. Write one above, or let the agent propose one in a conversation.",
-        "还没有记忆。上面可以自己写一条，或者在对话里让 Agent 提议。") }}</li>
-      <li v-for="note in notes || []" :key="note.id" class="action-row">
-        <div class="action-head">
+    <PageSection v-if="waiting?.length" :title="t('Waiting for you', '等你决定')">
+      <ProposalCards :key="visits" kind="memory" :proposals="waiting" @decided="load" />
+    </PageSection>
+    <PageSection :title="t('Remembered', '已经记住的')">
+      <ul class="group">
+        <li v-if="notes && !notes.length" class="empty">{{ t("Nothing remembered yet. Write one above, or let the agent propose one in a conversation.",
+          "还没有记忆。上面可以自己写一条，或者在对话里让 Agent 提议。") }}</li>
+        <li v-for="note in notes || []" :key="note.id" class="row row-main">
           <div class="what"><b>{{ note.content }}</b>
             <small>{{ KINDS[note.kind] }} · {{ noteWhere(note.scope, note.classification) }} · {{ t("source", "来源") }} {{ note.source }}
               · {{ clock(note.created) }} · {{ t(`used by ${note.uses} tasks`, `被 ${note.uses} 个任务用过`) }}{{
               note.version > 1 ? t(` · version ${note.version}`, ` · 第 ${note.version} 版`) : "" }}</small></div>
           <span :class="`badge ${STATUS[note.status]?.[1] || ''}`">{{ STATUS[note.status]?.[0] || note.status }}</span>
-          <button v-if="note.status === 'active'" type="button" class="ghost warn" :title="t('Later tasks no longer carry this note', '以后的任务不再带上这条')"
-                  @click="forget(note)">{{ armed === note.id ? t("Confirm forget?", "确认忘掉？") : t("Forget", "忘掉") }}</button>
-        </div>
-      </li>
-    </ul>
+          <div v-if="note.status === 'active'" class="acts"><button type="button" class="bare" :class="{ danger: armed === note.id }" :title="t('Later tasks no longer carry this note', '以后的任务不再带上这条')"
+                  @click="forget(note)">{{ armed === note.id ? t("Confirm forget?", "确认忘掉？") : t("Forget", "忘掉") }}</button></div>
+        </li>
+      </ul>
+    </PageSection>
   </PageFrame>
 </template>

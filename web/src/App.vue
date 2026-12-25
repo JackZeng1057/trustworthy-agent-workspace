@@ -4,7 +4,7 @@
 import { computed, onMounted, onUnmounted, ref, watch, type Component } from "vue";
 import { api, errorText, link, Offline, Unauthorized } from "./api";
 import { lang, t } from "./i18n";
-import { app, narrow, parseRoute, refreshConversations } from "./stores/app";
+import { app, isSetting, narrow, parseRoute, refreshConversations } from "./stores/app";
 import type { Info, Page } from "./types";
 import AccessGate from "./components/AccessGate.vue";
 import ChatSidebar from "./components/ChatSidebar.vue";
@@ -18,6 +18,7 @@ import ProjectFilesPanel from "./components/ProjectFilesPanel.vue";
 import ProviderSettingsPanel from "./components/ProviderSettingsPanel.vue";
 import RunInspector from "./components/RunInspector.vue";
 import SearchOverlay from "./components/SearchOverlay.vue";
+import SettingsNav from "./components/SettingsNav.vue";
 import SkillsPanel from "./components/SkillsPanel.vue";
 import WorkbenchPanel from "./components/WorkbenchPanel.vue";
 
@@ -25,6 +26,7 @@ const VIEWS: Record<Page, Component> = { chat: ChatView, tools: WorkbenchPanel, 
   actions: FileActionsPanel, memory: MemoryPanel, skills: SkillsPanel, mcp: McpSettingsPanel,
   safety: GovernancePanels, provider: ProviderSettingsPanel };
 const visits = ref(0); // a new key on every route event, so choosing a page again reloads it
+const sheet = ref<HTMLElement | null>(null);
 const isNarrow = ref(narrow());
 const view = computed(() => VIEWS[app.route.page]);
 
@@ -45,6 +47,7 @@ function route() {
   app.route = parseRoute();
   if (app.route.page !== "chat") { app.inspecting = null; app.current = null; }
   visits.value += 1;
+  if (app.route.page !== "chat") sheet.value?.scrollTo(0, 0); // a page opens at its top
 }
 
 function keys(event: KeyboardEvent) {
@@ -102,9 +105,12 @@ onUnmounted(() => {
     <div class="scrim" @click="app.sideOpen = false"></div>
     <div class="main">
       <ChatTopbar :show-toggle="isNarrow || app.collapsed" />
-      <section class="view">
+      <section ref="sheet" class="view">
         <p v-if="app.problem" class="problem page">{{ app.problem }}</p>
-        <component :is="view" v-else-if="app.info" :key="`${app.route.page}-${visits}`" />
+        <div v-else-if="app.info" :class="{ settings: isSetting(app.route.page), stage: app.route.page === 'chat' }">
+          <SettingsNav v-if="isSetting(app.route.page)" />
+          <component :is="view" :key="`${app.route.page}-${visits}`" />
+        </div>
       </section>
     </div>
     <RunInspector v-if="app.inspecting" />

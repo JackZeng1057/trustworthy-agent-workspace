@@ -4,7 +4,6 @@ import { onMounted, ref } from "vue";
 import { api } from "../api";
 import { tokens } from "../format";
 import { t } from "../i18n";
-import InfoRows from "./InfoRows.vue";
 
 interface Model { id: string; location: string; context_limit_tokens: number; tool_calling: string; healthy: boolean;
   evals: { category: string; samples: number; completion_rate: number; mean_quality: number | null; utility: number }[];
@@ -48,13 +47,12 @@ function lines(m: Model): [string, string][] {
 </script>
 
 <template>
-  <div class="grid">
-    <p v-if="problem" class="problem">{{ t("Cannot read the model list.", "读不到模型列表。") }}</p>
-    <section v-for="m in data?.models || []" :key="m.id" class="card">
-      <h2>{{ m.id }}</h2>
-      <p class="muted-line">{{ tags(m, m.id === data?.default) }}</p>
-      <InfoRows v-if="lines(m).length" :rows="lines(m)" />
-      <p v-else class="muted-line">{{ t("No runs yet.", "还没有运行记录。") }}</p>
-    </section>
-  </div>
+  <p v-if="problem" class="problem">{{ t("Cannot read the model list.", "读不到模型列表。") }}</p>
+  <ul v-else class="group">
+    <li v-for="m in data?.models || []" :key="m.id" class="row row-main">
+      <div class="what"><b>{{ m.id }}</b><small>{{ tags(m, m.id === data?.default) }}</small>
+        <small v-for="[k, v] in lines(m)" :key="k">{{ k }}{{ t(": ", "：") }}{{ v }}</small></div>
+      <span v-if="!lines(m).length" class="badge">{{ t("No runs yet", "还没有运行记录") }}</span>
+    </li>
+  </ul>
 </template>

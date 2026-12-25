@@ -1,108 +1,67 @@
-/* The message box: text, the bar of choices with their menus, and the line below it. */
-.composer-dock { position: sticky; z-index: 5; bottom: 0; padding: 12px 28px 10px; background: linear-gradient(transparent, var(--bg) 26px); }
-.composer { max-width: 800px; margin: 0 auto; }
-.composer-box { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
-.composer-box:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
-.composer textarea {
-  display: block;
-  width: 100%;
-  resize: none;
-  border: 0;
-  background: transparent;
-  padding: 16px 18px 8px;
-  min-height: 58px;
-  max-height: 240px;
-  overflow-y: hidden;
-  font-size: 15px;
-  line-height: 1.6;
-}
-.chat-inner.fresh .composer textarea { min-height: 92px; }
+/* The message box: text, one bar of choices that all look alike, and the line below it. */
+.composer-dock { position: sticky; z-index: 5; bottom: 0; padding: 14px 28px 12px; background: linear-gradient(transparent, var(--bg) 22px); }
+.composer { max-width: 760px; margin: 0 auto; container: composer / inline-size; }
+.composer-box { background: var(--card); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: var(--shadow-s), 0 6px 24px rgb(20 20 28 / 5%); transition: border-color 0.15s; }
+.composer-box:focus-within { border-color: var(--faint); }
+.composer textarea { display: block; width: 100%; resize: none; border: 0; background: transparent; padding: 15px 18px 8px; min-height: 54px; max-height: 240px; overflow-y: hidden; font-size: 15px; line-height: 1.6; }
+.chat-inner.fresh .composer textarea { min-height: 84px; }
 .composer textarea:focus { outline: none; }
 .composer textarea::placeholder { color: var(--faint); }
-.composer-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 4px 10px 10px; }
-.composer-go { display: flex; align-items: center; margin-left: auto; min-width: 0; }
-.composer-problem { margin: 0; padding: 0 18px 6px; color: var(--red); font-size: 12.5px; }
-.only-model { font-size: 12.5px; color: var(--muted); padding: 0 8px; }
-.send { width: 34px; height: 34px; margin-left: 4px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
-.send:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+.composer-bar { display: flex; align-items: center; gap: 2px; padding: 4px 10px 10px; }
+.composer-go { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; }
+.composer-problem { padding: 0 18px 6px; color: var(--red); font-size: 13px; }
+.only-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); padding: 0 4px; }
+.send { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--solid); color: var(--on-solid); }
+.send:hover:not(:disabled) { background: color-mix(in srgb, var(--solid) 84%, var(--bg)); }
 .send:disabled { background: var(--hover); color: var(--faint); opacity: 1; }
-.send.halt { background: var(--ink); color: var(--bg); }
 .send.halt .icon path { fill: currentcolor; }
-.send.halt:disabled { opacity: 0.5; }
 
 .picker { position: relative; min-width: 0; }
-.chip-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 230px; padding: 5px 8px; border-radius: 9px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.chip-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 230px; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .chip-btn span { overflow: hidden; text-overflow: ellipsis; }
-.chip-btn .down { transform: rotate(90deg); opacity: 0.7; }
+.chip-btn .down { transform: rotate(90deg); opacity: 0.6; }
 .chip-btn:hover, .picker.open .chip-btn { background: var(--hover); color: var(--ink); }
-.picker-menu {
-  position: absolute;
-  z-index: 20;
-  bottom: calc(100% + 6px);
-  left: 0;
-  width: 310px;
-  max-width: calc(100vw - 32px);
-  max-height: min(420px, 60vh);
-  overflow-y: auto;
-  padding: 6px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
-}
+.picker-menu { position: absolute; z-index: 20; bottom: calc(100% + 6px); left: 0; width: 320px; max-width: calc(100vw - 32px); max-height: min(420px, 60vh); overflow-y: auto; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 .picker-menu.end { left: auto; right: 0; }
-.picker-menu p { margin: 4px 10px 4px; font-size: 12px; color: var(--faint); }
-.picker-menu button { position: relative; display: grid; gap: 1px; width: 100%; padding: 7px 32px 7px 10px; border-radius: 9px; text-align: left; }
-.picker-menu button:hover, .picker-menu button:focus-visible { background: var(--hover); }
+.picker-menu p { margin: 4px 10px 6px; font-size: 12px; color: var(--faint); }
+.picker-menu button { position: relative; display: grid; gap: 1px; width: 100%; padding: 8px 34px 8px 10px; border-radius: 8px; text-align: left; }
+.picker-menu button:hover, .picker-menu button:focus-visible { background: var(--hover); outline: none; }
 .picker-menu .name { font-size: 13.5px; font-weight: 550; overflow-wrap: anywhere; }
-.picker-menu small { font-size: 12px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
-.picker-menu .icon { position: absolute; right: 10px; top: 10px; color: var(--accent); }
+.picker-menu small { font-size: 12.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.picker-menu .icon { position: absolute; right: 10px; top: 12px; }
 
-.helper-switch { display: inline-flex; align-items: center; margin: 0 2px; padding: 0; border: 0; min-width: 0; font-size: 12.5px; }
-.helper-switch legend { float: left; display: inline-flex; align-items: center; gap: 6px; padding: 0 7px 0 8px; color: var(--muted); }
-.helper-switch label { position: relative; padding: 3px 10px; background: var(--subtle); color: var(--muted); cursor: pointer; white-space: nowrap; }
-.helper-switch label:first-of-type { border-radius: 9px 0 0 9px; }
-.helper-switch label:last-of-type { border-radius: 0 9px 9px 0; }
-.helper-switch label:hover { color: var(--ink); }
-.helper-switch label.chosen { background: var(--accent-soft); color: var(--accent); font-weight: 600; border-radius: 9px; }
-.helper-switch label.chosen.always { background: var(--accent); color: var(--on-accent); }
-.helper-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.helper-switch label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-
-.composer-foot { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; padding: 6px 10px 0; font-size: 12.5px; color: var(--muted); }
-.composer-foot .place { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; min-width: 0; }
-.composer-foot .keys { margin-left: auto; font-size: 12px; color: var(--faint); }
-.usage { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; margin-left: auto; padding: 5px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.usage > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.usage b { font-weight: 600; color: var(--ink); }
-.usage small { font-size: 12px; color: var(--faint); }
-.usage-bar { width: 54px; height: 5px; border-radius: 3px; background: var(--hover); overflow: hidden; }
-.usage-bar span { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--accent); }
+.composer-foot { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; min-height: 34px; padding: 6px 10px 0; font-size: 12.5px; color: var(--muted); }
+.composer-foot .chip-btn { font-size: 12.5px; }
+.composer-foot .place { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; min-width: 0; }
+.composer-foot .keys { margin-left: auto; padding-right: 8px; color: var(--faint); }
+.usage { display: inline-flex; align-items: center; gap: 16px; margin-left: auto; padding-right: 8px; font-variant-numeric: tabular-nums; }
+.usage > span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.usage b { font-weight: 550; color: var(--ink); }
+.usage small { font-size: 12.5px; color: var(--faint); }
+.usage-bar { width: 44px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.usage-bar span { display: block; height: 100%; min-width: 3px; border-radius: 2px; background: var(--muted); }
 .usage-bar.high span { background: var(--orange); }
-.toggle { position: relative; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
-.toggle input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.toggle .knob { width: 24px; height: 14px; border-radius: 7px; background: var(--faint); transition: background 0.15s; }
-.toggle .knob::after { content: ""; display: block; width: 10px; height: 10px; margin: 2px; border-radius: 50%; background: var(--card); transition: transform 0.15s; }
-.toggle input:checked + .knob { background: var(--accent); }
-.toggle input:checked + .knob::after { transform: translateX(10px); }
-.toggle input:focus-visible + .knob { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .attachments { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; }
-.attachments .chip { display: inline-flex; align-items: center; gap: 4px; max-width: 240px; padding: 3px 4px 3px 10px; background: var(--subtle); border-radius: 8px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attachments .chip > span { overflow: hidden; text-overflow: ellipsis; }
+.attachments .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 28px; padding: 0 4px 0 9px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; }
+.attachments .chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachments .chip .icon { color: var(--muted); }
-.attachments .chip-x { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; }
+.attachments .chip-x { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; }
 .attachments .chip-x:hover { background: var(--hover); }
 
-@media (max-width: 760px) {
-  .composer-dock { padding: 10px 10px 8px; }
-  .composer-foot .keys { display: none; }
-  .helper-switch label { padding: 5px 10px; }
-  .only-model { display: none; }
-  .usage { margin-left: 0; }
-  .composer-go .chip-btn { max-width: 104px; }
-  .picker { position: static; }
-  .composer-box, .composer-foot { position: relative; }
-  .picker-menu, .picker-menu.end { left: 8px; right: 8px; width: auto; max-width: none; }
+/* By the box's own width, not the window's: the sidebar and the drawer change it too. */
+@container composer (max-width: 640px) {
+  .usage small, .composer-foot .keys { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .toggle .knob, .toggle .knob::after { transition: none; } }
+@container composer (max-width: 600px) {
+  .composer-bar .picker.brief .chip-btn > span, .composer-bar .picker.brief .down { display: none; }
+  .composer-go .chip-btn { max-width: 120px; }
+  .composer-bar .picker { position: static; }
+  .composer-box { position: relative; }
+  .composer-bar .picker-menu, .composer-bar .picker-menu.end { left: 8px; right: 8px; width: auto; max-width: none; }
+}
+@container composer (max-width: 420px) {
+  .only-model, .usage:not(:has(.high)), .usage > span:last-child { display: none; }
+  .composer-foot { gap: 4px 12px; padding-inline: 2px; }
+}
+@container view (max-width: 640px) { .composer-dock { padding: 10px 16px 8px; } }

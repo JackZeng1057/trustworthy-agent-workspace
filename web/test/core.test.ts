@@ -65,3 +65,11 @@ test("renderMarkdown never interprets raw HTML or script tags as elements", () =
   assert.equal(nodes[0].type, "p");
   assert.deepEqual(nodes[0].children, [payload]);
 });
+
+test("renderMarkdown shows code inside bold as code, with no stray backticks", () => {
+  const [line] = renderMarkdown("**`notes.md` done**");
+  const strong = (line.children as any[]).find((part) => part?.type === "strong");
+  assert.equal(strong.children[0].type, "code");
+  assert.equal(strong.children[0].children, "notes.md");
+  assert.ok(!JSON.stringify(line.children).includes("`"));
+});

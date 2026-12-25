@@ -91,23 +91,16 @@ function metrics(d: Inspect): [string, string, string?][] {
     <div class="drawer-body">
       <p v-if="problem" class="muted">{{ problem }}</p>
       <template v-if="data">
-        <div class="section">
-          <h3>{{ t("Tools", "工具") }}</h3>
-          <p class="muted">{{ Object.keys(data.tools_used).length ? t("Used this time:", "本次用到：")
-            : t("No tools were called; it answered directly.", "本次没有调用工具，直接回答。") }}</p>
-          <div v-if="Object.keys(data.tools_used).length" class="chips">
-            <span v-for="(count, name) in data.tools_used" :key="name" class="chip">
-              {{ count > 1 ? `${name} ×${count}` : name }}</span>
-          </div>
-          <p class="muted">{{ t(`${data.offered_tools.length} available:`, `可用 ${data.offered_tools.length} 个：`) }}</p>
-          <div class="chips"><span v-for="name in data.offered_tools" :key="name" class="chip plain">{{ name }}</span></div>
-        </div>
-        <div class="metrics">
-          <div v-for="[k, v, note] in metrics(data)" :key="k" class="metric">
-            <div class="k">{{ k }}</div><div class="v">{{ v }}</div><div v-if="note" class="note">{{ note }}</div>
-          </div>
-        </div>
-        <p class="muted mono">{{ t("Task", "任务") }} {{ data.task_id }}</p>
+        <dl class="metrics">
+          <div v-for="[k, v, note] in metrics(data)" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd><small v-if="note">{{ note }}</small></div>
+        </dl>
+        <h3>{{ t("Tools used", "本次用到的工具") }}</h3>
+        <div v-if="Object.keys(data.tools_used).length" class="chips">
+          <span v-for="(count, name) in data.tools_used" :key="name" class="chip used">{{ count > 1 ? `${name} ×${count}` : name }}</span></div>
+        <p v-else class="muted">{{ t("None; it answered directly.", "没有调用工具，直接回答。") }}</p>
+        <h3>{{ t(`Available tools (${data.offered_tools.length})`, `可用的工具（${data.offered_tools.length}）`) }}</h3>
+        <div class="chips"><span v-for="name in data.offered_tools" :key="name" class="chip">{{ name }}</span></div>
+        <p class="task-id mono">{{ t("Task", "任务") }} {{ data.task_id }}</p>
       </template>
     </div>
   </aside>

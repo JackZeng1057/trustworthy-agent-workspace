@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The conversation page: welcome and starters, or the turns with the composer docked below.
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { errorText, Unauthorized } from "../api";
 import { t } from "../i18n";
 import { app, chooseHelpers } from "../stores/app";
@@ -46,11 +46,28 @@ const turns = computed(() => app.current?.items || pending.value);
 const growth = computed(() => turns.value.map((t) => `${t.steps.length}:${t.draft?.length || 0}:${t.helpers?.length || 0}:${t.status}`).join());
 watch(growth, () => scrollDown());
 
-// Near the end is judged before the page grows: a card of helpers is taller than the margin.
+// Follow the text as it grows, until the reader scrolls up; back at the end, follow again.
+let following = true;
+let lastTop = 0;
+const sheet = () => document.querySelector<HTMLElement>(".view");
+
+function onScroll() {
+  const view = sheet();
+  if (!view) return;
+  if (view.scrollHeight - view.scrollTop - view.clientHeight < 24) following = true;
+  else if (view.scrollTop < lastTop) following = false;
+  lastTop = view.scrollTop;
+}
+onMounted(() => sheet()?.addEventListener("scroll", onScroll, { passive: true }));
+onUnmounted(() => sheet()?.removeEventListener("scroll", onScroll));
+
 function scrollDown(force = false) {
-  const view = document.querySelector<HTMLElement>(".view");
-  if (!view || !(force || view.scrollHeight - view.scrollTop - view.clientHeight < 200)) return;
-  nextTick(() => { view.scrollTop = view.scrollHeight; });
+  if (force) following = true;
+  if (!following) return;
+  nextTick(() => {
+    const view = sheet();
+    if (view) view.scrollTop = view.scrollHeight;
+  });
 }
 
 function send(question: string) {
@@ -71,8 +88,8 @@ function send(question: string) {
           <ChatWelcome v-if="!pending.length" />
           <ChatComposer ref="composer" :conversation="null" @send="send" />
           <div class="starters">
-            <button v-for="s in starters" :key="s.name" type="button" @click="start(s)">
-              <span class="tile"><AppIcon :name="s.icon" :size="18" /></span><b>{{ s.name }}</b><small>{{ s.note }}</small></button>
+            <button v-for="s in starters" :key="s.name" type="button" :title="s.note" @click="start(s)">
+              <AppIcon :name="s.icon" :size="15" />{{ s.name }}</button>
           </div>
         </template>
       </div>

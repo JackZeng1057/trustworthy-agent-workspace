@@ -6,6 +6,7 @@ import { api } from "../api";
 import { locale } from "../format";
 import { t } from "../i18n";
 import InfoRows from "./InfoRows.vue";
+import PageSection from "./PageSection.vue";
 
 const codes = (): Record<string, string> => ({ allowed: t("Allowed", "允许"),
   unknown_member: t("Not a listed member", "不是在册成员"),
@@ -42,22 +43,21 @@ const when = (at: number) => new Date(at * 1000).toLocaleString(locale(), { hour
 </script>
 
 <template>
-  <section class="card">
-    <h2>{{ t("Enterprise permissions", "企业权限") }}</h2>
+  <PageSection :title="t('Enterprise permissions', '企业权限')">
     <p v-if="problem" class="problem">{{ t("Cannot read the enterprise status.", "读不到企业状态。") }}</p>
-    <p v-else-if="status && !status.enabled" class="lead">
+    <div v-else-if="status && !status.enabled" class="group"><p class="empty">
       {{ t("Off: single-person use. Add ~/.taw/enterprise.json to check every action against roles and the organization's policy.",
-           "未开启：单人使用。放一个 ~/.taw/enterprise.json 即按角色和组织策略逐次判定。") }}</p>
-    <template v-else-if="status">
-      <InfoRows :rows="rows(status)" />
-      <h3>{{ t("Recent decisions", "最近的判定") }}</h3>
-      <ul v-if="status.recent.length" class="bullets">
-        <li v-for="(d, i) in status.recent.slice(0, 10)" :key="i">
-          <b>{{ d.allowed ? t("Allowed", "允许") : t("Denied", "拒绝") }}　</b>{{ when(d.at) }} · {{ d.principal }} · {{ d.permission }} · {{ d.resource }}
-          <template v-if="!d.allowed">{{ t(" (", "（") }}{{ codes()[d.code] || d.code }}{{ d.reason ? t(`: ${d.reason}`, `：${d.reason}`) : "" }}{{ t(")", "）") }}</template>
-        </li>
-      </ul>
-      <p v-else class="lead">{{ t("Nothing recorded yet.", "还没有记录。") }}</p>
-    </template>
-  </section>
+           "未开启：单人使用。放一个 ~/.taw/enterprise.json 即按角色和组织策略逐次判定。") }}</p></div>
+    <InfoRows v-else-if="status" :rows="rows(status)" />
+  </PageSection>
+  <PageSection v-if="status?.enabled" :title="t('Recent decisions', '最近的判定')">
+    <ul class="group">
+      <li v-if="!status.recent.length" class="empty">{{ t("Nothing recorded yet.", "还没有记录。") }}</li>
+      <li v-for="(d, i) in status.recent.slice(0, 10)" :key="i" class="row row-main">
+        <div class="what"><b>{{ d.permission }} · {{ d.resource }}</b><small>{{ when(d.at) }} · {{ d.principal }}<template v-if="!d.allowed">
+          · {{ codes()[d.code] || d.code }}{{ d.reason ? t(`: ${d.reason}`, `：${d.reason}`) : "" }}</template></small></div>
+        <span :class="`badge ${d.allowed ? 'green' : 'red'}`">{{ d.allowed ? t("Allowed", "允许") : t("Denied", "拒绝") }}</span>
+      </li>
+    </ul>
+  </PageSection>
 </template>

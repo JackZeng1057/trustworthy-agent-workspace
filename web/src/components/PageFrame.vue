@@ -1,13 +1,14 @@
 <script setup lang="ts">
-// The frame every management page shares: eyebrow, title, lead, then its content.
-defineProps<{ eyebrow: string; title: string; lead?: string }>();
+// The frame of every page but the conversation: title, one line about it, actions, content.
+defineProps<{ title: string; lead?: string; wide?: boolean }>();
 </script>
 
 <template>
-  <div class="page">
-    <div class="eyebrow">{{ eyebrow }}</div>
-    <h1>{{ title }}</h1>
-    <p v-if="lead" class="lead">{{ lead }}</p>
+  <div class="page" :class="{ wide }">
+    <header class="page-head">
+      <div><h1>{{ title }}</h1><p v-if="lead">{{ lead }}</p></div>
+      <slot name="actions" />
+    </header>
     <slot />
   </div>
 </template>

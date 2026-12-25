@@ -15,8 +15,11 @@ export const PAGES: Record<Page, string> = {
   get skills() { return t("Skills", "技能"); },
   get mcp() { return t("MCP servers", "MCP 服务"); },
   get safety() { return t("Capabilities & safety", "能力与安全"); },
-  get provider() { return t("Providers", "Provider 配置"); },
+  get provider() { return t("Providers", "模型服务"); },
 };
+
+/** The pages listed under "Settings". */
+export const isSetting = (page: Page) => page !== "chat" && page !== "files" && page !== "actions";
 
 export type Helpers = "off" | "auto" | "on";
 

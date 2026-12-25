@@ -5,6 +5,7 @@ import { onMounted, ref } from "vue";
 import { api, errorText } from "../api";
 import { t } from "../i18n";
 import { decideProposal, KINDS, noteWhere, type Proposal } from "../stores/decisions";
+import AppIcon from "./AppIcon.vue";
 
 const props = defineProps<{ kind: "memory" | "skills"; taskId?: string; proposals?: Proposal[] }>();
 const emit = defineEmits<{ decided: [] }>();
@@ -49,13 +50,13 @@ async function act(card: (typeof cards.value)[number], approve: boolean) {
   <div class="approvals">
     <template v-for="card in cards" :key="card.p.id">
       <p v-if="card.done" class="decided">{{ card.done }}</p>
-      <section v-else class="memory-card">
-        <div class="memory-head"><span class="badge orange">{{ badge(card.p) }}</span></div>
-        <p v-if="memory" class="memory-text">{{ card.p.content }}</p>
-        <template v-else>
-          <p class="memory-text">{{ card.p.title }}{{ t(": ", "：") }}{{ card.p.description }}</p>
-          <pre class="skill-text">{{ card.p.instructions }}</pre>
-        </template>
+      <section v-else class="approval">
+        <div class="approval-head"><AppIcon :name="memory ? 'memory' : 'skills'" :size="15" /><span class="what">{{ badge(card.p) }}</span></div>
+        <p v-if="memory" class="approval-body words">{{ card.p.content }}</p>
+        <div v-else class="approval-body words">
+          <p>{{ card.p.title }}{{ t(": ", "：") }}{{ card.p.description }}</p>
+          <pre class="recipe">{{ card.p.instructions }}</pre>
+        </div>
         <div class="approval-actions">
           <button type="button" class="primary" :disabled="card.busy" @click="act(card, true)">
             {{ memory ? t("Remember", "记住") : t("Adopt", "采用") }}</button>

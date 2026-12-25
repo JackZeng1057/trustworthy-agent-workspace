@@ -41,6 +41,6 @@ function pickAutonomy(value: string) {
 <template>
   <MenuPicker v-if="hasWorkspace" :label="t('File permissions', '文件权限')" icon="shield" :choices="autonomies"
               :model-value="app.autonomy" @update:model-value="pickAutonomy" />
-  <MenuPicker :label="t('Work mode', '工作模式')" icon="sliders" :choices="modes" :model-value="app.mode"
+  <MenuPicker class="brief" :label="t('Work mode', '工作模式')" icon="sliders" :choices="modes" :model-value="app.mode"
               @update:model-value="app.mode = $event" />
 </template>

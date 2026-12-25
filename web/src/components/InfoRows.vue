@@ -1,15 +1,15 @@
 <script setup lang="ts">
-// "label  value" rows; a value may be a badge: { badge: text, tone: "green" | "orange" }.
+// "label  value" rows; a value may be a state: { badge: text, tone: "green" | "orange" }.
 export type Value = string | { badge: string; tone: string };
 defineProps<{ rows: [string, Value][] }>();
 </script>
 
 <template>
-  <div class="rows">
+  <dl class="group specs">
     <div v-for="[k, v] in rows" :key="k">
-      <span class="k">{{ k }}</span>
-      <span v-if="typeof v === 'string'" class="v">{{ v }}</span>
-      <span v-else :class="`badge ${v.tone} v`">{{ v.badge }}</span>
+      <dt>{{ k }}</dt>
+      <dd v-if="typeof v === 'string'">{{ v }}</dd>
+      <dd v-else><span :class="`badge ${v.tone}`">{{ v.badge }}</span></dd>
     </div>
-  </div>
+  </dl>
 </template>

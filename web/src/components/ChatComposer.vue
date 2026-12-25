@@ -130,7 +130,7 @@ defineExpose({ fill, focus });
         <ComposerRules :conversation="props.conversation" />
         <HelperSwitch />
         <div class="composer-go">
-          <span v-if="models.length < 2" class="only-model" :title="t('Set the model under Models', '模型在「模型」页里设定')">{{ app.info?.model || t("Model", "模型") }}</span>
+          <span v-if="models.length < 2" class="only-model" :title="t('Set the model under Settings → Providers', '模型在「设置 → 模型服务」里设定')">{{ app.info?.model || t("Model", "模型") }}</span>
           <MenuPicker v-else end :label="t('Model', '模型')" icon="model" :choices="choices" :model-value="app.model" @update:model-value="pickModel" />
           <button v-if="live" type="button" class="send halt" :disabled="live.stopping" :title="live.stopping ? t('Stopping…', '正在停…') : t('Stop', '停止')"
                   :aria-label="live.stopping ? t('Stopping…', '正在停…') : t('Stop', '停止')" @click="halt"><AppIcon name="stop" :size="12" /></button>

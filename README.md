@@ -345,7 +345,7 @@ and writes the answer. Citations are checked in that answer as usual.
 | **On** | Every question sends helpers; an answer given without them goes back to the model once |
 | **Off** | One agent does all of it (default for `taw -p` and the task API, so scripts cost what they did) |
 
-Set it with the switch in the message box, `/agents auto|on|off` in the terminal (`TAW_HELPERS` sets the
+Set it with the "Helpers" menu in the message box, `/agents auto|on|off` in the terminal (`TAW_HELPERS` sets the
 default there), `taw -p --helpers auto`, or `"helpers"` in `POST /tasks`. `TAW_MULTI_AGENT_ENABLED=false`
 removes helpers for everyone.
 
@@ -413,7 +413,7 @@ included):
 - `taw provider detect` only says whose a key is, without saving it (`--check` to confirm and list
   its models);
 - `taw provider save NAME` keeps the settings in force;
-- `taw provider use NAME` (`/provider use` in the terminal chat, the "Providers" page) switches at once.
+- `taw provider use NAME` (`/provider use` in the terminal chat, "Settings → Providers" on the page) switches at once.
 
 How a key is recognised: OpenAI (`sk-proj-`…), Anthropic (`sk-ant-`) and OpenRouter (`sk-or-v1-`) keys
 name their maker, and only that maker is asked for its model list. DeepSeek, 百炼, Kimi, 智谱 and
@@ -434,7 +434,7 @@ A profile in force is complete on its own: `config.env` then supplies no provide
 the previous provider carries over. `taw -p … --provider NAME` and `taw probe --provider NAME` use one
 profile for that run only.
 
-On the "Providers" page each profile is a card, the one in use first. A card shows who sees the requests
+On the "Settings → Providers" page each profile is a card, the one in use first. A card shows who sees the requests
 sent through it (the model maker itself, a third party, or this computer), its last check, and its calls,
 tokens, cache hits and latest failure over the last 30 days. "Add provider" starts from a preset or a
 custom relay; the form previews the profile before saving, and the key is write-only. Editing keeps the

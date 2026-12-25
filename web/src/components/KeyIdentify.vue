@@ -38,12 +38,12 @@ async function ask(check: boolean) {
 
 <template>
   <div class="key-identify">
-    <label class="field edit"><span>{{ t("Only have a key? Paste it to find out whose it is and which models it can call",
-      "只有密钥？粘贴进来，自动认出是哪家、能用哪些模型") }}</span>
+    <label class="field"><span>{{ t("Only have a key?", "只有密钥？") }}</span>
       <span class="key-row"><input v-model="key" type="password" autocomplete="off" maxlength="500" placeholder="sk-…">
         <button type="button" class="primary" :disabled="busy || key.trim().length < 8" @click="ask(false)">
-          {{ busy ? t("Identifying…", "识别中…") : t("Identify", "识别") }}</button></span></label>
-    <div v-if="view && view.candidates.length && !view.found && !(view.certain && view.candidates.length === 1)" class="notice">
+          {{ busy ? t("Identifying…", "识别中…") : t("Identify", "识别") }}</button></span>
+      <small>{{ t("Paste it to find out whose it is and which models it can call.", "粘贴进来，自动认出是哪家、能用哪些模型。") }}</small></label>
+    <div v-if="view && view.candidates.length && !view.found && !(view.certain && view.candidates.length === 1)" class="key-ask">
       <p>{{ t(`By its format it may belong to: ${view.candidates.map((c) => c.label).join(", ")}.`,
         `按格式，它可能属于：${view.candidates.map((c) => c.label).join("、")}。`) }}</p>
       <p>{{ t("To confirm which, the key is sent to these official addresses (only the free model-list call, stopping at the first match):",
@@ -51,6 +51,6 @@ async function ask(check: boolean) {
       <ul><li v-for="a in view.addresses" :key="a"><code>{{ a }}</code></li></ul>
       <button type="button" class="primary" :disabled="busy" @click="ask(true)">{{ t("Agree and check", "同意并核对") }}</button>
     </div>
-    <p v-if="problem" class="problem error">{{ problem }}</p>
+    <p v-if="problem" class="problem">{{ problem }}</p>
   </div>
 </template>

@@ -1,132 +1,55 @@
-/* Left sidebar: brand, new task, projects with conversations, management pages. */
-.sidebar {
-  width: 260px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  background: var(--sidebar);
-  border-right: 1px solid var(--line);
-  min-height: 0;
-}
+/* Left sidebar: brand, the four everyday places, projects with their conversations, settings. */
+.sidebar { width: 252px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--canvas); }
 .shell.collapsed .sidebar { display: none; }
-.brand { display: flex; align-items: center; gap: 9px; height: 52px; padding: 0 8px 0 14px; }
-.brand-mark { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
+.brand { display: flex; align-items: center; gap: 9px; height: 56px; padding: 0 12px 0 18px; }
+.brand-mark { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: var(--solid); color: var(--on-solid); }
 .brand-mark .icon { stroke-width: 3; }
-.brand-name { flex: 1; font-weight: 700; font-size: 16px; letter-spacing: 0.02em; }
-.new-task {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin: 4px 12px 10px;
-  padding: 8px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-.new-task:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+.brand-name { flex: 1; font-weight: 650; font-size: 15px; letter-spacing: 0.01em; }
 
-.projects { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px; }
-.projects-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 2px 6px 4px 8px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.project { margin-bottom: 6px; }
-.project-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  font-size: 12.5px;
-  color: var(--muted);
-  min-width: 0;
-}
+.places { display: grid; gap: 1px; padding: 0 10px; }
+.place-btn { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 13.5px; text-align: left; }
+.place-btn .icon { color: var(--muted); }
+.place-btn span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-btn kbd { font: 12px var(--mono); color: var(--faint); }
+.place-btn:hover { background: var(--hover); }
+.place-btn.active { background: var(--hover); font-weight: 550; }
+.place-btn.active .icon { color: var(--ink); }
+
+.projects { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 10px 10px; }
+.projects-head { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 0 0 8px; font-size: 12px; color: var(--faint); }
+.projects-head .icon-btn { width: 26px; height: 26px; opacity: 0; }
+.projects:hover .projects-head .icon-btn, .projects-head .icon-btn:focus-visible { opacity: 1; }
+.project { margin-bottom: 12px; }
+.project-name { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; font-size: 13px; font-weight: 550; min-width: 0; }
+.project-name .icon { color: var(--faint); }
 .project-name span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.conv {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 4px 0 12px;
-  border-radius: 8px;
-  min-width: 0;
-}
-.conv:hover { background: var(--hover); }
-.conv.active { background: var(--card); box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
-.conv > button.open {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  padding: 5px 0;
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.conv input {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  padding: 3px 6px;
-  margin: 2px 0;
-  border: 1px solid var(--focus);
-  border-radius: 6px;
-  background: var(--card);
-}
-.conv .more { opacity: 0; width: 24px; height: 24px; }
-.conv:hover .more, .conv .more:focus-visible, .conv.menu-open .more { opacity: 1; }
-.menu {
-  position: absolute;
-  right: 4px;
-  top: 100%;
-  z-index: 10;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  box-shadow: var(--shadow);
-  padding: 4px;
-  min-width: 120px;
-}
+.conv { position: relative; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px 0 34px; border-radius: 8px; min-width: 0; color: var(--muted); }
+.conv:hover { background: var(--hover); color: var(--ink); }
+.conv.active { background: var(--hover); color: var(--ink); font-weight: 550; }
+.conv > button.open { flex: 1; min-width: 0; height: 100%; text-align: left; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv input { flex: 1; min-width: 0; height: 26px; margin-left: -7px; padding: 0 6px; font-size: 13px; border: 1px solid var(--accent); border-radius: 6px; background: var(--card); outline: none; }
+/* Only what needs a look gets a dot: a finished or stopped one is the normal case. */
+.conv .dot:not(.running, .failed, .budget_exceeded, .interrupted, .awaiting_approval) { display: none; }
+.conv .more { width: 24px; height: 24px; display: none; }
+.conv:hover .more, .conv:focus-within .more, .conv.menu-open .more { display: inline-grid; }
+.menu { position: absolute; right: 4px; top: calc(100% + 2px); z-index: 10; min-width: 140px; padding: 5px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); font-weight: 400; color: var(--ink); }
 .menu button { display: block; width: 100%; text-align: left; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
-.menu button:hover { background: var(--hover); }
+.menu button:hover:not(:disabled) { background: var(--hover); }
 .menu button.danger { color: var(--red); }
-.show-more { font-size: 12px; color: var(--muted); padding: 3px 8px 3px 12px; }
+.show-more { height: 28px; padding: 0 8px 0 34px; font-size: 12.5px; color: var(--faint); }
 .show-more:hover { color: var(--ink); }
-.projects .none { font-size: 12.5px; color: var(--muted); padding: 4px 8px; }
+.projects .none { font-size: 13px; color: var(--muted); padding: 4px 8px; }
 
-.manage { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 10px; border-top: 1px solid var(--line); }
-.manage button { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: 8px; font-size: 13px; color: var(--muted); text-align: left; }
-.manage button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.manage button:hover { background: var(--hover); color: var(--ink); }
-.manage button.active { background: var(--card); color: var(--accent); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
-.side-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 12px 18px; font-size: 12px; color: var(--faint); }
-.lang-switch select {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 3px 6px;
-  background: var(--card);
-  font-size: 11.5px;
-  color: var(--ink);
-  cursor: pointer;
-}
+.side-foot { display: flex; align-items: center; gap: 6px; padding: 8px 10px 12px; }
+.side-foot .place-btn { flex: 1; width: auto; }
+.lang-switch select { height: 28px; padding: 0 4px; border: 0; border-radius: 7px; background: none; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.lang-switch select:hover { background: var(--hover); color: var(--ink); }
 
 .scrim { display: none; }
 @media (max-width: 760px) {
-  .sidebar {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 30;
-    width: min(280px, 86vw);
-    transform: translateX(-100%);
-    transition: transform 0.18s ease;
-  }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(290px, 86vw); transform: translateX(-100%); visibility: hidden; transition: transform 0.18s ease, visibility 0.18s; }
   .shell.collapsed .sidebar { display: flex; }
-  .shell.side-open .sidebar { transform: none; box-shadow: var(--shadow); }
-  .shell.side-open .scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgb(0 0 0 / 25%); }
-  .conv .more { opacity: 1; }
+  .shell.side-open .sidebar { transform: none; visibility: visible; box-shadow: var(--shadow); }
+  .shell.side-open .scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgb(15 15 20 / 36%); }
+  .conv .more, .projects-head .icon-btn { display: inline-grid; opacity: 1; }
 }

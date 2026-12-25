@@ -1,19 +1,12 @@
 <script setup lang="ts">
 // Write a skill yourself; it takes effect at once.
-import { computed, ref } from "vue";
+import { ref } from "vue";
 import { errorText, post } from "../api";
 import { t } from "../i18n";
 
-const emit = defineEmits<{ saved: [] }>();
+const emit = defineEmits<{ saved: []; close: [] }>();
 const f = ref({ name: "", title: "", about: "", how: "", words: "" });
 const problem = ref("");
-const hints = computed(() => ({
-  name: t("Name (lowercase letters and hyphens, e.g. weekly-report)", "名字（英文小写和短横线，如 weekly-report）"),
-  title: t("Title, e.g. Write the weekly report", "标题，如：写周报"),
-  about: t("When to use it", "什么时候用"),
-  how: t("How to do it (step by step)", "具体做法（一步一步写清楚）"),
-  words: t("Keywords, separated by spaces (it comes along when the question has one)", "关键词，用空格隔开（问题里出现时会带上它）"),
-}));
 
 async function save() {
   problem.value = "";
@@ -29,14 +22,26 @@ async function save() {
 </script>
 
 <template>
-  <form class="memory-form" @submit.prevent="save">
-    <input v-model="f.name" maxlength="48" pattern="[a-z0-9][a-z0-9\-]{1,47}"
-           :placeholder="hints.name" :aria-label="hints.name">
-    <input v-model="f.title" maxlength="80" :placeholder="hints.title" :aria-label="hints.title">
-    <input v-model="f.about" maxlength="300" :placeholder="hints.about" :aria-label="hints.about">
-    <textarea v-model="f.how" maxlength="2000" rows="4" :placeholder="hints.how" :aria-label="hints.how"></textarea>
-    <input v-model="f.words" maxlength="300" :placeholder="hints.words" :aria-label="hints.words">
-    <button type="submit" class="primary">{{ t("Save skill", "保存技能") }}</button>
-    <p class="problem">{{ problem }}</p>
+  <form class="group" @submit.prevent="save">
+    <div class="form">
+      <div class="form-row">
+        <label class="field"><span>{{ t("Title", "标题") }}</span>
+          <input v-model="f.title" maxlength="80" :placeholder="t('Write the weekly report', '写周报')"></label>
+        <label class="field"><span>{{ t("Name", "名字") }}</span>
+          <input v-model="f.name" maxlength="48" pattern="[a-z0-9][a-z0-9\-]{1,47}" placeholder="weekly-report">
+          <small>{{ t("Lowercase letters, digits and hyphens", "英文小写、数字和短横线") }}</small></label>
+      </div>
+      <label class="field"><span>{{ t("When to use it", "什么时候用") }}</span>
+        <input v-model="f.about" maxlength="300"></label>
+      <label class="field"><span>{{ t("How to do it", "具体做法") }}</span>
+        <textarea v-model="f.how" maxlength="2000" rows="5" :placeholder="t('Step by step', '一步一步写清楚')"></textarea></label>
+      <label class="field"><span>{{ t("Keywords", "关键词") }}</span>
+        <input v-model="f.words" maxlength="300">
+        <small>{{ t("Separated by spaces. The skill comes along when a question has one.", "用空格隔开。问题里出现时会带上这个技能。") }}</small></label>
+      <p class="problem">{{ problem }}</p>
+      <div class="form-bar">
+        <button type="submit" class="primary">{{ t("Save skill", "保存技能") }}</button>
+        <button type="button" class="ghost" @click="emit('close')">{{ t("Cancel", "取消") }}</button></div>
+    </div>
   </form>
 </template>

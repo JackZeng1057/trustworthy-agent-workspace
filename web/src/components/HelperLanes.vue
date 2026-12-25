@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The helpers a task sent, drawn as lines that leave the main one and come back (5.27):
+// The helpers a task sent, one row each (5.27):
 // what each was sent for, what it is doing now, and its report on request.
 import { computed, onUnmounted, reactive, ref, watch } from "vue";
 import { api, errorText } from "../api";
@@ -48,12 +48,13 @@ const doing = (h: HelperRun) => (h.status === "running" ? h.step || t("Starting�
 </script>
 
 <template>
-  <section class="lanes" :class="{ live: running }" :aria-label="t('Helpers', '助手')">
+  <section class="lanes" :aria-label="t('Helpers', '助手')">
     <header><AppIcon name="team" :size="16" /><b>{{ headline }}</b><span>{{ t(`${tokens(used)} tokens`, `${tokens(used)} Token`) }}</span></header>
     <ol>
-      <li v-for="(h, i) in helpers" :key="h.task_id" :class="[`line-${i % 3}`, wasStopped(h.error) ? 'halted' : h.status]">
+      <li v-for="h in helpers" :key="h.task_id" :class="wasStopped(h.error) ? 'halted' : h.status">
         <button type="button" class="lane" :aria-expanded="open === h.task_id" @click="toggle(h)">
-          <span class="station"></span>
+          <span class="state"><span v-if="h.status === 'running'" class="spinner"></span>
+            <AppIcon v-else :name="h.status === 'completed' ? 'check' : wasStopped(h.error) ? 'minus' : 'alert'" :size="15" /></span>
           <span class="lane-text"><b>{{ h.title }}</b><small>{{ doing(h) }}</small></span>
           <span class="lane-numbers">{{ tokens(h.tokens) }} · {{ t(`${seconds(h)} s`, `${seconds(h)} 秒`) }}</span>
           <AppIcon name="chevron" :size="13" class="chev" />

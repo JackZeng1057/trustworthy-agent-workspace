@@ -289,7 +289,7 @@ MCP 服务从 `~/.taw/mcp.json` 读取（`{"servers": {"名字": {"command": ...
 | **开** | 每个问题都派；没派就作答的，会退回给模型一次 |
 | **关** | 一个智能体自己做完（`taw -p` 和任务接口默认，脚本花费和以前一样） |
 
-在网页输入框里的开关、终端的 `/agents auto|on|off`（默认值用 `TAW_HELPERS` 设）、`taw -p --helpers auto`，或 `POST /tasks` 的 `"helpers"` 里设置。`TAW_MULTI_AGENT_ENABLED=false` 对所有人关掉助手。
+在网页输入框的"助手"菜单、终端的 `/agents auto|on|off`（默认值用 `TAW_HELPERS` 设）、`taw -p --helpers auto`，或 `POST /tasks` 的 `"helpers"` 里设置。`TAW_MULTI_AGENT_ENABLED=false` 对所有人关掉助手。
 
 助手只能读：不能提议改文件、不能记东西，也不能再派助手。一个任务最多给它们 30 万 Token、派 3 轮。停止任务（停止按钮、Ctrl+C）时，助手一起停。
 
@@ -331,7 +331,7 @@ MCP 服务从 `~/.taw/mcp.json` 读取（`{"servers": {"名字": {"command": ...
 - `taw provider add [名字]` 输入密钥时不回显，其余的自己判断：密钥是哪家的、接口地址、以及从这把密钥能调用的模型里挑一个默认模型（也可以用 `--base-url … --model …` 自己指定）。然后问你要不要马上切换到这个档案（脚本里用 `--use` 或 `--no-use` 决定）。不写名字时用厂商名（`dashscope`、`deepseek`……，重名会加编号）；
 - `taw provider detect` 只判断密钥是哪家的，不保存（加 `--check` 会确认并列出可用模型）；
 - `taw provider save 名字` 把当前生效的设置存成档案；
-- `taw provider use 名字`（终端对话里是 `/provider use`，网页上是"Provider 配置"页）立即切换。
+- `taw provider use 名字`（终端对话里是 `/provider use`，网页上是"设置 → 模型服务"页）立即切换。
 
 怎么认出密钥：OpenAI（`sk-proj-`…）、Anthropic（`sk-ant-`）和 OpenRouter（`sk-or-v1-`）的密钥自带厂商标记，只会去问这一家要模型列表。DeepSeek、百炼、Kimi、智谱、硅基流动的密钥长得很像，所以 TAW 会列出它打算询问的官方地址（用它们免费的 `GET /models`，不消耗 Token，遇到第一个接受这把密钥的就停），等你同意后再问；终端里确认，或在网页上点"同意并核对"。密钥不会发到别处，也不会再显示出来。如果从密钥格式看不出厂商，`taw provider add` 会给出编号列表，只询问你选的那一家。指定了 `--base-url` 时，会先问这个地址要模型列表，被拒的密钥不会保存。每次询问 5 分钟没回应就放弃，什么都不保存。
 
@@ -339,7 +339,7 @@ MCP 服务从 `~/.taw/mcp.json` 读取（`{"servers": {"名字": {"command": ...
 
 生效中的档案是自成一体的：这时 `config.env` 不再提供任何服务商设置，上一个服务商的设置不会带过来。`taw -p … --provider 名字` 和 `taw probe --provider 名字` 只在这一次运行中使用指定档案。
 
-在网页的"Provider 配置"页上，每个档案是一张卡片，正在用的排第一。卡片上显示谁能看到经它发出的请求（模型厂商本身、第三方，还是这台电脑）、最近一次检查结果，以及过去 30 天的调用次数、Token、缓存命中和最近一次失败。"添加服务商"可以从预设开始，也可以填自定义的中转站；表单在保存前会预览档案，密钥只能写不能读。编辑时会保留已存的密钥，但改了地址的档案需要重新填密钥。卡片上的检查按钮会用档案的默认模型跑一遍 `taw probe` 的检查。每次切换都记在 `~/.taw/providers/history.jsonl` 里，密钥从不记录。正在使用的档案不能删除。
+在网页的"设置 → 模型服务"页上，每个档案是一张卡片，正在用的排第一。卡片上显示谁能看到经它发出的请求（模型厂商本身、第三方，还是这台电脑）、最近一次检查结果，以及过去 30 天的调用次数、Token、缓存命中和最近一次失败。"添加服务商"可以从预设开始，也可以填自定义的中转站；表单在保存前会预览档案，密钥只能写不能读。编辑时会保留已存的密钥，但改了地址的档案需要重新填密钥。卡片上的检查按钮会用档案的默认模型跑一遍 `taw probe` 的检查。每次切换都记在 `~/.taw/providers/history.jsonl` 里，密钥从不记录。正在使用的档案不能删除。
 
 **Claude** 模型走 Anthropic 原生协议：安装可选 SDK（`uv sync --extra anthropic`）并设置 `TAW_MODEL_PROTOCOL=anthropic-native`。同一个任务内思考块会原样传回，`TAW_ANTHROPIC_CACHE_TTL=1h` 可让提示缓存保留一小时。
 
@@ -384,7 +384,7 @@ Ollama 和 LM Studio 不需要密钥：`taw provider add ollama --protocol ollam
 <details>
 <summary><b>网页及其设置</b></summary>
 
-`TAW_WORKSPACES=/path/a:/path/b uv run taw-api` 会在 `http://127.0.0.1:8000/` 提供网页和任务接口。MCP 服务和模型设置可以在网页上改（"MCP 服务"、"Provider 配置"页），会写入 `~/.taw/mcp.json` 和 `~/.taw/provider.env`（从不写入存密钥的 `~/.taw/config.env`），无需重启即生效；`TAW_WEB_CONFIG=off` 可关闭网页改设置。不在本机回环地址上监听时，`taw-api` 要求设置 `TAW_API_TOKEN`，网页会要求输入它。容器镜像运行的是任务接口，见 [`Dockerfile`](Dockerfile) 开头的说明。
+`TAW_WORKSPACES=/path/a:/path/b uv run taw-api` 会在 `http://127.0.0.1:8000/` 提供网页和任务接口。MCP 服务和模型设置可以在网页上改（"MCP 服务"、"设置 → 模型服务"页），会写入 `~/.taw/mcp.json` 和 `~/.taw/provider.env`（从不写入存密钥的 `~/.taw/config.env`），无需重启即生效；`TAW_WEB_CONFIG=off` 可关闭网页改设置。不在本机回环地址上监听时，`taw-api` 要求设置 `TAW_API_TOKEN`，网页会要求输入它。容器镜像运行的是任务接口，见 [`Dockerfile`](Dockerfile) 开头的说明。
 
 </details>
 

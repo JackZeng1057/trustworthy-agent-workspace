@@ -5,7 +5,9 @@ import { tokens } from "../format";
 import { t } from "../i18n";
 import { app } from "../stores/app";
 import EnterpriseCard from "./EnterpriseCard.vue";
+import InfoRows from "./InfoRows.vue";
 import PageFrame from "./PageFrame.vue";
+import PageSection from "./PageSection.vue";
 
 const info = app.info!;
 const facts = computed((): [string, string][] => [[t("Model", "模型"), info.model], [t("Provider", "服务商"), info.provider.host || "—"],
@@ -44,16 +46,12 @@ const points = computed((): [string, string][] => {
 </script>
 
 <template>
-  <PageFrame eyebrow="Runtime" :title="t('Capabilities & safety', '能力与安全')"
-             :lead="t('Check the model, the tools and the safety boundaries here.', '模型、工具和安全边界都在这里检查。')">
-    <section class="card">
-      <h2>{{ t("Model in use", "当前使用的大模型") }}</h2>
-      <div class="facts"><div v-for="[k, v] in facts" :key="k"><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div></div>
-    </section>
-    <section class="card">
-      <h2>{{ t("Safety boundaries", "安全边界") }}</h2>
-      <ul class="bullets"><li v-for="[k, v] in points" :key="k"><b>{{ k }}{{ t(": ", "：") }}</b>{{ v }}</li></ul>
-    </section>
+  <PageFrame :title="t('Capabilities & safety', '能力与安全')"
+             :lead="t('What the agent may do here, and what it may not.', 'Agent 在这里能做什么、不能做什么。')">
+    <PageSection :title="t('Safety boundaries', '安全边界')">
+      <dl class="group specs points"><div v-for="[k, v] in points" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></div></dl>
+    </PageSection>
+    <PageSection :title="t('Model in use', '当前使用的大模型')"><InfoRows :rows="facts" /></PageSection>
     <EnterpriseCard />
   </PageFrame>
 </template>

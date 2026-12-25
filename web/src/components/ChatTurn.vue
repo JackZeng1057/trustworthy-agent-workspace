@@ -7,11 +7,13 @@ import { percent, statusText, tokens, wasStopped } from "../format";
 import { t } from "../i18n";
 import { app } from "../stores/app";
 import { feedback, resume } from "../stores/chat";
+import type { IconName } from "../icons";
 import type { Item } from "../types";
 import AppIcon from "./AppIcon.vue";
 import ApprovalCards from "./ApprovalCards.vue";
 import ExecutionTrace from "./ExecutionTrace.vue";
 import HelperLanes from "./HelperLanes.vue";
+import HintLine from "./HintLine.vue";
 import MarkdownContent from "./MarkdownContent.vue";
 import ProposalCards from "./ProposalCards.vue";
 
@@ -25,6 +27,8 @@ const proposed = (...prefixes: string[]) =>
 const switches = computed(() => props.item.steps.filter((s) => s.kind === "switched"));
 // An older question is not taken up again: later ones have moved on from what it left.
 const continuable = computed(() => props.item.status === "interrupted" || (props.item.resumable && props.latest));
+const found = computed((): { icon: IconName; tone: "" | "green" | "red" } => (props.item.check?.kind === "failed" ? { icon: "alert", tone: "red" }
+  : props.item.check?.kind === "memory" ? { icon: "memory", tone: "" } : { icon: "check", tone: "green" }));
 const stopped = computed(() => wasStopped(props.item.error));
 const usage = computed(() => {
   const c = props.item.counters || {};
@@ -84,34 +88,34 @@ async function carryOn() {
                "任务被中断了（比如服务重启）。进度已保存，可以从断点继续。") }}</p>
         <p v-else-if="stopped" class="stopped">{{ item.error }}</p>
         <p v-else-if="item.status !== 'running'" class="problem">{{ item.error || t("Failed, with no reason given.", "失败了，没有给出原因。") }}</p>
-        <p v-for="(s, i) in switches" :key="`sw${i}`" class="switch-line"
+        <HintLine v-for="(s, i) in switches" :key="`sw${i}`" icon="alert" tone="orange"
            :title="t('The first provider ran out of credit, so the task moved to another provider profile you saved',
-                     '原来的服务商余额或额度用完了，任务自动换到你存过的另一个服务商档案')">{{ s.text }}</p>
-        <p v-if="item.check && item.status !== 'running'" :class="`check-line ${item.check.kind}`"
+                     '原来的服务商余额或额度用完了，任务自动换到你存过的另一个服务商档案')">{{ s.text }}</HintLine>
+        <HintLine v-if="item.check && item.status !== 'running'" v-bind="found"
            :title="t('Automatic checks: output rules checked word for word; cited files, line numbers, quoted text, and whether this task read them',
-                     '自动核对：输出条件逐字检查；引用的文件、行号、原文和本次是否读过')">{{ item.check.text }}</p>
+                     '自动核对：输出条件逐字检查；引用的文件、行号、原文和本次是否读过')">{{ item.check.text }}</HintLine>
         <ProposalCards v-if="item.task_id && item.status !== 'running' && proposed('提议记住', 'Propose remembering')"
                        kind="memory" :task-id="item.task_id" />
         <ProposalCards v-if="item.task_id && item.status !== 'running' && proposed('提议技能', 'Propose skill')"
                        kind="skills" :task-id="item.task_id" />
       </div>
       <div v-if="item.status !== 'running'" class="turn-foot">
-        <button v-if="continuable" type="button" class="ghost warn" @click="carryOn">
+        <button v-if="continuable" type="button" class="ghost" @click="carryOn">
           <AppIcon name="resume" :size="13" />{{ t("Continue", "从断点继续") }}</button>
-        <button v-if="item.task_id" type="button" class="ghost" @click="app.inspecting = item.task_id">
-          {{ t("Run details", "查看运行详情") }}<AppIcon name="chevron" :size="13" /></button>
         <span v-if="item.status === 'completed' && item.task_id" class="verdict">
           <span v-if="verdict">{{ verdict }}</span>
           <template v-else>
-            <button type="button" class="ghost"
+            <button type="button" class="icon-btn" :aria-label="t('Good', '答得好')"
                     :title="t('A good answer (affects which model is picked later)', '这个回答答得好（会影响以后自动选模型）')"
-                    @click="judge(true)">{{ t("Good", "答得好") }}</button>
-            <button type="button" class="ghost"
+                    @click="judge(true)"><AppIcon name="up" :size="15" /></button>
+            <button type="button" class="icon-btn" :aria-label="t('Poor', '不好')"
                     :title="t('A poor answer (affects which model is picked later)', '这个回答答得不好（会影响以后自动选模型）')"
-                    @click="judge(false)">{{ t("Poor", "不好") }}</button>
+                    @click="judge(false)"><AppIcon name="down" :size="15" /></button>
           </template>
         </span>
-        <span v-if="usage">{{ usage }}</span>
+        <button v-if="item.task_id" type="button" class="bare" @click="app.inspecting = item.task_id">
+          {{ t("Run details", "运行详情") }}<AppIcon name="chevron" :size="13" /></button>
+        <span v-if="usage" class="usage-line">{{ usage }}</span>
       </div>
     </div>
   </article>

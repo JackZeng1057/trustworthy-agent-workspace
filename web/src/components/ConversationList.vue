@@ -78,7 +78,7 @@ document.addEventListener("click", () => { menu.value = null; });
     <p v-if="!app.conversations.length" class="none">{{ t("No conversations yet. Ask your first question.", "还没有对话。问第一个问题吧。") }}</p>
     <div v-for="[workspace, items] in groups" :key="workspace" class="project">
       <div class="project-name" :title="workspace || t('No workspace', '不使用工作区')">
-        <AppIcon name="folder" /><span>{{ folderName(workspace) }}</span></div>
+        <AppIcon name="folder" :size="15" /><span>{{ folderName(workspace) }}</span></div>
       <div v-for="c in app.expanded.has(workspace) ? items : items.slice(0, SHOWN)" :key="c.id" class="conv"
            :class="{ active: app.route.id === c.id, 'menu-open': menu === c.id }">
         <input v-if="renaming === c.id" ref="input" v-model="draft" maxlength="200"

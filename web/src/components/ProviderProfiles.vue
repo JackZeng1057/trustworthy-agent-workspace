@@ -6,6 +6,8 @@ import { api, errorText, post, send } from "../api";
 import { t } from "../i18n";
 import { VIA, ago, type Listing, type Profile } from "../providers";
 import AppIcon from "./AppIcon.vue";
+import HintLine from "./HintLine.vue";
+import PageSection from "./PageSection.vue";
 import ProfileEditor from "./ProfileEditor.vue";
 import ProviderCard from "./ProviderCard.vue";
 
@@ -70,43 +72,35 @@ defineExpose({ load });
 </script>
 
 <template>
-  <section class="card providers">
-    <h2>{{ t("Provider profiles", "服务商档案") }}
-      <button type="button" class="primary" :disabled="busy" @click="editor = { editing: null }"><AppIcon name="plus" :size="14" />{{ t("Add provider", "添加服务商") }}</button></h2>
-    <p class="muted-line">{{ t("Each profile is a full set of provider settings (address, key, models). \"Use this\" takes effect at once, with no restart: new tasks use it right away; running tasks keep the old one.",
-      "每套档案是一整组服务商设置（地址、密钥、模型）。点\"切换到这里\"立即生效，不用重启：新任务马上用它，已经在跑的任务继续用原来的。") }}</p>
-
-    <div v-if="data && !data.profiles.length" class="providers-empty">
-      <p>{{ t("No profiles yet. Add one from the common providers, or save the \"Current settings\" below as your first profile.",
-        "还没有档案。可以从常用服务商里选一家添加，或者把下面\"当前设置\"直接存成第一份档案。") }}</p>
-      <form class="providers-save" @submit.prevent="saveCurrent">
-        <input v-model="saveName" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]{0,31}" :placeholder="t('Profile name, e.g. deepseek', '档案名，如 deepseek')" :aria-label="t('Profile name', '档案名')">
-        <button type="submit" class="ghost" :disabled="busy">{{ t("Save current settings as a profile", "把当前设置存成档案") }}</button></form>
-    </div>
-
-    <ul class="provider-list">
+  <PageSection :title="t('Provider profiles', '服务商档案')"
+               :note="t('Each is a full set of settings: address, key, models. A switch applies to new tasks at once; running ones keep the old provider.',
+                        '每套档案是一整组设置：地址、密钥、模型。切换后新任务马上用它，在跑的任务继续用原来的。')">
+    <template #actions>
+      <button type="button" class="primary" :disabled="busy" @click="editor = { editing: null }"><AppIcon name="plus" :size="14" />{{ t("Add provider", "添加服务商") }}</button></template>
+    <ul class="group">
+      <li v-if="data && !data.profiles.length" class="empty">{{ t("No profiles yet. Add one from the common providers, or save the current settings below as your first profile.",
+        "还没有档案。可以从常用服务商里选一家添加，或者把下面的当前设置存成第一份档案。") }}</li>
       <ProviderCard v-for="p in data?.profiles || []" :key="p.name" :profile="p" :active="data?.active === p.name"
                     :edited="!!data?.edited" :busy="busy" :checking="checking === p.name"
                     @use="use(p)" @check="check(p)" @edit="editor = { editing: p.name }" @remove="remove(p)"
                     @keep="keep(p)" @revert="use(p)" />
     </ul>
-    <div v-if="data && data.profiles.length && !data.active" class="notice">{{ t("The settings in use belong to no profile.", "现在用的设置不属于任何档案。") }}
-      <form class="providers-save inline" @submit.prevent="saveCurrent">
-        <input v-model="saveName" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]{0,31}" :placeholder="t('Profile name', '档案名')" :aria-label="t('Profile name', '档案名')">
-        <button type="submit" class="ghost" :disabled="busy">{{ t("Save as profile", "存成档案") }}</button></form></div>
-    <p class="problem error" role="alert">{{ problem }}</p>
+    <template v-if="data && !data.active">
+      <HintLine v-if="data.profiles.length">{{ t("The settings in use belong to no profile.", "现在用的设置不属于任何档案。") }}</HintLine>
+      <form class="providers-save" @submit.prevent="saveCurrent">
+        <input v-model="saveName" class="line-input" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]{0,31}" :placeholder="t('Profile name, e.g. deepseek', '档案名，如 deepseek')" :aria-label="t('Profile name', '档案名')">
+        <button type="submit" class="ghost" :disabled="busy">{{ t("Save current settings as a profile", "把当前设置存成档案") }}</button></form>
+    </template>
+    <p v-if="problem" class="problem providers-ok" role="alert">{{ problem }}</p>
     <p v-if="note" class="providers-ok" role="status">{{ note }}</p>
-
+    <HintLine icon="shield">{{ t("Profiles live in ~/.taw/providers/, keys included, readable only by you; neither the page nor the API can read any key.",
+      "档案存在 ~/.taw/providers/，含密钥，只有你本人能读；页面和接口都拿不到任何密钥。") }}
+      {{ t(`Usage counts the last ${data?.usage_days ?? 30} days, from this computer's task records.`, `用量按最近 ${data?.usage_days ?? 30} 天的本机任务记录统计。`) }}</HintLine>
     <details v-if="data?.history.length" class="providers-history">
       <summary>{{ t(`Recent switches (${data.history.length})`, `最近切换（${data.history.length}）`) }}</summary>
       <ol><li v-for="h in data.history" :key="h.at">
         <span>{{ ago(h.at) }}</span><span>{{ h.from || t("manual settings", "手动设置") }} → <b>{{ h.to }}</b></span><small>{{ VIA[h.via] || h.via }}</small></li></ol>
     </details>
-    <div class="notice calm">{{ t("Profiles live in ~/.taw/providers/, keys included, readable only by you; neither the page nor the API can read any key.",
-      "档案存在 ~/.taw/providers/，含密钥，只有你本人能读；页面和接口都拿不到任何密钥。") }}
-      {{ t(`Usage counts the model calls through each profile in the last ${data?.usage_days ?? 30} days, from this computer's task records.`,
-        `用量是最近 ${data?.usage_days ?? 30} 天经过各档案的模型调用，从本机任务记录统计。`) }}</div>
-
     <ProfileEditor v-if="editor" :editing="editor.editing" @done="edited" @close="editor = null" />
-  </section>
+  </PageSection>
 </template>

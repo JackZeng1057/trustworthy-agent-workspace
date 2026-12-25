@@ -16,7 +16,7 @@ function inline(text: string): (VNode | string)[] {
   for (const part of text.split(/(`[^`]+`|\*\*[^*]+\*\*)/)) {
     if (!part) continue;
     if (part.length > 1 && part.startsWith("`") && part.endsWith("`")) out.push(h("code", part.slice(1, -1)));
-    else if (part.length > 3 && part.startsWith("**") && part.endsWith("**")) out.push(h("strong", part.slice(2, -2)));
+    else if (part.length > 3 && part.startsWith("**") && part.endsWith("**")) out.push(h("strong", inline(part.slice(2, -2))));
     else out.push(part);
   }
   return out;
