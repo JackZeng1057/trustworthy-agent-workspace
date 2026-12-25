@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from taw.adapters.conversations import Conversation
+from taw.adapters.conversations import Conversation, title_from
 from taw.domain.contract import TaskContract, next_history
 from taw.domain.events import latest_end, tools_called
 from taw.harness.carry_on import can_carry_on
@@ -20,7 +20,6 @@ from taw.i18n import t
 if TYPE_CHECKING:
     from taw.chat_session import Session
 
-TITLE_CHARS = 40
 SHOWN = 20
 FINISHED = {"run.completed": "done", "run.failed": "failed", "budget.exceeded": "over_budget"}
 _SAID = {
@@ -36,7 +35,7 @@ def record(session: Session, task_id: str, question: str) -> None:
     """Save the question's task under the open conversation, starting one if needed."""
     store = session.runtime.conversations
     if session.conversation_id is None or store.get(session.conversation_id) is None:
-        title = " ".join(question.split())[:TITLE_CHARS] or t("Untitled", "未命名")
+        title = title_from(question) or t("Untitled", "未命名")
         session.conversation_id = store.create(title, session.workspace).id
     store.add_task(session.conversation_id, task_id)
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import threading
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -31,6 +32,26 @@ CREATE TABLE IF NOT EXISTS conversation_tasks (
 );
 """
 LIST_LIMIT = 200
+TITLE_CHARS = 40
+
+
+def title_from(question: str) -> str:
+    """The question on one line; a long one is cut between words and ends in "…"."""
+    text = " ".join(question.split())
+    if len(text) <= TITLE_CHARS:
+        return text
+    room = TITLE_CHARS - 1
+    cut = room
+    while cut and not (_ends_word(text[cut - 1]) or _ends_word(text[cut])):
+        cut -= 1
+    if cut < room // 2:  # one very long word, such as a path: cut inside it
+        cut = room
+    return text[:cut].rstrip(" ,.;:，。；：、") + "…"
+
+
+def _ends_word(char: str) -> bool:
+    """A space, or a character of a script written without spaces (Chinese, Japanese)."""
+    return char == " " or unicodedata.east_asian_width(char) in "WF"
 
 
 class Conversation(BaseModel):

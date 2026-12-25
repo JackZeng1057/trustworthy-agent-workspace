@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
+from taw.adapters.conversations import title_from
 from taw.chat_view import step
 from taw.check_view import checked
 from taw.domain.actions import Autonomy
@@ -28,7 +29,6 @@ if TYPE_CHECKING:
 
 UUID = r"^[0-9a-f-]{36}$"
 ID = PathParam(pattern=UUID)
-TITLE_CHARS = 40
 
 
 class AskRequest(BaseModel):
@@ -193,7 +193,7 @@ def _ask(
     )
     created = conversation is None
     if conversation is None:
-        conversation = store.create(" ".join(request.objective.split())[:TITLE_CHARS], root)
+        conversation = store.create(title_from(request.objective), root)
     try:
         task_id = runner.start(contract, who)
     except Exception:
