@@ -7,7 +7,7 @@ Bring any model.**
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/JackZeng1057/trustworthy-agent-workspace/blob/master/LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
-![Status: alpha](https://img.shields.io/badge/status-alpha%200.2.1-orange.svg)
+![Status: alpha](https://img.shields.io/badge/status-alpha%200.2.2-orange.svg)
 
 Point TAW at a folder. It reads, searches and answers questions about what is there, and proposes
 changes you approve one by one, from the terminal or a web page. It runs on your machine with your own

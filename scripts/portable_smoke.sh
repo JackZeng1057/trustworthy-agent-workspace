@@ -4,7 +4,7 @@
 # version, the environment check, the heavy parts, HTTPS, the web page and one task run
 # end to end against a model that cannot be reached. No API key, no cost.
 #
-#   sh scripts/portable_smoke.sh build/portable/taw-0.2.1-linux-x64.zip
+#   sh scripts/portable_smoke.sh build/portable/taw-0.2.2-linux-x64.zip
 set -eu
 
 zip=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
