@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from "vue";
 import { api, errorText, post, send } from "../api";
 import { t } from "../i18n";
 import { KIND, isLocal, protocolName, protocols, type Detail, type Listing, type Preset } from "../providers";
+import AppIcon from "./AppIcon.vue";
 import KeyIdentify, { type Identified } from "./KeyIdentify.vue";
 
 const props = defineProps<{ editing: string | null }>(); // null: a new profile
@@ -99,7 +100,7 @@ async function save() {
     <section class="editor-box" role="dialog" aria-modal="true" :aria-label="editing ? t('Edit profile', '编辑档案') : t('Add provider', '添加服务商')">
       <header><h2>{{ editing ? t(`Edit profile ${editing}`, `编辑档案 ${editing}`) : picked ? t("Provider details", "填写服务商信息")
         : t("Add a provider: pick one first", "添加服务商：先选一家") }}</h2>
-        <button type="button" class="ghost" :aria-label="t('Close', '关闭')" @click="emit('close')">✕</button></header>
+        <button type="button" class="icon-btn" :title="t('Close', '关闭')" :aria-label="t('Close', '关闭')" @click="emit('close')"><AppIcon name="close" /></button></header>
 
       <template v-if="!editing && !picked">
         <KeyIdentify @found="identified" />
@@ -113,7 +114,7 @@ async function save() {
       </template>
 
       <form v-else class="editor-form" @submit.prevent="save">
-        <button v-if="!editing" type="button" class="link" @click="picked = null">{{ t("← Pick another", "← 换一家") }}</button>
+        <button v-if="!editing" type="button" class="link" @click="picked = null"><AppIcon name="back" :size="13" />{{ t("Pick another", "换一家") }}</button>
         <label v-if="!editing" class="field edit"><span>{{ t("Profile name (lowercase letters, digits, - and _)", "档案名（小写字母、数字、- 和 _）") }}</span>
           <input v-model="f.name" required maxlength="32" pattern="[a-z0-9][a-z0-9_\-]{0,31}" :placeholder="t('e.g. deepseek, relay-1', '例如 deepseek、relay-1')"></label>
         <div class="editor-row">
@@ -123,7 +124,7 @@ async function save() {
             <input v-model="f.base_url" maxlength="500" :placeholder="local ? t('Leave empty for the local default', '留空用本机默认地址') : 'https://…/v1'"></label>
         </div>
         <label class="field edit"><span>API Key · {{ keyHint }}
-          <a v-if="picked?.key_page" :href="picked.key_page" target="_blank" rel="noopener noreferrer">{{ t("Get one ↗", "去申请 ↗") }}</a></span>
+          <a v-if="picked?.key_page" :href="picked.key_page" target="_blank" rel="noopener noreferrer">{{ t("Get one", "去申请") }}<AppIcon name="outward" :size="12" /></a></span>
           <input v-model="f.api_key" type="password" autocomplete="off" maxlength="500" :disabled="local"
                  :required="!local && (!editing || !hadKey || moved)" placeholder="sk-…"></label>
         <label class="field edit"><span>{{ t("Models (comma-separated, the first is the default; leave empty for a local service to discover them)",

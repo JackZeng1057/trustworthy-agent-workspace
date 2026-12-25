@@ -111,9 +111,9 @@ defineExpose({ fill, focus });
     <div class="composer-box">
       <div v-if="app.files.length" class="attachments">
         <span v-for="(file, index) in app.files" :key="file.sha256" class="chip">
-          {{ { image: "🖼", document: "📕" }[file.kind || ""] || "📄" }} {{ file.name }}
+          <AppIcon :name="file.kind === 'image' ? 'image' : 'file'" :size="13" /><span>{{ file.name }}</span>
           <button type="button" class="chip-x" :title="t(`Remove ${file.name}`, `不附 ${file.name}`)" :aria-label="t(`Remove ${file.name}`, `不附 ${file.name}`)"
-                  @click="app.files.splice(index, 1)">×</button>
+                  @click="app.files.splice(index, 1)"><AppIcon name="close" :size="12" /></button>
         </span>
       </div>
       <textarea ref="area" v-model="text" rows="1" maxlength="20000" :aria-label="t('Question', '问题')"
@@ -131,11 +131,11 @@ defineExpose({ fill, focus });
         <HelperSwitch />
         <div class="composer-go">
           <span v-if="models.length < 2" class="only-model" :title="t('Set the model under Models', '模型在「模型」页里设定')">{{ app.info?.model || t("Model", "模型") }}</span>
-          <MenuPicker v-else end :label="t('Model', '模型')" icon="spark" :choices="choices" :model-value="app.model" @update:model-value="pickModel" />
+          <MenuPicker v-else end :label="t('Model', '模型')" icon="model" :choices="choices" :model-value="app.model" @update:model-value="pickModel" />
           <button v-if="live" type="button" class="send halt" :disabled="live.stopping" :title="live.stopping ? t('Stopping…', '正在停…') : t('Stop', '停止')"
-                  :aria-label="live.stopping ? t('Stopping…', '正在停…') : t('Stop', '停止')" @click="halt"><AppIcon name="stop" /></button>
+                  :aria-label="live.stopping ? t('Stopping…', '正在停…') : t('Stop', '停止')" @click="halt"><AppIcon name="stop" :size="12" /></button>
           <button v-else type="submit" class="send" :disabled="!canSend" :title="t('Send', '发送')" :aria-label="t('Send', '发送')">
-            <AppIcon name="arrow" /></button>
+            <AppIcon name="arrow" :size="18" /></button>
         </div>
       </div>
     </div>

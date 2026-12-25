@@ -3,17 +3,18 @@
 import { computed } from "vue";
 import { t } from "../i18n";
 import { app, go, newTask, PAGES, toggleSidebar } from "../stores/app";
+import type { IconName } from "../icons";
 import type { Page } from "../types";
 import AppIcon from "./AppIcon.vue";
 import ConversationList from "./ConversationList.vue";
 import LanguageSwitch from "./LanguageSwitch.vue";
 
 // Short names, two to a row; the page's full name is in the tooltip and on the page.
-const manage = computed((): [Page, string, string][] => [
-  ["files", "folder", t("Files", "文件")], ["actions", "file", t("Changes", "改动")],
-  ["memory", "history", t("Memory", "记忆")], ["skills", "bulb", t("Skills", "技能")],
+const manage = computed((): [Page, IconName, string][] => [
+  ["files", "folder", t("Files", "文件")], ["actions", "changes", t("Changes", "改动")],
+  ["memory", "memory", t("Memory", "记忆")], ["skills", "skills", t("Skills", "技能")],
   ["tools", "tools", t("Tools", "工具")], ["mcp", "plug", "MCP"],
-  ["safety", "shield", t("Safety", "安全")], ["provider", "settings", t("Models", "模型")],
+  ["safety", "shield", t("Safety", "安全")], ["provider", "model", t("Models", "模型")],
 ]);
 
 function open(page: Page) {
@@ -37,7 +38,7 @@ function open(page: Page) {
     <nav class="manage" :aria-label="t('Manage', '管理')">
       <button v-for="[page, icon, name] in manage" :key="page" type="button" :title="PAGES[page]"
               :class="{ active: app.route.page === page }" :aria-current="app.route.page === page ? 'page' : undefined" @click="open(page)">
-        <AppIcon :name="icon" :size="15" /><span>{{ name }}</span></button>
+        <AppIcon :name="icon" /><span>{{ name }}</span></button>
     </nav>
     <div class="side-foot">
       <span>{{ t("On this computer", "本机运行") }} · {{ app.info?.version || "" }}</span>

@@ -122,6 +122,7 @@ svg.icon { flex: none; }
   padding: 7px 14px;
   font-weight: 500;
 }
+.primary:has(> .icon) { display: inline-flex; align-items: center; gap: 6px; }
 .ghost {
   border: 1px solid var(--line);
   border-radius: 8px;

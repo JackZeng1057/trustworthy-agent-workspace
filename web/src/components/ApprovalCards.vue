@@ -60,7 +60,7 @@ async function act(card: (typeof cards.value)[number], approve: boolean) {
       <p v-if="card.done" class="decided">{{ card.done }}</p>
       <section v-else class="approval">
         <div class="approval-head">
-          <AppIcon name="file" :size="14" />
+          <AppIcon name="changes" :size="15" />
           <span class="what">{{ t(`Agent proposes: ${actionTitle(card.action)}`, `Agent 提议${actionTitle(card.action)}`) }}</span>
           <span :class="`badge ${statusOf(card.action)[1]}`">
             {{ statusOf(card.action)[0] }}</span>

@@ -5,6 +5,7 @@ import { onMounted, ref } from "vue";
 import { api, errorText, post, send } from "../api";
 import { t } from "../i18n";
 import { VIA, ago, type Listing, type Profile } from "../providers";
+import AppIcon from "./AppIcon.vue";
 import ProfileEditor from "./ProfileEditor.vue";
 import ProviderCard from "./ProviderCard.vue";
 
@@ -71,7 +72,7 @@ defineExpose({ load });
 <template>
   <section class="card providers">
     <h2>{{ t("Provider profiles", "服务商档案") }}
-      <button type="button" class="primary" :disabled="busy" @click="editor = { editing: null }">{{ t("+ Add provider", "+ 添加服务商") }}</button></h2>
+      <button type="button" class="primary" :disabled="busy" @click="editor = { editing: null }"><AppIcon name="plus" :size="14" />{{ t("Add provider", "添加服务商") }}</button></h2>
     <p class="muted-line">{{ t("Each profile is a full set of provider settings (address, key, models). \"Use this\" takes effect at once, with no restart: new tasks use it right away; running tasks keep the old one.",
       "每套档案是一整组服务商设置（地址、密钥、模型）。点\"切换到这里\"立即生效，不用重启：新任务马上用它，已经在跑的任务继续用原来的。") }}</p>
 

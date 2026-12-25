@@ -89,7 +89,10 @@
 
 .attachments { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; }
 .attachments .chip { display: inline-flex; align-items: center; gap: 4px; max-width: 240px; padding: 3px 4px 3px 10px; background: var(--subtle); border-radius: 8px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attachments .chip-x { color: var(--muted); padding: 0 6px; }
+.attachments .chip > span { overflow: hidden; text-overflow: ellipsis; }
+.attachments .chip .icon { color: var(--muted); }
+.attachments .chip-x { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; }
+.attachments .chip-x:hover { background: var(--hover); }
 
 @media (max-width: 760px) {
   .composer-dock { padding: 10px 10px 8px; }

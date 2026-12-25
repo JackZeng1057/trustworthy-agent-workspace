@@ -3,16 +3,16 @@
 .lanes header { display: flex; align-items: center; gap: 9px; padding-right: 10px; font-size: 13.5px; }
 .lanes header b { font-weight: 600; }
 .lanes header span { margin-left: auto; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.lanes > ol { list-style: none; margin: 6px 0 0 7px; padding: 0; border-left: 3px solid var(--ink); border-radius: 2px; }
+.lanes > ol { list-style: none; margin: 6px 0 0 7px; padding: 0; border-left: 2px solid var(--line); }
 .lanes > ol > li { position: relative; padding-left: 34px; }
 .lanes > ol > li.line-0 { --lane: var(--line-0); }
 .lanes > ol > li.line-1 { --lane: var(--line-1); }
 .lanes > ol > li.line-2 { --lane: var(--line-2); }
 /* the branch: off the main line, a bend, then into the station */
-.lanes > ol > li::before { content: ""; position: absolute; left: -3px; top: 2px; width: 34px; height: 24px; border: solid var(--lane); border-width: 0 0 3px 3px; border-radius: 0 0 0 14px; }
+.lanes > ol > li::before { content: ""; position: absolute; left: -2px; top: 0; width: 34px; height: 26px; border: solid var(--lane); border-width: 0 0 2px 2px; border-radius: 0 0 0 12px; }
 .lane { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 5px 10px 5px 0; border-radius: 10px; text-align: left; }
 .lane:hover { background: var(--subtle); }
-.station { flex: none; width: 15px; height: 15px; margin-left: -4px; border-radius: 50%; background: var(--card); border: 3px solid var(--lane); z-index: 1; }
+.station { flex: none; width: 12px; height: 12px; margin-left: -2px; border-radius: 50%; background: var(--card); border: 2px solid var(--lane); z-index: 1; }
 .lanes > ol > li.completed .station { background: var(--lane); }
 .lanes > ol > li.running .station { animation: station 1.4s ease-in-out infinite; }
 .lanes > ol > li.failed .station, .lanes > ol > li.interrupted .station, .lanes > ol > li.cancelled .station { border-color: var(--red); }

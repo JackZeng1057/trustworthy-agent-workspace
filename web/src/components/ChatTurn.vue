@@ -68,7 +68,7 @@ async function carryOn() {
     <div class="ask">
       {{ item.question }}
       <div v-if="item.attachments?.length" class="ask-files">
-        {{ item.attachments.map((a) => `${a.kind === "image" ? "🖼" : "📄"} ${a.name}`).join("  ") }}
+        <span v-for="(a, i) in item.attachments" :key="i"><AppIcon :name="a.kind === 'image' ? 'image' : 'file'" :size="13" />{{ a.name }}</span>
       </div>
     </div>
     <div class="reply">
@@ -97,7 +97,7 @@ async function carryOn() {
       </div>
       <div v-if="item.status !== 'running'" class="turn-foot">
         <button v-if="continuable" type="button" class="ghost warn" @click="carryOn">
-          <AppIcon name="history" :size="13" />{{ t("Continue", "从断点继续") }}</button>
+          <AppIcon name="resume" :size="13" />{{ t("Continue", "从断点继续") }}</button>
         <button v-if="item.task_id" type="button" class="ghost" @click="app.inspecting = item.task_id">
           {{ t("Run details", "查看运行详情") }}<AppIcon name="chevron" :size="13" /></button>
         <span v-if="item.status === 'completed' && item.task_id" class="verdict">

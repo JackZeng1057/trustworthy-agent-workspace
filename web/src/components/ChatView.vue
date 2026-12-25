@@ -6,18 +6,19 @@ import { t } from "../i18n";
 import { app, chooseHelpers } from "../stores/app";
 import { ask, loadConversation } from "../stores/chat";
 import type { Item } from "../types";
+import type { IconName } from "../icons";
 import AppIcon from "./AppIcon.vue";
 import ChatComposer from "./ChatComposer.vue";
 import ChatTurn from "./ChatTurn.vue";
 import ChatWelcome from "./ChatWelcome.vue";
 
-interface Starter { icon: string; name: string; note: string; text: string; helpers?: boolean }
+interface Starter { icon: IconName; name: string; note: string; text: string; helpers?: boolean }
 const starters = computed((): Starter[] => [
-  { icon: "code", name: t("Explore the project", "了解项目"), note: t("What is here and what each part does", "有哪些文件，各自讲什么"),
+  { icon: "explore", name: t("Explore the project", "了解项目"), note: t("What is here and what each part does", "有哪些文件，各自讲什么"),
     text: t("Summarize this workspace: which files are there, and what is each about?", "概括这个工作区：有哪些文件，各自讲什么？") },
   { icon: "search", name: t("Find something", "查找信息"), note: t("Answers cite the file and line", "回答会注明文件和行号"),
     text: t("Search the workspace for: ", "在工作区里查找：") },
-  ...(app.info?.helpers ? [{ icon: "team", name: t("Split it among helpers", "分给几个助手"), helpers: true,
+  ...(app.info?.helpers ? [{ icon: "team" as const, name: t("Split it among helpers", "分给几个助手"), helpers: true,
     note: t("Up to 3 look at different parts at once", "最多 3 个同时看不同的部分"),
     text: t("Look at three sides of this project and compare them: structure, tests, security", "分三方面看这个项目，再放在一起讲：结构、测试、安全") }] : []),
 ]);
@@ -71,7 +72,7 @@ function send(question: string) {
           <ChatComposer ref="composer" :conversation="null" @send="send" />
           <div class="starters">
             <button v-for="s in starters" :key="s.name" type="button" @click="start(s)">
-              <AppIcon :name="s.icon" :size="18" /><b>{{ s.name }}</b><small>{{ s.note }}</small></button>
+              <span class="tile"><AppIcon :name="s.icon" :size="18" /></span><b>{{ s.name }}</b><small>{{ s.note }}</small></button>
           </div>
         </template>
       </div>

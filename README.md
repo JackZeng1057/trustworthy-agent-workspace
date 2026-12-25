@@ -436,7 +436,7 @@ profile for that run only.
 
 On the "Providers" page each profile is a card, the one in use first. A card shows who sees the requests
 sent through it (the model maker itself, a third party, or this computer), its last check, and its calls,
-tokens, cache hits and latest failure over the last 30 days. "+ Add provider" starts from a preset or a
+tokens, cache hits and latest failure over the last 30 days. "Add provider" starts from a preset or a
 custom relay; the form previews the profile before saving, and the key is write-only. Editing keeps the
 stored key, but a profile whose address changes needs its key again. "Check" runs the `taw probe` checks
 on the profile's default model. Switches are logged in `~/.taw/providers/history.jsonl`; keys never are.

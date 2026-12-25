@@ -4,6 +4,7 @@
 import { computed, ref } from "vue";
 import { KIND, VERDICT, ago, protocolName, usageLine, type Profile } from "../providers";
 import { t } from "../i18n";
+import AppIcon from "./AppIcon.vue";
 
 const props = defineProps<{ profile: Profile; active: boolean; edited: boolean; busy: boolean; checking: boolean }>();
 const emit = defineEmits<{ use: []; check: []; edit: []; remove: []; keep: []; revert: [] }>();
@@ -62,14 +63,14 @@ function remove() {
 
     <div class="pc-status">
       <button v-if="verdict && profile.check" type="button" :class="`pc-verdict ${verdict.tone}`" :aria-expanded="open" @click="open = !open">
-        {{ verdict.mark }} {{ verdict.label }} · {{ ago(profile.check.at) }} · {{ profile.check.model }} {{ open ? "▴" : "▾" }}</button>
+        <AppIcon :name="verdict.icon" :size="12" />{{ verdict.label }} · {{ ago(profile.check.at) }} · {{ profile.check.model }}<AppIcon name="chevron" :size="12" class="turn-down" /></button>
       <span v-else class="pc-verdict">{{ t("Not checked yet: use Check to confirm the key, the model and tool calls all work",
         "未检测过：点\"检测\"确认 Key、模型和工具调用都能用") }}</span>
       <span class="pc-usage">{{ usageLine(profile.usage) }}</span>
     </div>
     <ul v-if="open && profile.check" class="pc-checks">
       <li v-for="c in profile.check.checks" :key="c.name" :class="VERDICT[c.verdict]?.tone">
-        <span class="mark">{{ VERDICT[c.verdict]?.mark }}</span><b>{{ c.name }}</b><span>{{ c.detail }}</span></li>
+        <span class="mark"><AppIcon :name="(VERDICT[c.verdict] || VERDICT.note).icon" :size="13" /></span><b>{{ c.name }}</b><span>{{ c.detail }}</span></li>
       <li class="muted">{{ t(`This check used ${profile.check.input_tokens.toLocaleString()} input tokens`,
         `本次检测用了 ${profile.check.input_tokens.toLocaleString()} 输入 Token`) }}</li>
     </ul>

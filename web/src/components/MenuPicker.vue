@@ -2,10 +2,11 @@
 // A small button that opens a list of choices, each with a line saying what it does.
 // (A native select can only show the names, and these choices need the second line.)
 import { computed, nextTick, onUnmounted, ref } from "vue";
+import type { IconName } from "../icons";
 import AppIcon from "./AppIcon.vue";
 
 export interface Choice { value: string; label: string; note?: string }
-const props = defineProps<{ label: string; icon: string; choices: Choice[]; modelValue: string | null; end?: boolean }>();
+const props = defineProps<{ label: string; icon: IconName; choices: Choice[]; modelValue: string | null; end?: boolean }>();
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);

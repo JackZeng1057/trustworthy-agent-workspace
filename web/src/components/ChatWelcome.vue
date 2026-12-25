@@ -15,13 +15,6 @@ const line = computed(() => {
 
 <template>
   <div class="welcome">
-    <svg class="lines" viewBox="0 0 220 60" aria-hidden="true">
-      <path class="line-0" d="M34 30C62 30 58 10 88 10H132C162 10 158 30 186 30" />
-      <path class="line-2" d="M34 30C62 30 58 50 88 50H132C162 50 158 30 186 30" />
-      <path class="line-1" d="M34 30H186" />
-      <path class="main" d="M4 30H34M186 30H216" />
-      <circle cx="34" cy="30" r="5" /><circle cx="186" cy="30" r="5" />
-    </svg>
     <h1>{{ t("What do you want to get done today?", "今天，想完成什么？") }}</h1>
     <p>{{ line }}</p>
   </div>

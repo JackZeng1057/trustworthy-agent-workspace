@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { clock, statusDot, wasStopped } from "../format";
 import { t } from "../i18n";
 import type { Item } from "../types";
+import type { IconName } from "../icons";
 import AppIcon from "./AppIcon.vue";
 
 const headlines = (): Record<string, string> => ({
@@ -13,8 +14,9 @@ const headlines = (): Record<string, string> => ({
   interrupted: t("Interrupted · see the steps", "已中断 · 查看过程"),
   awaiting_approval: t("Waiting for your approval · see the steps", "等你批准 · 查看过程"),
 });
-const KIND_ICON: Record<string, string> = {
-  failed: "alert", compacted: "fold", tool: "tools", switched: "refresh", retrying: "history", helpers: "team" };
+const KIND_ICON: Record<string, IconName> = {
+  failed: "alert", compacted: "fold", tool: "tools", switched: "refresh", retrying: "retry", helpers: "team",
+  memory: "memory" };
 
 const props = defineProps<{ item: Item }>();
 const open = ref(props.item.status === "running");
@@ -43,7 +45,7 @@ const headline = computed(() => {
     </button>
     <ol>
       <li v-for="(s, i) in item.steps" :key="i" :class="s.kind">
-        <AppIcon :name="KIND_ICON[s.kind] || 'code'" :size="13" />
+        <AppIcon :name="KIND_ICON[s.kind] || 'step'" :size="13" />
         <span class="text">{{ s.text }}</span>
         <time>{{ clock(s.at) }}</time>
       </li>

@@ -2,6 +2,7 @@
 // words the cards use. No key ever reaches the page; `has_key` only says one is stored.
 import { locale, tokens } from "./format";
 import { t } from "./i18n";
+import type { IconName } from "./icons";
 
 export type Kind = "official" | "third_party" | "local";
 export type Verdict = "ok" | "warn" | "fail" | "skip" | "note";
@@ -58,12 +59,12 @@ export const KIND: Record<Kind, { label: string; tone: string; note: string }> =
   },
 };
 
-export const VERDICT: Record<string, { mark: string; label: string; tone: string }> = {
-  ok: { mark: "✓", get label() { return t("Check passed", "检测通过"); }, tone: "green" },
-  warn: { mark: "!", get label() { return t("Works, with notes", "能用，有提示"); }, tone: "orange" },
-  fail: { mark: "✗", get label() { return t("Check failed", "检测没通过"); }, tone: "red" },
-  skip: { mark: "–", get label() { return t("Skipped", "跳过"); }, tone: "" },
-  note: { mark: "·", get label() { return t("Note", "说明"); }, tone: "" },
+export const VERDICT: Record<string, { icon: IconName; label: string; tone: string }> = {
+  ok: { icon: "check", get label() { return t("Check passed", "检测通过"); }, tone: "green" },
+  warn: { icon: "alert", get label() { return t("Works, with notes", "能用，有提示"); }, tone: "orange" },
+  fail: { icon: "close", get label() { return t("Check failed", "检测没通过"); }, tone: "red" },
+  skip: { icon: "minus", get label() { return t("Skipped", "跳过"); }, tone: "" },
+  note: { icon: "info", get label() { return t("Note", "说明"); }, tone: "" },
 };
 
 export function ago(seconds?: number | null): string {
