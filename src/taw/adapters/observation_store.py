@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS model_observations (
   observed_at REAL NOT NULL,
   record TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS observation_recent ON model_observations(
+  category, json_extract(record,'$.model_id'), observed_at DESC, task_id DESC
+);
 """
 
 
@@ -27,6 +30,7 @@ class SqliteObservationStore:
     def record(self, observation: Observation) -> None:
         """One row per task; a resumed task replaces its earlier row, keeping any verdict."""
         with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
             row = self._conn.execute(
                 "SELECT record FROM model_observations WHERE task_id = ?", (observation.task_id,)
             ).fetchone()
@@ -48,6 +52,7 @@ class SqliteObservationStore:
     def judge(self, task_id: str, quality: float) -> bool:
         """Attach a person's verdict to a task's observation; False when there is none."""
         with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
             row = self._conn.execute(
                 "SELECT record FROM model_observations WHERE task_id = ?", (task_id,)
             ).fetchone()
@@ -69,6 +74,27 @@ class SqliteObservationStore:
             query, values = f"{query} WHERE category = ?", (category,)
         with self._lock:
             rows = self._conn.execute(f"{query} ORDER BY observed_at", values).fetchall()
+        return [Observation.model_validate_json(row[0]) for row in rows]
+
+    def recent(self, category: str | None, limit: int) -> list[Observation]:
+        """One consistent snapshot. Limit each model/category separately, including ties."""
+        with self._lock, self._conn:
+            self._conn.execute("BEGIN")
+            groups = self._conn.execute(
+                "SELECT DISTINCT category, json_extract(record,'$.model_id') "
+                "FROM model_observations WHERE ? IS NULL OR category = ?",
+                (category, category),
+            ).fetchall()
+            rows = [
+                row
+                for kind, model in groups
+                for row in self._conn.execute(
+                    "SELECT record FROM model_observations WHERE category = ? "
+                    "AND json_extract(record,'$.model_id') = ? "
+                    "ORDER BY observed_at DESC, task_id DESC LIMIT ?",
+                    (kind, model, limit),
+                )
+            ]
         return [Observation.model_validate_json(row[0]) for row in rows]
 
     def close(self) -> None:

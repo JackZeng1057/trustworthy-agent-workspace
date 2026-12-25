@@ -60,7 +60,27 @@ class OrchestrationService:
         self.coordinator, self.ledger = coordinator, ledger
         self._deps, self._saver = deps, saver
         self._cancels: dict[str, threading.Event] = {}
-        self._lock = threading.Lock()
+        self._lock = threading.Condition()
+        self._closing = False
+
+    def close(self) -> None:
+        """Let in-flight calls settle and persist their outcome before closing SQLite."""
+        with self._lock:
+            self._closing = True
+            for cancel in self._cancels.values():
+                cancel.set()
+            self._lock.wait_for(lambda: not self._cancels)
+
+    def _done(self, execution_id: str) -> None:
+        with self._lock:
+            self._cancels.pop(execution_id, None)
+            self._lock.notify_all()
+
+    def _start_failed(self, execution_id: str, error: BaseException) -> None:
+        try:
+            self.ledger.finished(execution_id, "failed", None, str(error))
+        finally:
+            self._done(execution_id)
 
     def start(self, given: PlanInput, principal: str | None = None) -> str:
         """Check the plan, record it, and run it in the background; returns the execution id.
@@ -69,12 +89,17 @@ class OrchestrationService:
         """
         plan = self.coordinator.plan(given)
         execution_id, cancel = self._opened(plan)
-        threading.Thread(
+        thread = threading.Thread(
             target=self._finish,
             args=(execution_id, plan, cancel, principal),
             daemon=True,
             name=f"orchestration-{execution_id[:8]}",
-        ).start()
+        )
+        try:
+            thread.start()
+        except BaseException as error:
+            self._start_failed(execution_id, error)
+            raise
         return execution_id
 
     def run(
@@ -97,7 +122,11 @@ class OrchestrationService:
         plan = self.coordinator.plan(given)
         execution_id, cancel = self._opened(plan)
         tasks = {worker.id: str(uuid.uuid4()) for worker in plan.workers}
-        on_start(execution_id, tasks)
+        try:
+            on_start(execution_id, tasks)
+        except BaseException as error:
+            self._start_failed(execution_id, error)
+            raise
         return self._finish(execution_id, plan, cancel, principal, _Parent(halted, tasks))
 
     def cancel(self, execution_id: str) -> bool:
@@ -110,8 +139,10 @@ class OrchestrationService:
     def _opened(
         self, plan: CoordinatorPlan, cancel: threading.Event | None = None
     ) -> tuple[str, threading.Event]:
-        execution_id, cancel = self.ledger.started(plan), cancel or threading.Event()
         with self._lock:
+            if self._closing:
+                raise RuntimeError("Orchestration service is closing")
+            execution_id, cancel = self.ledger.started(plan), cancel or threading.Event()
             self._cancels[execution_id] = cancel
         return execution_id, cancel
 
@@ -131,11 +162,11 @@ class OrchestrationService:
         except BaseException:  # Ctrl+C in the terminal: the ledger must not say "running"
             self.ledger.finished(execution_id, "cancelled", None, "Interrupted")
             raise
+        else:
+            self.ledger.finished(execution_id, result.status, result)
+            return result
         finally:
-            with self._lock:
-                self._cancels.pop(execution_id, None)
-        self.ledger.finished(execution_id, result.status, result)
-        return result
+            self._done(execution_id)
 
     def execute(
         self,

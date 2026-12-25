@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   created REAL NOT NULL,
   updated REAL NOT NULL
 );
+CREATE INDEX IF NOT EXISTS conversations_recent ON conversations(updated DESC, id DESC);
 CREATE TABLE IF NOT EXISTS conversation_tasks (
   conversation_id TEXT NOT NULL,
   position INTEGER NOT NULL,
@@ -109,16 +110,24 @@ class ConversationStore:
             ).fetchall()
         return _conversation(row, tuple(t[0] for t in tasks))
 
-    def all(self) -> list[Conversation]:
+    def all(
+        self, limit: int = LIST_LIMIT, before: tuple[float, str] | None = None
+    ) -> list[Conversation]:
         """Newest first, each with its task ids."""
         with self._lock:
             rows = self._conn.execute(
                 "SELECT id, title, workspace, created, updated FROM conversations "
-                "ORDER BY updated DESC LIMIT ?",
-                (LIST_LIMIT,),
+                "WHERE (updated, id) < (?, ?) ORDER BY updated DESC, id DESC LIMIT ?",
+                (*(before or (float("inf"), "")), limit),
             ).fetchall()
+            if not rows:
+                return []
+            ids = [row[0] for row in rows]
+            marks = ", ".join("?" for _ in ids)
             links = self._conn.execute(
-                "SELECT conversation_id, task_id FROM conversation_tasks ORDER BY position"
+                "SELECT conversation_id, task_id FROM conversation_tasks "  # noqa: S608
+                f"WHERE conversation_id IN ({marks}) ORDER BY conversation_id, position",
+                ids,
             ).fetchall()
         tasks: dict[str, list[str]] = {}
         for conversation_id, task_id in links:

@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from taw.adapters.task_leases import TaskBusy, TaskLeaseLost
 from taw.domain.actions import UNDECIDED
 from taw.domain.contract import TaskContract, Turn, next_history, on_behalf_of
-from taw.domain.events import ENDS, Event, tools_called
+from taw.domain.events import ENDS, Event, EventType, tools_called
 from taw.env import env
 from taw.harness.carry_on import can_carry_on
 from taw.harness.graph import resume_task, run_contract
@@ -188,23 +188,28 @@ class TaskRunner:
         answer = store.answer(previous) or ""
         return next_history(contract, answer, tools_called(store.events(previous)))
 
-    def view(self, task_id: str) -> TaskView | None:
+    def view(self, task_id: str, *, summary: bool = False) -> TaskView | None:
         store = self.runtime.deps.store
-        latest = store.last_event(task_id)
         running = self._is_running(task_id)
-        if latest is None and not running:
+        if running:
+            return TaskView(task_id=task_id, status="running")
+        latest = store.last_event(task_id)
+        if latest is None:
             return None
         # An end before the latest start is not one: the task was resumed after it failed.
-        terminal = store.last_event(task_id, TERMINAL | {"run.started"})
-        if running or terminal is None or terminal.type not in TERMINAL:
-            return TaskView(task_id=task_id, status="running" if running else _stopped(latest))
+        boundary: frozenset[EventType] = TERMINAL | {"run.started"}
+        terminal = latest if latest.type in boundary else store.last_event(task_id, boundary)
+        if terminal is None or terminal.type not in TERMINAL:
+            return TaskView(task_id=task_id, status=_stopped(latest))
         return TaskView(
             task_id=task_id,
             status=str(terminal.payload.get("status", "failed")),
-            answer=store.answer(task_id),
+            answer=None if summary else store.answer(task_id),
             error=str(terminal.payload.get("error", "")),
             counters=dict(terminal.payload.get("counters", {})),
-            resumable=terminal.type == "run.failed" and can_carry_on(store, task_id),
+            resumable=(
+                not summary and terminal.type == "run.failed" and can_carry_on(store, task_id)
+            ),
         )
 
     def _is_running(self, task_id: str) -> bool:

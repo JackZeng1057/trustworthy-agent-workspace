@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS events (
   at REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (task_id, sequence)
 );
+CREATE INDEX IF NOT EXISTS events_first ON events(sequence) WHERE sequence = 1;
 CREATE TABLE IF NOT EXISTS artifacts (
   id TEXT PRIMARY KEY,
   task_id TEXT NOT NULL,
@@ -34,6 +35,13 @@ CREATE TABLE IF NOT EXISTS artifacts (
   content TEXT NOT NULL,
   content_hash TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS artifacts_task ON artifacts(task_id);
+"""
+
+# Only after upgrading databases that predate the timestamp column.
+_USAGE_INDEXES = """
+CREATE INDEX IF NOT EXISTS events_completed_time ON events(at) WHERE type='model.completed';
+CREATE INDEX IF NOT EXISTS events_failed_time ON events(at) WHERE type='model.failed';
 """
 
 
@@ -47,6 +55,7 @@ class SqliteStore:
         columns = {row[1] for row in self._conn.execute("PRAGMA table_info(events)")}
         if "at" not in columns:  # stores created before M6
             self._conn.execute("ALTER TABLE events ADD COLUMN at REAL NOT NULL DEFAULT 0")
+        self._conn.executescript(_USAGE_INDEXES)
         self._listeners: list[Callable[[Event], None]] = []
 
     def listen(self, listener: Callable[[Event], None]) -> Callable[[], None]:
@@ -62,8 +71,11 @@ class SqliteStore:
         return unsubscribe
 
     def append(self, task_id: str, type_: EventType, payload: dict[str, Any]) -> Event:
+        encoded = json.dumps(payload, ensure_ascii=False)
         with self._lock:
             with self._conn:
+                # Other runtimes can append to this task between the SELECT and INSERT.
+                self._conn.execute("BEGIN IMMEDIATE")
                 row = self._conn.execute(
                     "SELECT COALESCE(MAX(sequence), 0) + 1 FROM events WHERE task_id = ?",
                     (task_id,),
@@ -72,7 +84,7 @@ class SqliteStore:
                 self._conn.execute(
                     "INSERT INTO events (task_id, sequence, type, payload, at) "
                     "VALUES (?, ?, ?, ?, ?)",
-                    (task_id, sequence, type_, json.dumps(payload, ensure_ascii=False), at),
+                    (task_id, sequence, type_, encoded, at),
                 )
             listeners = list(self._listeners)
         event = Event(task_id=task_id, sequence=sequence, type=type_, payload=payload, at=at)
@@ -83,12 +95,27 @@ class SqliteStore:
                 _log.exception("Event listener failed for %s (%s)", type_, task_id)
         return event
 
-    def events(self, task_id: str, after: int = 0) -> list[Event]:
+    def events(self, task_id: str, after: int = 0, *, limit: int | None = None) -> list[Event]:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT sequence, type, payload, at FROM events WHERE task_id = ? AND sequence > ? "
-                "ORDER BY sequence",
-                (task_id, after),
+                "ORDER BY sequence LIMIT ?",
+                (task_id, after, limit if limit is not None else -1),
+            ).fetchall()
+        return [
+            Event(task_id=task_id, sequence=seq, type=type_, payload=json.loads(payload), at=at)
+            for seq, type_, payload, at in rows
+        ]
+
+    def progress_history(self, task_id: str, after: int, through: int, limit: int) -> list[Event]:
+        """Only state needed on reconnect, never old tool results and artifact bodies."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT sequence, type, payload, at FROM events "
+                "WHERE task_id = ? AND sequence > ? AND sequence <= ? AND type IN "
+                "('model.requested','model.completed','helpers.started','helpers.finished',"
+                "'answer.checked') ORDER BY sequence LIMIT ?",
+                (task_id, after, through, limit),
             ).fetchall()
         return [
             Event(task_id=task_id, sequence=seq, type=type_, payload=json.loads(payload), at=at)
@@ -164,7 +191,7 @@ class SqliteStore:
         """Task ids, newest first."""
         with self._lock:
             rows = self._conn.execute(
-                "SELECT task_id FROM events GROUP BY task_id ORDER BY MIN(rowid) DESC LIMIT ?",
+                "SELECT task_id FROM events WHERE sequence = 1 ORDER BY rowid DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         return [str(row[0]) for row in rows]

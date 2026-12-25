@@ -19,8 +19,8 @@ from taw.adapters.workspace import TEXT_EXTENSIONS, Workspace
 from taw.domain.events import Event
 from taw.domain.tools import ToolFailure
 from taw.i18n import t
-from taw.web.conversation_routes import UUID, latest_check, steps_of
-from taw.web.helper_view import HelperWatch
+from taw.web.conversation_routes import UUID
+from taw.web.progress import Progress
 from taw.web.usage_view import UsageWatch
 
 if TYPE_CHECKING:
@@ -128,16 +128,17 @@ def mount_workbench(
         view = runner.view(task_id)  # read first: a finished view never misses steps
         if view is None:
             raise HTTPException(404, t("Unknown task", "找不到这个任务"))
-        events, everything = store.events(task_id, after), store.events(task_id)
+        progress = Progress(runner, task_id, after)
+        new_steps = progress.read()
         task = view.model_dump()
         if view.status != "running":  # the finished answer's check line (design.md 5.11)
-            task["check"] = latest_check(everything)
+            task["check"] = progress.check
         return {
-            "last": events[-1].sequence if events else after,
-            "steps": steps_of(events),
+            "last": progress.last,
+            "steps": new_steps,
             "task": task,
-            "helpers": HelperWatch(store, everything).view(running=view.status == "running"),
-            "usage": UsageWatch(runner.runtime.fabric, everything).view(),
+            "helpers": progress.helpers.view(running=view.status == "running"),
+            "usage": progress.usage.view(),
         }
 
     @app.get("/ui/tasks/{task_id}/inspect", dependencies=guarded)

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -37,13 +39,24 @@ CREATE TABLE IF NOT EXISTS action_audit (
 
 class SqliteActionStore:
     def __init__(self, path: str | Path) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._conn = open_sqlite(path)
         self._conn.executescript(_SCHEMA)
 
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Serialize read/decide/write across runtimes. Nested writes share the outer commit."""
+        with self._lock:
+            if self._conn.in_transaction:
+                yield
+                return
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                yield
+
     def create(self, record: ActionRecord) -> None:
         action = record.action
-        with self._lock, self._conn:
+        with self.transaction():
             self._conn.execute(
                 "INSERT INTO actions VALUES (?, ?, ?, ?, ?, ?)",
                 (
@@ -57,7 +70,7 @@ class SqliteActionStore:
             )
 
     def update(self, record: ActionRecord) -> None:
-        with self._lock, self._conn:
+        with self.transaction():
             self._conn.execute(
                 "UPDATE actions SET record = ? WHERE id = ?",
                 (record.model_dump_json(), record.action.id),
@@ -93,7 +106,7 @@ class SqliteActionStore:
         return [ActionRecord.model_validate_json(row[0]) for row in rows]
 
     def audit(self, action_id: str, type_: str, at: float, payload: dict[str, Any]) -> None:
-        with self._lock, self._conn:
+        with self.transaction():
             self._conn.execute(
                 "INSERT INTO action_audit SELECT ?, COALESCE(MAX(sequence), 0) + 1, ?, ?, ? "
                 "FROM action_audit WHERE action_id = ?",

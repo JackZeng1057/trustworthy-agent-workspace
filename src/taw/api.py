@@ -171,8 +171,11 @@ def _routes(app: FastAPI, runner: TaskRunner, settings: ApiSettings, guarded: li
         return view
 
     @app.get("/tasks/{task_id}/events", dependencies=guarded)
-    def events(task_id: str = TASK_ID, after: int = Query(0, ge=0)) -> list[dict[str, Any]]:
-        found = runner.runtime.deps.store.events(task_id, after)
+    def events(
+        task_id: str = TASK_ID, after: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=1000)
+    ) -> list[dict[str, Any]]:
+        """Pass the last sequence as after to read the next page."""
+        found = runner.runtime.deps.store.events(task_id, after, limit=limit)
         if not found and runner.view(task_id) is None:
             raise HTTPException(404, t("Unknown task", "找不到这个任务"))
         return [e.model_dump() for e in found]

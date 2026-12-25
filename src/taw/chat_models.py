@@ -95,7 +95,7 @@ def table(fabric: ModelFabric, pinned: str | None) -> list[str]:
         lines += [f"      {_stats(e)}" for e in mine] or [
             t("      no runs yet", "      还没有运行记录")
         ]
-        for kind, value in fabric.regrets(profile.id).items():
+        for kind, value in fabric.regrets(profile.id, evals).items():
             if value > 0:
                 lines.append(
                     t(

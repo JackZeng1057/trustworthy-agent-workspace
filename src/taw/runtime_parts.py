@@ -124,5 +124,6 @@ def add_orchestration(runtime: Runtime, home: Path) -> None:
     runtime.orchestration = OrchestrationService(
         Coordinator(enabled), ledger, lambda: runtime.deps, runtime.saver
     )
+    runtime._closers.append(runtime.orchestration.close)
     if enabled:
         runtime.deps = replace(runtime.deps, helpers=runtime.orchestration)

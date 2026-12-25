@@ -18,9 +18,8 @@ from fastapi import Path as PathParam
 from fastapi.responses import StreamingResponse
 
 from taw.i18n import t
-from taw.web.conversation_routes import UUID, latest_check, steps_of
-from taw.web.helper_view import HelperWatch
-from taw.web.usage_view import UsageWatch
+from taw.web.conversation_routes import UUID
+from taw.web.progress import Progress
 
 if TYPE_CHECKING:
     from taw.web.runner import TaskRunner
@@ -34,38 +33,34 @@ HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 def feed(runner: TaskRunner, task_id: str, after: int) -> Iterator[str]:
     """Messages until the task stops running (or the time limit; the page then polls)."""
-    store, hub = runner.runtime.deps.store, runner.runtime.deps.deltas
+    hub = runner.runtime.deps.deltas
     call, sent, first = 0, 0, True
-    past = store.events(task_id)
-    usage = UsageWatch(runner.runtime.fabric, [e for e in past if e.sequence <= after])
-    watch, shown = HelperWatch(store, past), None  # its helpers (5.27)
+    progress, shown = Progress(runner, task_id, after), None
     started = quiet_since = time.monotonic()
     while True:
         view = runner.view(task_id)  # read first: a finished view never misses steps
-        events = store.events(task_id, after)
-        after = events[-1].sequence if events else after
+        steps = progress.read()
+        changed, after = progress.last != after, progress.last
         now_call, text = hub.draft(task_id) if hub else (0, "")
         reset = now_call != call
         if reset:
             call, sent = now_call, 0
         piece, sent = text[sent:], len(text)
         running = view is not None and view.status == "running"
-        watch.add(events)
-        usage.add(events)
-        helpers = watch.view(running=running)
-        if first or events or piece or reset or not running or helpers != shown:
+        helpers = progress.helpers.view(running=running)
+        if first or changed or piece or reset or not running or helpers != shown:
             task: dict[str, Any] = (
                 view.model_dump() if view else {"task_id": task_id, "status": "missing"}
             )
             if view and not running:  # the finished answer's check line (design.md 5.11)
-                task["check"] = latest_check(store.events(task_id))
+                task["check"] = progress.check
             body: dict[str, Any] = {
                 "last": after,
-                "steps": steps_of(events),
+                "steps": steps,
                 "task": task,
                 "draft": {"call": call, "reset": reset, "text": piece},
                 "helpers": helpers,
-                "usage": usage.view(),
+                "usage": progress.usage.view(),
             }
             shown = helpers
             yield f"data: {json.dumps(body, ensure_ascii=False)}\n\n"

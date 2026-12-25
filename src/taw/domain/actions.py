@@ -15,6 +15,7 @@ import difflib
 import hashlib
 import json
 import re
+from contextlib import AbstractContextManager
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
@@ -157,6 +158,8 @@ class AuditEntry(BaseModel):
 
 
 class ActionStore(Protocol):
+    def transaction(self) -> AbstractContextManager[None]: ...
+
     def create(self, record: ActionRecord) -> None: ...
 
     def update(self, record: ActionRecord) -> None: ...

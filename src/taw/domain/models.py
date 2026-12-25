@@ -126,6 +126,8 @@ class ObservationStore(Protocol):
 
     def observations(self, category: str | None = None) -> list[Observation]: ...
 
+    def recent(self, category: str | None, limit: int) -> list[Observation]: ...
+
 
 def category_of(has_workspace: bool, writes: bool) -> TaskCategory:
     """Kinds of task are read off the contract, not guessed from the wording."""

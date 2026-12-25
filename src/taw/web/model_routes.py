@@ -39,7 +39,7 @@ def mount_models(app: FastAPI, runner: TaskRunner, guarded: list[Any]) -> None:
             {
                 **profile.model_dump(),
                 "evals": [e.model_dump() for e in evals if e.model_id == profile.id],
-                "regret": fabric.regrets(profile.id),
+                "regret": fabric.regrets(profile.id, evals),
             }
             for profile in fabric.profiles()
         ]

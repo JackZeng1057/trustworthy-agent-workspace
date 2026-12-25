@@ -5,11 +5,11 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING, Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi import Path as PathParam
 from pydantic import BaseModel, ConfigDict, Field
 
-from taw.adapters.conversations import title_from
+from taw.adapters.conversations import LIST_LIMIT, title_from
 from taw.chat_view import step
 from taw.check_view import checked
 from taw.domain.actions import Autonomy
@@ -19,7 +19,7 @@ from taw.domain.skills import Mode
 from taw.i18n import t
 from taw.web.attachment_routes import AttachmentRef, resolve
 from taw.web.helper_view import HelperWatch
-from taw.web.identity import Actor
+from taw.web.identity import Actor, requiring
 from taw.web.model_routes import known_model
 from taw.web.usage_view import UsageWatch
 
@@ -72,7 +72,7 @@ def steps_of(events: list[Event]) -> list[dict[str, Any]]:
 
 
 def _summary(runner: TaskRunner, conversation: Conversation) -> dict[str, Any]:
-    last = runner.view(conversation.task_ids[-1]) if conversation.task_ids else None
+    last = runner.view(conversation.task_ids[-1], summary=True) if conversation.task_ids else None
     return {
         **conversation.model_dump(exclude={"task_ids"}),
         "turns": len(conversation.task_ids),
@@ -133,8 +133,16 @@ def mount_conversations(
         return _found(store, conversation_id)
 
     @app.get("/ui/conversations", dependencies=guarded)
-    def listing() -> list[dict[str, Any]]:
-        return [_summary(runner, c) for c in store.all()]
+    def listing(
+        limit: int = Query(LIST_LIMIT, ge=1, le=LIST_LIMIT),
+        before_updated: float | None = Query(None, ge=0, allow_inf_nan=False),
+        before_id: str | None = Query(None, pattern=UUID),
+    ) -> list[dict[str, Any]]:
+        """For the next page pass the last conversation's updated and id together."""
+        if (before_updated is None) != (before_id is None):
+            raise HTTPException(422, t("Send both cursor fields", "请同时提供两个分页参数"))
+        before = (before_updated, before_id) if before_updated is not None and before_id else None
+        return [_summary(runner, c) for c in store.all(limit, before)]
 
     @app.get("/ui/conversations/{conversation_id}", dependencies=guarded)
     def read(conversation_id: str = ID) -> dict[str, Any]:
@@ -148,12 +156,14 @@ def mount_conversations(
     # together: two follow-ups sent at once would both pass the check and share one history.
     asking = threading.Lock()
 
-    @app.post("/ui/conversations/ask", status_code=202, dependencies=guarded)
+    writing = [*guarded, requiring(runner, "task:create", "conversation:write")]
+
+    @app.post("/ui/conversations/ask", status_code=202, dependencies=writing)
     def ask(request: AskRequest, who: Actor) -> dict[str, str]:
         with asking:
             return _ask(runner, settings, request, who)
 
-    _mount_edits(app, store, guarded)
+    _mount_edits(app, store, writing)
 
 
 def _found(store: ConversationStore, conversation_id: str) -> Conversation:

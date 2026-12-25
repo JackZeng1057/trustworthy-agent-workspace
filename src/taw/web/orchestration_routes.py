@@ -16,7 +16,7 @@ from fastapi import Path as PathParam
 from taw.domain.orchestration import OrchestrationRefused, PlanInput
 from taw.i18n import t
 from taw.orchestration.service import OrchestrationService
-from taw.web.identity import Actor
+from taw.web.identity import Actor, requiring
 
 if TYPE_CHECKING:
     from taw.web.runner import ApiSettings, TaskRunner
@@ -60,11 +60,14 @@ def mount_orchestration(
         except OrchestrationRefused as error:
             raise HTTPException(400, str(error)) from error
 
-    _mount_reading(app, service, guarded)
+    _mount_reading(app, service, guarded, runner)
 
 
 def _mount_reading(
-    app: FastAPI, service: Callable[[], OrchestrationService], guarded: list[Any]
+    app: FastAPI,
+    service: Callable[[], OrchestrationService],
+    guarded: list[Any],
+    runner: TaskRunner,
 ) -> None:
     @app.get("/orchestration/executions", dependencies=guarded)
     def listing(limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
@@ -78,7 +81,9 @@ def _mount_reading(
         return found
 
     @app.post(
-        "/orchestration/executions/{execution_id}/cancel", status_code=202, dependencies=guarded
+        "/orchestration/executions/{execution_id}/cancel",
+        status_code=202,
+        dependencies=[*guarded, requiring(runner, "task:create", "orchestration:cancel")],
     )
     def cancel(execution_id: str = PathParam(pattern=UUID)) -> dict[str, str]:
         if not service().cancel(execution_id):

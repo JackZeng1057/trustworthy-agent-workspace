@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 
 from taw.domain.events import Event, ModelAdapter
-from taw.domain.model_stats import aggregate, regret
+from taw.domain.model_stats import MAX_OBSERVATIONS, aggregate, regret
 from taw.domain.models import (
     EvalProfile,
     ModelProfile,
@@ -150,13 +150,14 @@ class ModelFabric:
     def eval_profiles(self, category: TaskCategory | None = None) -> list[EvalProfile]:
         if self._store is None:
             return []
-        observations, now = self._store.observations(category), self._now()
+        observations, now = self._store.recent(category, MAX_OBSERVATIONS), self._now()
         seen = {(o.model_id, o.category) for o in observations}
         return [aggregate(observations, model, kind, now) for model, kind in sorted(seen)]
 
-    def regrets(self, model_id: str) -> dict[str, float]:
+    def regrets(self, model_id: str, evals: list[EvalProfile] | None = None) -> dict[str, float]:
         """Per kind of task: utility given up by using `model_id` instead of the best measured."""
-        evals = self.eval_profiles()
+        if evals is None:
+            evals = self.eval_profiles()
         found: dict[str, float] = {}
         for category in CATEGORIES:
             value = regret(evals, model_id, category)

@@ -86,7 +86,7 @@ class ActionService:
             raise ActionError("invalid", "The file already has exactly this content")
         after_hash = digest(proposal.content)
         key = digest(f"{proposal.task_id}:{proposal.path}:{text_hash(before)}:{after_hash}")
-        with self._lock:
+        with self._lock, self._store.transaction():
             existing = self._store.by_key(str(root), key)
             if existing:
                 return existing
@@ -106,7 +106,7 @@ class ActionService:
             raise ActionError("denied", decision.reason)
         text = call_text(call.arguments)
         key = digest(f"{call.task_id}:{call.call_id}:{call.tool}:{digest(text)}")
-        with self._lock:
+        with self._lock, self._store.transaction():
             if existing := self._store.by_key(call.workspace_root, key):
                 return existing
             record = call_record(
@@ -127,7 +127,7 @@ class ActionService:
 
     def challenge(self, action_id: str) -> Challenge:
         """Issue a fresh one-time nonce for a proposal; the previous one stops working."""
-        with self._lock:
+        with self._lock, self._store.transaction():
             record = self._require(action_id)
             if record.action.status != "proposed":
                 raise ActionError("transition", "Only a proposed action can be approved")
@@ -137,7 +137,7 @@ class ActionService:
 
     def approve(self, challenge: Challenge, actor: str) -> ActionRecord:
         self.authorize(actor, "executor:execute", f"action:{challenge.action_id}")
-        with self._lock:
+        with self._lock, self._store.transaction():
             record = self._require(challenge.action_id)
             if record.action.status != "proposed":
                 raise ActionError("transition", f"Cannot approve from {record.action.status}")
@@ -152,7 +152,7 @@ class ActionService:
 
     def reject(self, action_id: str, actor: str) -> ActionRecord:
         self.authorize(actor, "executor:execute", f"action:{action_id}")
-        with self._lock:
+        with self._lock, self._store.transaction():
             record = self._require(action_id)
             if record.action.status == "rejected":
                 return record
@@ -249,7 +249,7 @@ class ActionService:
 
     def start_call(self, action_id: str) -> ActionRecord:
         """Mark an approved call as running, once; found already started, a crash cut it."""
-        with self._lock:
+        with self._lock, self._store.transaction():
             record = self._require(action_id)
             if record.action.status != "approved":
                 return record
@@ -260,7 +260,7 @@ class ActionService:
 
     def finish_call(self, action_id: str, error: str = "") -> ActionRecord:
         """Record how a started call ended: `verified` means the tool reported success."""
-        with self._lock:
+        with self._lock, self._store.transaction():
             record = self._require(action_id)
             if error:
                 return self._move(record, "failed", {"error": error[:500]})
@@ -276,6 +276,8 @@ class ActionService:
             update["verification_hash"] = details["verification_hash"]
             update["written"] = details.get("written")
         updated = record.model_copy(update=update)
+        # File effects cannot roll back with SQLite. Preserve write ownership even if
+        # the subsequent audit fails, so undo cannot remove somebody else's file.
         self._store.update(updated)
         self._audit(updated, f"action.{to}", details)
         return updated
