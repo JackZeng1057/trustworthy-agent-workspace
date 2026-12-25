@@ -31,6 +31,7 @@ export const app = reactive({
   workspace: null as string | null, // for the next new conversation ("" = none)
   busy: false, // a question is being sent, running or waiting for an approval
   waiting: false, // the open conversation waits for the person to approve a change
+  draft: "", // a question left in the box while the settings are open
   model: null as string | null, // fixed for the next question; "" lets the router choose
   memory: null as boolean | null,
   skills: null as boolean | null,

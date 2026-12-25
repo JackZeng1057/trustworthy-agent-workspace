@@ -4,7 +4,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { errorText, post } from "../api";
 import { stored } from "../format";
 import { t } from "../i18n";
-import { app } from "../stores/app";
+import { app, go } from "../stores/app";
 import { runningItem, stop } from "../stores/chat";
 import type { AttachmentRef, ConversationDetail } from "../types";
 import AppIcon from "./AppIcon.vue";
@@ -19,13 +19,15 @@ const ACCEPT = ".txt,.md,.log,.csv,.json,.yaml,.yml,.toml,.xml,.html,.py,.js,.ts
 
 const props = defineProps<{ conversation: ConversationDetail | null }>();
 const emit = defineEmits<{ send: [question: string] }>();
-const text = ref("");
+const text = ref(app.draft); // kept over a trip to the settings
+app.draft = "";
 const area = ref<HTMLTextAreaElement | null>(null);
 const picker = ref<HTMLInputElement | null>(null);
 const problem = ref("");
 const canSend = computed(() => !app.busy && Boolean(text.value.trim()));
 const models = computed(() => app.info?.models || []);
-const choices = computed((): Choice[] => [
+// With one model there is nothing to pick, but the menu still opens and leads to where it is changed.
+const choices = computed((): Choice[] => models.value.length < 2 ? [{ value: "", label: app.info?.model || t("Model", "模型") }] : [
   { value: "", label: t("Auto-pick model", "自动选模型"),
     note: t("Filters by hard requirements, then scores by rules and measured results", "先按硬条件筛选，再按规则和实测战绩打分") },
   ...models.value.map((name) => ({ value: name, label: name })),
@@ -96,6 +98,11 @@ function pickModel(value: string) {
   stored("local", "taw-model", value);
 }
 
+function toProviders() {
+  app.draft = text.value;
+  go("provider");
+}
+
 function fill(value: string) {
   text.value = value;
   nextTick(() => { area.value?.focus(); area.value?.setSelectionRange(value.length, value.length); });
@@ -130,8 +137,8 @@ defineExpose({ fill, focus });
         <ComposerRules :conversation="props.conversation" />
         <HelperSwitch />
         <div class="composer-go">
-          <span v-if="models.length < 2" class="only-model" :title="t('Set the model under Settings → Providers', '模型在「设置 → 模型服务」里设定')">{{ app.info?.model || t("Model", "模型") }}</span>
-          <MenuPicker v-else end :label="t('Model', '模型')" icon="model" :choices="choices" :model-value="app.model" @update:model-value="pickModel" />
+          <MenuPicker end :label="t('Model', '模型')" icon="model" :choices="choices" :model-value="app.model"
+                      :more="t('Change provider or add models', '换服务商或添加模型')" @more="toProviders" @update:model-value="pickModel" />
           <button v-if="live" type="button" class="send halt" :disabled="live.stopping" :title="live.stopping ? t('Stopping…', '正在停…') : t('Stop', '停止')"
                   :aria-label="live.stopping ? t('Stopping…', '正在停…') : t('Stop', '停止')" @click="halt"><AppIcon name="stop" :size="12" /></button>
           <button v-else type="submit" class="send" :disabled="!canSend" :title="t('Send', '发送')" :aria-label="t('Send', '发送')">
