@@ -1,0 +1,20 @@
+name: Idea / 提建议
+description: Something TAW should do, or do differently. / 希望 TAW 能做到，或换一种做法的事。
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to get done? / 你想做成什么事？
+      description: The situation matters more than the solution. A real example helps most. / 说清楚场景比给出方案更重要，有真实例子最好。
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like TAW to do? / 你希望 TAW 怎么做？
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today? / 现在你是怎么解决的？
+      description: Another tool, by hand, or not at all. / 用别的工具、手动做，或者干脆做不了。

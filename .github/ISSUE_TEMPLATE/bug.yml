@@ -1,0 +1,61 @@
+name: Something is broken / 报告问题
+description: TAW fails, gives a wrong result, or does something you did not expect. / TAW 出错、结果不对，或行为和预期不符。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or 中文, either is fine. **Please remove API keys and private file contents before you post: this page is public.**
+        中英文都可以。**发之前请删掉 API 密钥和私密的文件内容：这个页面所有人都能看到。**
+
+        A way around the approval, the workspace boundary or the sandbox is a security bug: please [report it privately](https://github.com/JackZeng1057/trustworthy-agent-workspace/security/advisories/new).
+        如果能绕过审批、工作区边界或沙箱，那是安全漏洞，请[私下报告](https://github.com/JackZeng1057/trustworthy-agent-workspace/security/advisories/new)。
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / 发生了什么？
+      description: What you did, what you expected, and what you got. Screenshots help. / 你做了什么、以为会怎样、实际怎样。有截图更好。
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where? / 在哪里用的？
+      options:
+        - Web page / 网页
+        - Terminal / 终端
+        - Installing or first start / 安装或第一次启动
+        - Script or HTTP API / 脚本或 HTTP 接口
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System / 系统
+      options:
+        - Windows
+        - macOS (Apple silicon / 苹果芯片)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Provider and model / 服务商和模型
+      placeholder: DeepSeek, deepseek-v4-flash
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `taw doctor` / `taw doctor` 的输出
+      description: |
+        It shows the version of Python, the model and the settings, never your key. It does show folder paths, which may contain your user name.
+        里面有 Python 版本、模型和设置，不会显示密钥；但会显示文件夹路径，可能带有你的用户名。
+        If TAW does not start, paste the error here instead. / 如果 TAW 启动不了，就把报错贴在这里。
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: TAW version / TAW 版本
+      description: From `taw --version`. / 运行 `taw --version` 可以看到。
+      placeholder: "0.2.2"

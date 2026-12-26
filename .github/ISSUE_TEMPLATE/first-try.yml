@@ -1,0 +1,32 @@
+name: I tried TAW / 试用感受
+description: Two minutes, good or bad. This is what decides what gets fixed next. / 两分钟，好坏都行。接下来先改什么，就看这些。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or 中文, either is fine. Only the first question is required.
+        中英文都可以，只有第一题必填。
+  - type: dropdown
+    id: far
+    attributes:
+      label: How far did you get? / 你用到了哪一步？
+      options:
+        - Could not install it / 没装上
+        - Installed, but could not connect a model / 装上了，但没连上模型
+        - Connected a model, but did not finish a task / 连上了模型，但没做完一个任务
+        - Finished at least one task / 至少做完了一个任务
+    validations:
+      required: true
+  - type: textarea
+    id: stuck
+    attributes:
+      label: Where did you get stuck, or what annoyed you? / 卡在哪里，或者哪里让你不舒服？
+  - type: textarea
+    id: liked
+    attributes:
+      label: What did you use it for, and what worked? / 你拿它做了什么，哪里好用？
+  - type: input
+    id: setup
+    attributes:
+      label: System and model / 系统和模型
+      placeholder: Windows 11, Qwen
