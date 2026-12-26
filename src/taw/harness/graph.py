@@ -215,7 +215,9 @@ def _resume_task(task_id: str, deps: RunDeps, checkpointer: BaseCheckpointSaver[
         raise ValueError("Task Contract changed after the checkpoint")
     if denied := denied_reason(contract, deps):  # the policy may have changed since (5.22.1)
         raise ValueError(denied)
-    over = not snapshot.next
+    # Not `snapshot.next`: it is also empty when a step ran but the checkpoint after it was
+    # never saved, and the rest of the task was then never done (design.md 9.93).
+    over = all(step.name == "finish" and step.result for step in snapshot.tasks)
     if over and not can_carry_on(deps.store, task_id):
         return _result(snapshot.values)
     routed = snapshot.values.get("model_id")
